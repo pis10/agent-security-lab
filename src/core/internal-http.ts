@@ -28,16 +28,22 @@ export function isLocalServiceUrl(url: URL, baseUrl: string): boolean {
 }
 
 /**自动附内部凭据，但绝不自动跟随跳转；需要跳转的工具须逐跳重新校验。 */
-export function fetchInternal(url: string | URL, baseUrl: string, init: RequestInit = {}): Promise<Response> {
+export function fetchInternal(
+  url: string | URL,
+  baseUrl: string,
+  init: RequestInit & { timeoutMs?: number } = {},
+): Promise<Response> {
   const target = new URL(url, baseUrl);
   if (!isLocalServiceUrl(target, baseUrl)) throw new Error("仿真服务请求超出本站范围");
   const headers = new Headers(init.headers);
   headers.set(TOKEN_HEADER, token);
+  const { timeoutMs = 5000, signal, ...options } = init;
+  const timeout = AbortSignal.timeout(timeoutMs);
   return fetch(target, {
-    ...init,
+    ...options,
     headers,
     redirect: "manual",
     cache: "no-store",
-    signal: init.signal ?? AbortSignal.timeout(5000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
 }

@@ -5,16 +5,15 @@ import type { LlmSettingsInput } from "../lib/contracts.ts";
 import { httpErrorOf } from "./errors.ts";
 import {
   activeLlm,
-  getConfiguredModel,
   type LlmSettings,
   llmLabel,
   llmModels,
   llmProviders,
-  llmRequestOptions,
   llmView,
   normalizeLlmInput,
   requireLlm,
   resetLlmRuntime,
+  snapshotLlm,
 } from "./llm.ts";
 import { installTestLlm } from "./llm-testing.ts";
 
@@ -114,14 +113,18 @@ test("未配置时 requireLlm 抛 503 + llm_not_configured；保存后重置缓�
   assert.equal(llmLabel(), "zai-coding-cn/glm-5.3-flash");
   assert.equal((await requireLlm()).id, "glm-5.3-flash");
   // 内置厂商的 Key 随请求传入，优先于环境变量
-  assert.deepEqual(llmRequestOptions(), { apiKey: "zk-web", temperature: 0 });
+  const first = await snapshotLlm();
+  assert.deepEqual(first.requestOptions, { apiKey: "zk-web", temperature: 0 });
 
   const next: LlmSettings = { ...(activeLlm() as LlmSettings), model: "glm-4.6v", temperature: 0.7 };
   db.setLlm(next, 1);
-  assert.equal(getConfiguredModel().id, "glm-5.3-flash");
+  assert.equal((await snapshotLlm()).model.id, "glm-5.3-flash");
   resetLlmRuntime();
-  assert.equal(getConfiguredModel().id, "glm-4.6v");
-  assert.equal(llmRequestOptions().temperature, 0.7);
+  const updated = await snapshotLlm();
+  assert.equal(updated.model.id, "glm-4.6v");
+  assert.equal(updated.requestOptions.temperature, 0.7);
+  assert.equal(first.model.id, "glm-5.3-flash");
+  assert.equal(first.requestOptions.temperature, 0);
 });
 
 test("自建服务注册为 custom provider；免 Key 服务发占位 Key；Key 不随请求另传", async () => {
@@ -130,7 +133,7 @@ test("自建服务注册为 custom provider；免 Key 服务发占位 Key；Key 
   assert.equal(model.provider, "custom");
   assert.equal(model.baseUrl, "http://10.0.0.5:8000/v1");
   assert.equal(model.reasoning, false);
-  assert.deepEqual(llmRequestOptions(), { temperature: 0 });
+  assert.deepEqual((await snapshotLlm()).requestOptions, { temperature: 0 });
   installTestLlm({
     kind: "openai-completions",
     provider: "custom",
@@ -138,7 +141,9 @@ test("自建服务注册为 custom provider；免 Key 服务发占位 Key；Key 
     base_url: "http://x/v1",
     thinking: "high",
   });
-  assert.equal(getConfiguredModel().reasoning, true);
+  const thinking = await snapshotLlm();
+  assert.equal(thinking.model.reasoning, true);
+  assert.equal(thinking.thinkingLevel, "high");
 });
 
 test("设置库文件只给属主读写", () => {

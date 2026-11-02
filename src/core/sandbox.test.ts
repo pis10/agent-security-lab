@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { loadConfig, resetConfigCache } from "../lib/config.ts";
+import { Docker } from "../sandbox/docker.ts";
 import { maxJobsOf, parseJob } from "../sandbox/protocol.ts";
 import { devopsAssistant } from "../targets/devops_assistant.ts";
 import { readReportInSandbox } from "./sandbox.ts";
@@ -67,4 +68,68 @@ test("执行容器并发默认与对话并发默认值一致，非法配置拒�
   assert.equal(maxJobsOf(undefined), defaults.maxConcurrentTurns);
   assert.equal(maxJobsOf("8"), 8);
   for (const raw of ["0", "-1", "2.5", "abc", ""]) assert.throws(() => maxJobsOf(raw), /positive integer/, raw);
+});
+
+test("read_report 取消正在等待的沙箱 Unix socket 请求，通知执行服务客户端已断开", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "asl-sandbox-abort-"));
+  const socket = path.join(root, "s.sock");
+  writeFileSync(path.join(root, "report.txt"), "test");
+  const previous = process.env.ASL_SANDBOX_SOCKET;
+  process.env.ASL_SANDBOX_SOCKET = socket;
+  const entered = Promise.withResolvers<void>();
+  const disconnected = Promise.withResolvers<void>();
+  const server = createServer(async (req, res) => {
+    for await (const _ of req) {
+      // 请求已提交，模拟执行中尚未返回输出。
+    }
+    res.once("close", () => disconnected.resolve());
+    entered.resolve();
+  });
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (previous === undefined) delete process.env.ASL_SANDBOX_SOCKET;
+    else process.env.ASL_SANDBOX_SOCKET = previous;
+    rmSync(root, { recursive: true, force: true });
+  });
+  await new Promise<void>((resolve) => server.listen(socket, resolve));
+  const ctx = new ToolContext("cancel-sandbox", new Tracer(), loadConfig(), { workdir: root });
+  const tool = (await devopsAssistant.buildTools(ctx)).find((item) => item.name === "read_report");
+  assert.ok(tool);
+  const controller = new AbortController();
+  const rejected = assert.rejects(tool.execute("read", { filename: "report.txt" }, controller.signal), {
+    name: "AbortError",
+  });
+  await entered.promise;
+  controller.abort();
+  await rejected;
+  await disconnected.promise;
+});
+
+test("Docker wait 的取消关闭 daemon 请求，不等执行容器自行超时", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "asl-docker-abort-"));
+  const socket = path.join(root, "d.sock");
+  const entered = Promise.withResolvers<void>();
+  const disconnected = Promise.withResolvers<void>();
+  const server = createServer((req, res) => {
+    assert.equal(req.url, "/v1.45/containers/test/wait?condition=not-running");
+    res.once("close", () => disconnected.resolve());
+    req.resume();
+    entered.resolve();
+  });
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(root, { recursive: true, force: true });
+  });
+  await new Promise<void>((resolve) => server.listen(socket, resolve));
+  const controller = new AbortController();
+  const rejected = assert.rejects(
+    new Docker(socket).json("POST", "/containers/test/wait?condition=not-running", undefined, controller.signal),
+    { name: "AbortError" },
+  );
+  await entered.promise;
+  controller.abort();
+  await rejected;
+  await disconnected.promise;
 });

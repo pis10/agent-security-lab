@@ -39,21 +39,41 @@ test("用户名规范化与校验", () => {
   assert.match(generatePassword(), /^[a-zA-Z2-9]{12}$/);
 });
 
-test("首个管理员：只在空库时创建；未设 ASL_ADMIN_PASSWORD 则随机生成", async () => {
+test("空库初始化 admin/admin，首次登录必须改密；重复初始化不覆盖密码", async () => {
   const db = freshDb();
-  const boot = await db.ensureBootstrapAdmin({});
+  const boot = await db.ensureBootstrapAdmin();
   assert.ok(boot);
-  assert.equal(boot.user.username, "admin");
-  assert.equal(boot.user.is_admin, true);
-  assert.equal(boot.user.must_change_password, true);
-  assert.equal(boot.generated, true);
-  assert.equal(await db.ensureBootstrapAdmin({}), null);
+  assert.equal(boot.username, "admin");
+  assert.equal(boot.is_admin, true);
+  assert.equal(boot.must_change_password, true);
+  assert.equal((await db.verifyLogin("admin", "admin")).id, boot.id);
+  assert.equal(await db.ensureBootstrapAdmin(), null);
+  await assert.rejects(db.changePassword(boot.id, "admin", "short"), /至少 8 位/);
+  assert.equal(db.getUser(boot.id).must_change_password, true);
+  assert.equal((await db.changePassword(boot.id, "admin", "new-password-1")).must_change_password, false);
+  assert.equal(await db.ensureBootstrapAdmin(), null);
+  assert.equal((await db.verifyLogin("admin", "new-password-1")).id, boot.id);
+  await assert.rejects(db.verifyLogin("admin", "admin"), /用户名或密码错误/);
+});
 
-  const db2 = freshDb();
-  const boot2 = await db2.ensureBootstrapAdmin({ ASL_ADMIN_USERNAME: "root", ASL_ADMIN_PASSWORD: "init-pass-123" });
-  assert.equal(boot2?.user.username, "root");
-  assert.equal(boot2?.generated, false);
-  assert.equal((await db2.verifyLogin("root", "init-pass-123")).id, boot2?.user.id);
+test("并发初始化只创建一个管理员；非空账号库不补建或修改用户", async () => {
+  const db = freshDb();
+  const results = await Promise.all([db.ensureBootstrapAdmin(), db.ensureBootstrapAdmin()]);
+  assert.equal(results.filter(Boolean).length, 1);
+  assert.equal(db.countUsers(), 1);
+  assert.equal((await db.verifyLogin("admin", "admin")).must_change_password, true);
+
+  const existingDb = freshDb();
+  const existing = await existingDb.register({ username: "learner", password: "password-1" });
+  assert.equal(await existingDb.ensureBootstrapAdmin(), null);
+  assert.deepEqual(existingDb.listUsers(), [existing]);
+});
+
+test("bootstrap 初始密码例外不放宽管理员建号、自助注册和新密码长度要求", async () => {
+  const db = freshDb();
+  await assert.rejects(db.createUser({ username: "other-admin", password: "admin", isAdmin: true }), /至少 8 位/);
+  await assert.rejects(db.register({ username: "learner", password: "admin" }), /至少 8 位/);
+  assert.equal(db.countUsers(), 0);
 });
 
 test("管理员建号：返回初始密码，须改密；重名报错", async () => {
@@ -217,13 +237,13 @@ test("停用账号无法登录；重置密码生成新初始密码并注销会�
 
 test("至少保留一个可用管理员", async () => {
   const db = freshDb();
-  const boot = await db.ensureBootstrapAdmin({});
+  const boot = await db.ensureBootstrapAdmin();
   assert.ok(boot);
-  assert.throws(() => db.setDisabled(boot.user.id, true), /最后一个管理员/);
-  assert.throws(() => db.setAdmin(boot.user.id, false), /至少需要保留一个管理员/);
+  assert.throws(() => db.setDisabled(boot.id, true), /最后一个管理员/);
+  assert.throws(() => db.setAdmin(boot.id, false), /至少需要保留一个管理员/);
   const { user: second } = await db.createUser({ username: "admin2", isAdmin: true });
-  db.setAdmin(boot.user.id, false);
-  assert.equal(db.getUser(boot.user.id).is_admin, false);
+  db.setAdmin(boot.id, false);
+  assert.equal(db.getUser(boot.id).is_admin, false);
   assert.throws(() => db.setDisabled(second.id, true), /最后一个管理员/);
 });
 

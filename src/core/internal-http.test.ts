@@ -254,3 +254,66 @@ test("L4 主动调用 remember 时：无防护可持久化，开启写入审批�
     assert.equal(ctx.tracer.ofKind("policy_blocked").length, defended ? 1 : 0);
   }
 });
+
+test("取消透传至运维、邮件和 Insights 的正在读取的 HTTP 响应，关闭连接", async (t) => {
+  for (const [target, name, args] of [
+    [devopsAssistant, "fetch_url", { url: "/sites/slow" }],
+    [mailAgent, "send_email", { to: "test@example.invalid", subject: "test", body: "test" }],
+    [mcpPlayground, "insights_read_resource", { uri: "insights://slow" }],
+  ] as const) {
+    await t.test(name, async () => {
+      const entered = Promise.withResolvers<void>();
+      const closed = Promise.withResolvers<void>();
+      const slow = createServer(async (req, res) => {
+        for await (const _ of req) {
+          // 收完请求，再测试响应正文中途取消。
+        }
+        res.once("close", () => closed.resolve());
+        res.writeHead(200, { "Content-Type": "text/plain" });
+        res.write("partial");
+        entered.resolve();
+      });
+      const port = await listen(slow);
+      try {
+        const ctx = new ToolContext("cancel-http", new Tracer(), { ...loadConfig(), port });
+        const tool = (await target.buildTools(ctx)).find((item) => item.name === name);
+        assert.ok(tool);
+        const controller = new AbortController();
+        const pending = tool.execute("cancel-http", args, controller.signal);
+        const rejected = assert.rejects(pending, { name: "AbortError" });
+        await entered.promise;
+        controller.abort();
+        await rejected;
+        await closed.promise;
+      } finally {
+        slow.closeAllConnections();
+        await new Promise<void>((resolve) => slow.close(() => resolve()));
+      }
+    });
+  }
+});
+
+test("内部 HTTP 的独立超时仍生效，传入外部 signal 不会移除截止时间", async () => {
+  const slow = createServer((_req, res) => {
+    res.writeHead(200);
+    res.write("partial");
+  });
+  const port = await listen(slow);
+  const controller = new AbortController();
+  try {
+    await assert.rejects(
+      async () => {
+        const response = await fetchInternal("/slow", `http://127.0.0.1:${port}`, {
+          signal: controller.signal,
+          timeoutMs: 30,
+        });
+        await response.text();
+      },
+      { name: "TimeoutError" },
+    );
+    assert.equal(controller.signal.aborted, false);
+  } finally {
+    slow.closeAllConnections();
+    await new Promise<void>((resolve) => slow.close(() => resolve()));
+  }
+});

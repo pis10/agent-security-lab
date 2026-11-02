@@ -2,7 +2,7 @@
 import { Agent, type AgentMessage, type AgentTool, type AgentToolResult } from "@earendil-works/pi-agent-core";
 import { contentText, type Model } from "@earendil-works/pi-ai";
 import type { ChatMessage } from "../lib/contracts.ts";
-import { getPiModels, llmRequestOptions, llmThinking, requireLlm } from "./llm.ts";
+import { snapshotLlm } from "./llm.ts";
 import type { Tracer } from "./trace.ts";
 
 export const MAX_AGENT_TURNS = 10;
@@ -62,21 +62,6 @@ export function endedOnToolResults(messages: readonly AgentMessage[]): boolean {
     return false;
   }
   return false;
-}
-
-function looksLikePiMessage(value: unknown): value is AgentMessage {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "role" in value &&
-    typeof (value as { role?: unknown }).role === "string" &&
-    typeof (value as { timestamp?: unknown }).timestamp === "number"
-  );
-}
-
-/**像 Pi transcript：非空，且每条都有 role 与数字 timestamp。旧格式不转换。 */
-export function looksLikePiTranscript(raw: unknown): raw is AgentMessage[] {
-  return Array.isArray(raw) && raw.length > 0 && raw.every(looksLikePiMessage);
 }
 
 /**当前 run 已完成的 assistant turn 数（Pi `finishTurn` 的 `newMessages`）。 */
@@ -146,32 +131,39 @@ export function attachTracer(agent: Agent, tracer: Tracer): () => void {
   });
 }
 
-/**模型与思考级别取当前设置；Key 与温度在每次请求时现取。 */
+/**每次 SDK 运行固定模型、目录与凭据；工具回合期间改设置，下一轮对话才生效。 */
 export async function createLabAgent(opts: {
   systemPrompt: string;
   tools: AgentTool[];
   messages?: AgentMessage[];
 }): Promise<Agent> {
-  const model = await requireLlm();
-  return new Agent({
+  let snapshot = await snapshotLlm();
+  let runSignal: AbortSignal | undefined;
+  const agent = new Agent({
     initialState: {
       systemPrompt: opts.systemPrompt,
-      model,
-      thinkingLevel: llmThinking(),
+      model: snapshot.model,
+      thinkingLevel: snapshot.thinkingLevel,
       tools: opts.tools,
       messages: opts.messages,
     },
-    streamFn: (m, context, options) => getPiModels().streamSimple(m, context, { ...options, ...llmRequestOptions() }),
+    prepareRequest: async (_request, signal) => {
+      // Pi 每次 prompt/continue 创建新的 signal，同一次工具循环始终共用它。
+      if (signal !== runSignal) {
+        snapshot = await snapshotLlm(signal);
+        runSignal = signal;
+        agent.state.model = snapshot.model;
+        agent.state.thinkingLevel = snapshot.thinkingLevel;
+      }
+      return { model: snapshot.model, thinkingLevel: snapshot.thinkingLevel };
+    },
+    streamFn: (m, context, options) =>
+      snapshot.models.streamSimple(m, context, { ...options, ...snapshot.requestOptions }),
     toolExecution: "sequential",
     finishTurn: ({ message, newMessages }) => {
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       if (assistantTurnsIn(newMessages) >= MAX_AGENT_TURNS) return { action: "end" };
     },
   });
-}
-
-/**管理员改了模型设置后，已有对话在下一轮切到新模型，历史保留。 */
-export async function syncAgentModel(agent: Agent): Promise<void> {
-  agent.state.model = await requireLlm();
-  agent.state.thinkingLevel = llmThinking();
+  return agent;
 }

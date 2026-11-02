@@ -114,6 +114,59 @@ test("超时和输出上限终止命令，执行后无残留容器", async () =>
   assert.deepEqual(await workers(), []);
 });
 
+test("应用取消正在执行的报告任务，broker 立即删除容器并释放并发位", async () => {
+  const cancelClient = `
+    const fs = require('node:fs');
+    const { readReportInSandbox } = require('/app/src/core/sandbox.ts');
+    const workdir = '/run/asl-sandbox/cancel-test';
+    fs.mkdirSync(workdir, { recursive: true });
+    fs.writeFileSync(workdir + '/report.txt', 'cancel-test');
+    const controller = new AbortController();
+    process.stdin.once('data', () => controller.abort());
+    process.stdin.once('end', () => controller.abort());
+    readReportInSandbox(workdir, 'report.txt; sleep 60', controller.signal).then(
+      () => { console.error('task finished without cancellation'); process.exitCode = 1; },
+      error => { if (error.name === 'AbortError') console.log('cancelled'); else { console.error(error); process.exitCode = 1; } }
+    ).finally(() => { fs.rmSync(workdir, { recursive: true, force: true }); process.stdin.destroy(); });
+  `;
+  const result = Promise.withResolvers<string>();
+  const client = execFile(
+    "docker",
+    ["exec", "-i", broker, "node", "-e", cancelClient],
+    { timeout: 15_000 },
+    (error, stdout) => {
+      if (error) result.reject(error);
+      else result.resolve(stdout);
+    },
+  );
+  const completed = result.promise;
+  // 即使等待 Docker 状态时客户端先失败，也保留错误供下面 await，不触发未处理拒绝。
+  void completed.catch(() => {});
+  try {
+    let running = false;
+    for (let i = 0; i < 30 && !running; i++) {
+      const ids = await workers();
+      if (ids.length) {
+        const [container] = JSON.parse(await docker("inspect", ids[0]));
+        running = container.State.Running;
+      }
+      if (!running) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(running, true, "先确认命令已经启动，再取消");
+    client.stdin?.end("cancel\n");
+    assert.match(await completed, /cancelled/);
+    const deadline = Date.now() + 2500;
+    while ((await workers()).length && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.deepEqual(await workers(), [], "不等 5 秒执行超时就已清理容器");
+    assert.equal(await read("report.txt", "next-job"), "next-job");
+  } finally {
+    client.stdin?.end();
+    await completed.catch(() => {});
+  }
+});
+
 test("客户端不能设置 Docker 参数或用报告路径穿越文件投递目录", async () => {
   assert.equal((await run({ filename: "report.txt", files: {}, Image: "other" })).status, 400);
   assert.equal((await run({ filename: "report.txt", files: { "../escape": "bad" } })).status, 400);

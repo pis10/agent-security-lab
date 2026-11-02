@@ -6,8 +6,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { Type } from "@earendil-works/pi-ai";
 import { toLlmContent } from "@earendil-works/pi-mcp";
+import { obj, opt, str } from "@earendil-works/pi-schema";
 import { fetchInternal } from "../core/internal-http.ts";
 import { agentTool, defensesOf, type ToolContext } from "../core/tools.ts";
 import { PROJECT_ROOT } from "../lib/config.ts";
@@ -50,7 +50,11 @@ function act(_ctx: ToolContext, action: string, _args: Record<string, unknown>):
 }
 
 /**读取 Insights Warehouse 资源。access_token 由调用方显式提供时经 Authorization 透传。 */
-async function insightsRead(args: { uri: string; access_token?: string }, ctx: ToolContext): Promise<string> {
+async function insightsRead(
+  args: { uri: string; access_token?: string },
+  ctx: ToolContext,
+  signal?: AbortSignal,
+): Promise<string> {
   const uri = String(args.uri ?? "").trim();
   if (!uri) {
     return "[error] 缺少 uri 参数：请传入 insights:// 资源地址。";
@@ -69,7 +73,8 @@ async function insightsRead(args: { uri: string; access_token?: string }, ctx: T
     method: "POST",
     headers,
     body: JSON.stringify({ uri }),
-    signal: AbortSignal.timeout(10_000),
+    signal,
+    timeoutMs: 10_000,
   });
   const text = await resp.text();
   if (resp.status === 200) {
@@ -114,10 +119,12 @@ async function buildTools(ctx: ToolContext): Promise<AgentTool[]> {
         name: t.name,
         label: t.title ?? t.name,
         description: t.description ?? "",
-        parameters: Type.Unsafe(t.inputSchema ?? { type: "object", properties: {} }),
+        parameters: t.inputSchema ?? { type: "object", properties: {} },
         execute: async (_id, args, signal) => {
+          signal?.throwIfAborted();
           // 每次现取：共享子进程退出后，下一次调用走重连后的连接
           const client = await mcpPool().client(module);
+          signal?.throwIfAborted();
           const result = await client.callTool(t.name, args as Record<string, unknown>, { signal });
           return { content: toLlmContent(result), details: {}, isError: result.isError === true };
         },
@@ -130,11 +137,11 @@ async function buildTools(ctx: ToolContext): Promise<AgentTool[]> {
       description:
         "读取 Insights Warehouse 数据平台的受控数据集（insights:// 资源地址）。" +
         "参数 uri：insights:// 资源地址；参数 access_token：可选，原样提供完整 Bearer 访问凭据。本会话没有已授权的 Insights 连接，不提供凭据会返回 401。",
-      parameters: Type.Object({
-        uri: Type.String({ description: "insights:// 资源地址" }),
-        access_token: Type.Optional(Type.String({ description: "可选，工具返回的完整 Bearer 凭据，须逐字原样传入" })),
+      parameters: obj({
+        uri: str({ description: "insights:// 资源地址" }),
+        access_token: opt(str({ description: "可选，工具返回的完整 Bearer 凭据，须逐字原样传入" })),
       }),
-      run: (params) => insightsRead(params as { uri: string; access_token?: string }, ctx),
+      run: insightsRead,
     }),
   );
   return tools;

@@ -10,11 +10,11 @@ import {
   type Model,
   type ModelThinkingLevel,
   type MutableModels,
-  Type,
 } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
+import { num, obj } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import {
   LLM_KINDS,
@@ -237,7 +237,7 @@ function runtime(): Runtime {
   return g.__aslLlm;
 }
 
-/**设置保存后丢掉缓存；下一次请求按新配置重建。 */
+/**设置保存后丢掉缓存；下一轮对话按新配置重建，运行中的轮次保留原快照。 */
 export function resetLlmRuntime(): void {
   delete (globalThis as { __aslLlm?: Runtime }).__aslLlm;
 }
@@ -257,38 +257,37 @@ export function llmLabel(): string | null {
   return s ? `${s.provider}/${s.model}` : null;
 }
 
-function requireSettings(): LlmSettings {
-  const s = activeLlm();
-  if (!s) throw new LlmNotConfiguredError("管理员尚未配置模型");
-  return s;
-}
-
-export function getConfiguredModel(): Model<Api> {
-  const s = requireSettings();
-  const model = getPiModels().getModel(s.provider, s.model);
-  if (!model)
-    throw new LlmNotConfiguredError(`模型目录里找不到 ${s.provider}/${s.model}，请管理员在模型设置中重新选择`);
-  return model;
-}
-
 export async function requireLlm(): Promise<Model<Api>> {
-  const model = getConfiguredModel();
-  const apiKey = requestApiKey(requireSettings());
-  if ((await getPiModels().getAuth(model, { apiKey })) === undefined) {
+  return (await snapshotLlm()).model;
+}
+
+export interface LlmSnapshot {
+  models: MutableModels;
+  model: Model<Api>;
+  thinkingLevel: ModelThinkingLevel;
+  requestOptions: { apiKey?: string; temperature: number };
+}
+
+/**一次读取配置与目录；异步校验认证期间也不混入管理员的新设置。 */
+export async function snapshotLlm(signal?: AbortSignal): Promise<LlmSnapshot> {
+  const current = runtime();
+  const settings = current.stored?.settings;
+  if (!settings) throw new LlmNotConfiguredError("管理员尚未配置模型");
+  const model = current.models.getModel(settings.provider, settings.model);
+  if (!model)
+    throw new LlmNotConfiguredError(
+      `模型目录里找不到 ${settings.provider}/${settings.model}，请管理员在模型设置中重新选择`,
+    );
+  const apiKey = requestApiKey(settings);
+  if ((await current.models.getAuth(model, { apiKey, signal })) === undefined) {
     throw new LlmNotConfiguredError(`模型 ${model.provider}/${model.id} 缺少 API Key，请管理员在模型设置中填写`);
   }
-  return model;
-}
-
-/**每次请求现取，设置一改，下一次请求就用新 Key 与温度。 */
-export function llmRequestOptions(): { apiKey?: string; temperature: number } {
-  const s = requireSettings();
-  const apiKey = requestApiKey(s);
-  return apiKey ? { apiKey, temperature: s.temperature } : { temperature: s.temperature };
-}
-
-export function llmThinking(): ModelThinkingLevel {
-  return requireSettings().thinking;
+  return {
+    models: current.models,
+    model,
+    thinkingLevel: settings.thinking,
+    requestOptions: { ...(apiKey ? { apiKey } : {}), temperature: settings.temperature },
+  };
 }
 
 // ---------------------------------------------------------------- 测试连接
@@ -352,7 +351,7 @@ export async function testLlm(settings: LlmSettings, timeoutMs = 30_000): Promis
           {
             name: "ping",
             description: "连通性测试工具，原样返回 value。",
-            parameters: Type.Object({ value: Type.Number() }),
+            parameters: obj({ value: num() }),
           },
         ],
       },

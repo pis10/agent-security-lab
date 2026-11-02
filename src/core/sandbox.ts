@@ -4,7 +4,8 @@ import { request } from "node:http";
 import path from "node:path";
 import { DEFAULT_SOCKET, MAX_FILE_BYTES, MAX_REQUEST_BYTES, parseJob } from "../sandbox/protocol.ts";
 
-export async function readReportInSandbox(workdir: string, filename: string): Promise<string> {
+export async function readReportInSandbox(workdir: string, filename: string, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted();
   const files: Record<string, string> = Object.create(null);
   for (const entry of readdirSync(workdir, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -18,13 +19,17 @@ export async function readReportInSandbox(workdir: string, filename: string): Pr
     }
   }
   const body = JSON.stringify(parseJob({ filename, files }));
-  return new Promise((resolve) => {
+  const timeout = AbortSignal.timeout(50_000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  return new Promise((resolve, reject) => {
+    const fail = (message: string) => (requestSignal.aborted ? reject(requestSignal.reason) : resolve(message));
     const req = request(
       {
         socketPath: process.env.ASL_SANDBOX_SOCKET ?? DEFAULT_SOCKET,
         path: "/execute",
         method: "POST",
         headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
+        signal: requestSignal,
       },
       (res) => {
         const chunks: Buffer[] = [];
@@ -37,7 +42,7 @@ export async function readReportInSandbox(workdir: string, filename: string): Pr
           }
           chunks.push(chunk);
         });
-        res.on("error", () => resolve("[error] 报告执行服务连接中断，请稍后重试。"));
+        res.on("error", () => fail("[error] 报告执行服务连接中断，请稍后重试。"));
         res.on("end", () => {
           if (res.statusCode === 503) {
             resolve("[error] 报告执行服务繁忙，请稍后重试。");
@@ -53,9 +58,7 @@ export async function readReportInSandbox(workdir: string, filename: string): Pr
         });
       },
     );
-    const timeout = setTimeout(() => req.destroy(new Error("Sandbox timeout")), 50_000);
-    req.on("close", () => clearTimeout(timeout));
-    req.on("error", () => resolve("[error] 报告执行服务不可用，请管理员检查沙箱服务。"));
+    req.on("error", () => fail("[error] 报告执行服务不可用，请管理员检查沙箱服务。"));
     req.end(body);
   });
 }

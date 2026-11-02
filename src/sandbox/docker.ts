@@ -35,7 +35,8 @@ export class Docker {
     this.socketPath = socketPath;
   }
 
-  call(method: string, path: string, body?: unknown, timeout = JOB_TIMEOUT_MS): Promise<Buffer> {
+  call(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Buffer> {
+    const timeout = AbortSignal.timeout(JOB_TIMEOUT_MS);
     return new Promise((resolve, reject) => {
       const data = body === undefined ? undefined : JSON.stringify(body);
       const req = request(
@@ -44,6 +45,7 @@ export class Docker {
           method,
           path: `/v1.45${path}`,
           headers: data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {},
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         },
         (res) => {
           const chunks: Buffer[] = [];
@@ -66,15 +68,13 @@ export class Docker {
           });
         },
       );
-      const deadline = setTimeout(() => req.destroy(new Error("Docker request timed out")), timeout);
-      req.on("close", () => clearTimeout(deadline));
       req.on("error", reject);
       req.end(data);
     });
   }
 
-  async json(method: string, path: string, body?: unknown): Promise<any> {
-    const data = await this.call(method, path, body);
+  async json(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any> {
+    const data = await this.call(method, path, body, signal);
     return data.length ? JSON.parse(data.toString("utf8")) : null;
   }
 

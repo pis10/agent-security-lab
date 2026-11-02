@@ -74,16 +74,8 @@ function FormError({ text }: { text: string | null }) {
   );
 }
 
-export function LoginForm({
-  next,
-  firstRunAdmin,
-  registrationOpen,
-}: {
-  next: string;
-  firstRunAdmin: string | null;
-  registrationOpen: boolean;
-}) {
-  const [username, setUsername] = useState(firstRunAdmin ?? "");
+export function LoginForm({ next, registrationOpen }: { next: string; registrationOpen: boolean }) {
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,26 +100,13 @@ export function LoginForm({
     <AuthLayout note={registrationOpen ? "忘记密码请联系管理员重置。" : undefined}>
       <h1 className="text-[17px] font-semibold text-ink">登录</h1>
       <form onSubmit={submit} className="mt-5 space-y-4">
-        <Field label="用户名" value={username} onChange={setUsername} autoComplete="username" focus={!firstRunAdmin} />
-        <Field
-          label="密码"
-          type="password"
-          value={password}
-          onChange={setPassword}
-          autoComplete="current-password"
-          focus={!!firstRunAdmin}
-        />
+        <Field label="用户名" value={username} onChange={setUsername} autoComplete="username" focus />
+        <Field label="密码" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
         <FormError text={error} />
         <button type="submit" disabled={busy || !username.trim() || !password} className="btn-primary w-full">
           {busy ? "登录中…" : "登录"}
         </button>
       </form>
-      {firstRunAdmin && (
-        <p className="mt-4 text-[12px] text-muted leading-relaxed">
-          首次部署：<span className="font-mono">{firstRunAdmin}</span> 的初始密码为
-          ASL_ADMIN_PASSWORD，未设置时见服务启动日志。
-        </p>
-      )}
       {registrationOpen && (
         <p className="mt-4 text-[13px] text-ink-2">
           没有账号？

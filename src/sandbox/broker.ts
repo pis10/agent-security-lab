@@ -22,15 +22,19 @@ for (const container of await docker.json("GET", `/containers/json?all=1&filters
   await docker.remove(container.Id);
 }
 
-async function execute(job: SandboxJob): Promise<string> {
+async function execute(job: SandboxJob, signal: AbortSignal): Promise<string> {
+  signal.throwIfAborted();
   const name = `asl-exec-${randomUUID()}`;
   active.add(name);
   try {
     await docker.json("POST", `/containers/create?name=${name}`, workerConfig(image, owner, job));
+    // 创建/启动必须等 Docker 返回后再清理，避免取消时先删到 404、随后才创建出残留容器。
+    signal.throwIfAborted();
     await docker.call("POST", `/containers/${name}/start`);
-    const exited = await docker.json("POST", `/containers/${name}/wait?condition=not-running`);
+    signal.throwIfAborted();
+    const exited = await docker.json("POST", `/containers/${name}/wait?condition=not-running`, undefined, signal);
     if (exited.StatusCode !== 0) throw new Error("Execution container failed");
-    const logs = await docker.call("GET", `/containers/${name}/logs?stdout=1&stderr=0`);
+    const logs = await docker.call("GET", `/containers/${name}/logs?stdout=1&stderr=0`, undefined, signal);
     const result = JSON.parse(stdoutOf(logs));
     if (typeof result.output !== "string" || result.output.length > 4096) throw new Error("Invalid execution output");
     return result.output;
@@ -49,7 +53,13 @@ async function execute(job: SandboxJob): Promise<string> {
 }
 
 const server = createServer(async (req, res) => {
+  const controller = new AbortController();
+  req.once("aborted", () => controller.abort());
+  res.once("close", () => {
+    if (!res.writableEnded) controller.abort();
+  });
   const respond = (status: number, body: object) => {
+    if (res.destroyed || res.writableEnded) return;
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(JSON.stringify(body));
   };
@@ -76,7 +86,7 @@ const server = createServer(async (req, res) => {
   // 读取请求体期间可能已有其他请求占位，所以执行前再次检查。
   if (!available || active.size >= maxJobs) return respond(503, { error: "Sandbox busy or unavailable" });
   try {
-    respond(200, { output: await execute(job) });
+    respond(200, { output: await execute(job, controller.signal) });
   } catch {
     respond(502, { error: "Sandbox execution failed" });
   }

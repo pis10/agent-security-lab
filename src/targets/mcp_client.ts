@@ -4,19 +4,14 @@ import { McpClient, StdioTransport, type Tool } from "@earendil-works/pi-mcp";
 
 export async function connectMcpServer(module: string): Promise<McpClient> {
   const client = new McpClient({ name: "asl-mcp-bridge", version: "1.0.0", requestTimeoutMs: 15_000 });
-  try {
-    await client.connect(
-      new StdioTransport({
-        command: process.execPath,
-        args: [path.join(process.cwd(), "mcpservers", module)],
-        inheritEnv: false,
-      }),
-    );
-    return client;
-  } catch (error) {
-    await client.close();
-    throw error;
-  }
+  await client.connect(
+    new StdioTransport({
+      command: process.execPath,
+      args: [path.join(process.cwd(), "mcpservers", module)],
+      inheritEnv: false,
+    }),
+  );
+  return client;
 }
 
 /**全站每个 server 一个子进程：两个 server 都不保存会话状态，请求按 id 复用同一连接。

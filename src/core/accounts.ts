@@ -302,20 +302,20 @@ export class AccountsDB {
     }
   }
 
-  /**库里还没有账号时建首个管理员；密码取自 ASL_ADMIN_PASSWORD，未设置则随机生成。已有账号时返回 null。 */
-  async ensureBootstrapAdmin(env: Record<string, string | undefined> = process.env): Promise<{
-    user: User;
-    initialPassword: string;
-    generated: boolean;
-  } | null> {
+  /**仅在空库初始化 admin/admin，首次登录必须改密；不改变普通建号和新密码的校验规则。 */
+  async ensureBootstrapAdmin(): Promise<User | null> {
     if (this.countUsers() > 0) return null;
-    const fromEnv = env.ASL_ADMIN_PASSWORD?.trim() || "";
-    const { user, initialPassword } = await this.createUser({
-      username: env.ASL_ADMIN_USERNAME?.trim() || "admin",
-      isAdmin: true,
-      password: fromEnv || undefined,
-    });
-    return { user, initialPassword, generated: fromEnv === "" };
+    const hash = await hashPassword("admin");
+    // 哈希期间可能已有另一请求完成初始化；条件写入保证不重复创建或覆盖已有账号。
+    const result = this._with((db) =>
+      db
+        .prepare(
+          `INSERT INTO users (username, password_hash, is_admin, must_change_password, created_at)
+           SELECT 'admin', ?, 1, 1, ? WHERE NOT EXISTS (SELECT 1 FROM users)`,
+        )
+        .run(hash, this._now()),
+    );
+    return result.changes ? this.getUser(Number(result.lastInsertRowid)) : null;
   }
 
   /**校验用户名与密码。错误信息不区分“用户不存在”和“密码错误”。 */

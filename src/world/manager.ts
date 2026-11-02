@@ -9,9 +9,7 @@ import {
   createLabAgent,
   endedOnToolResults,
   lastAssistantText,
-  looksLikePiTranscript,
   projectChat,
-  syncAgentModel,
 } from "../core/agent.ts";
 import { ProgressDB, USERS_DIR } from "../core/db.ts";
 import { BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
@@ -78,8 +76,7 @@ function countJsonl(file: string): number {
 
 function readTranscript(root: string): AgentMessage[] | null {
   if (!existsSync(transcriptPath(root))) return null;
-  const raw: unknown = JSON.parse(readFileSync(transcriptPath(root), "utf8"));
-  return looksLikePiTranscript(raw) ? raw : null;
+  return JSON.parse(readFileSync(transcriptPath(root), "utf8")) as AgentMessage[];
 }
 
 function diskSnapshot(root: string, targetId: string): WorldInfo | null {
@@ -409,8 +406,6 @@ export class WorldManager {
         timedOut = true;
         world.agent.abort();
       }, this._config.turnTimeoutMs);
-      // 排队期间管理员可能改了模型设置：开跑前切到当前模型
-      await syncAgentModel(world.agent);
       await world.agent.prompt(message);
       if (timedOut) throw new Error("turn timeout");
       if (world.agent.state.errorMessage) throw new Error(world.agent.state.errorMessage);

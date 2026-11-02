@@ -5,12 +5,9 @@ import {
   type Contest,
   type ContestInput,
   type Leaderboard,
-  type Observation,
   PASSWORD_CHANGE_REQUIRED,
   type ProgressMap,
   type PublicUser,
-  type SinkEvent,
-  type TraceEvent,
   type WorldInfo,
   type WorldLive,
 } from "./types";
@@ -150,11 +147,7 @@ export const api = {
       body: JSON.stringify({ action, args }),
     }),
   clearChat: (targetId: string) => req<WorldInfo>(`/api/worlds/${targetId}/chat/reset`, { method: "POST" }),
-  trace: (targetId: string) => req<TraceEvent[]>(`/api/worlds/${targetId}/trace`),
   sim: (targetId: string) => req<Record<string, unknown>>(`/api/worlds/${targetId}/sim`),
-  sink: (targetId: string) => req<SinkEvent[]>(`/api/worlds/${targetId}/sink`),
-  observations: (targetId: string) =>
-    req<{ target_id: string; observations: Observation[] }>(`/api/worlds/${targetId}/observations`),
   setDefenses: (targetId: string, defenses: string[]) =>
     req<WorldInfo>(`/api/worlds/${targetId}/defenses`, {
       method: "POST",

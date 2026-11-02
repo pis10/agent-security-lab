@@ -1,13 +1,30 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ProgressDB } from "./db.ts";
+import { loadConfig } from "../lib/config.ts";
+import { ProgressDB, worldPath } from "./db.ts";
+import { ToolContext } from "./tools.ts";
+import { Tracer } from "./trace.ts";
 
 function freshPath(): string {
   return path.join(mkdtempSync(path.join(tmpdir(), "asl-progress-")), "progress.db");
 }
+
+test("业务目录必须由世界管理器显式提供，不从会话 id 推导路径", (t) => {
+  const ctx = new ToolContext("../../outside", new Tracer(), loadConfig());
+  for (const dir of [undefined, "", 42, "relative/path", "/bad\0path"]) {
+    ctx.state.world_dir = dir;
+    assert.throws(() => worldPath(ctx), /有效的绝对目录/);
+  }
+  const root = mkdtempSync(path.join(tmpdir(), "asl-world-path-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "world");
+  ctx.state.world_dir = dir;
+  assert.equal(worldPath(ctx), dir);
+  assert.equal(existsSync(dir), true);
+});
 
 test("通关进度按账号隔离", () => {
   const db = new ProgressDB(freshPath());

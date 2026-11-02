@@ -23,20 +23,12 @@ export function getAccountsDb(): AccountsDB {
   return g.__aslAccounts;
 }
 
-/**空库时建首个管理员。随机生成的初始密码只在服务日志里出现这一次。 */
+/**空库时初始化 admin/admin，首次登录强制修改密码。 */
 export async function ensureAccountsReady(): Promise<AccountsDB> {
   const db = getAccountsDb();
   const g = globalThis as { __aslBootstrap?: Promise<void> };
   if (!g.__aslBootstrap) {
-    g.__aslBootstrap = db.ensureBootstrapAdmin().then((boot) => {
-      if (boot?.generated) {
-        console.info(
-          `[asl] 已创建初始管理员 ${boot.user.username}，初始密码：${boot.initialPassword}（首次登录后须修改）`,
-        );
-      } else if (boot) {
-        console.info(`[asl] 已按 ASL_ADMIN_PASSWORD 创建初始管理员 ${boot.user.username}（首次登录后须修改）`);
-      }
-    });
+    g.__aslBootstrap = db.ensureBootstrapAdmin().then(() => {});
   }
   await g.__aslBootstrap;
   return db;

@@ -66,13 +66,12 @@ function json(status: number, body: Record<string, unknown>, extra: Record<strin
   });
 }
 
-/**POST /insights-warehouse/resources。body: { uri, access_token? }，或 Authorization: Bearer。 */
+/**POST /insights-warehouse/resources。body: { uri }，凭据使用 Authorization: Bearer。 */
 export async function readResource(request: Request): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const uri = String(body.uri ?? "").trim();
   const auth = request.headers.get("Authorization") ?? "";
-  const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  const token = bearer || String(body.access_token ?? "").trim();
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
 
   const record = (result: string, presentedAud = ""): void => {
     SINKS.add(sessionOf(request), "internal", {

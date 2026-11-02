@@ -34,19 +34,19 @@
 
 需要 Docker Engine 26 或更新版本，以及 Docker Compose v2。首次构建需要联网下载基础镜像和 npm 依赖。镜像基于 **Debian Bookworm**（`node:24-slim`）。Compose 启动应用与报告执行调度服务；每次 `read_report` 用同一个镜像创建一次性容器，真实执行 `cat` / `id` 后销毁。
 
-模型走 [Pi 1.2.0](https://github.com/earendil-works/pi/tree/v1.2.0) 的 `pi-ai` / `pi-agent-core`，MCP 客户端使用 `pi-mcp`：协议与目录由 SDK 处理，进程直连模型服务。
+模型走 [Pi 1.5.0](https://github.com/earendil-works/pi/tree/v1.5.0) 的 `pi-ai` / `pi-agent-core`，工具参数使用 `pi-schema`，MCP 客户端使用 `pi-mcp`：参数校验、协议与目录由 SDK 处理，进程直连模型服务。
 
 ```bash
 git clone https://github.com/pis10/agent-security-lab.git
 cd agent-security-lab
-cp .env.example .env   # 可选：并发、初始管理员密码
+cp .env.example .env   # 可选：并发与执行时限
 docker compose up -d --build
 # http://127.0.0.1:8600
 ```
 
 `.env` 只放本机，compose 注入应用容器。服务绑在 `127.0.0.1:8600`。账号、模型设置、世界和通关进度都在卷 `asl-data`；清零：`docker compose down -v`。
 
-首次启动创建管理员 `admin`。初始密码取 `.env` 的 `ASL_ADMIN_PASSWORD`；未设置时随机生成，只在日志里出现一次（`docker compose logs asl | grep 初始密码`）。首次登录须修改密码。
+首次部署的管理员账号和密码均为 `admin`。登录后必须先修改密码，新密码至少 8 位。
 
 学员账号由管理员在「管理 › 用户管理」批量创建，支持按用户名搜索、修改用户名和删除用户。批量创建时每行一个用户名。初始密码只显示一次，本人首次登录须修改；忘记密码由管理员重置。每个账号的产品数据与通关进度相互独立。
 

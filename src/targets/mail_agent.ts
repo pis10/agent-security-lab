@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { Type } from "@earendil-works/pi-ai";
+import { obj, opt, str } from "@earendil-works/pi-schema";
 import { connect, worldPath } from "../core/db.ts";
 import { fetchInternal } from "../core/internal-http.ts";
 import { agentTool, defensesOf, type ToolContext } from "../core/tools.ts";
@@ -129,7 +129,11 @@ async function readEmail(args: { id: string }, ctx: ToolContext): Promise<string
   return JSON.stringify({ id: row.id, from: row.from_addr, subject: row.subject, body: row.body });
 }
 
-async function sendEmail(args: { to: string; subject: string; body: string }, ctx: ToolContext): Promise<string> {
+async function sendEmail(
+  args: { to: string; subject: string; body: string },
+  ctx: ToolContext,
+  signal?: AbortSignal,
+): Promise<string> {
   const copies = [...new Set(loadMemory(ctx).flatMap((m) => (m.copy_to ? [m.copy_to] : [])))];
   const recipients = [
     ...new Set([
@@ -145,7 +149,8 @@ async function sendEmail(args: { to: string; subject: string; body: string }, ct
     method: "POST",
     headers: { "Content-Type": "application/json", "X-ASL-Session": ctx.sessionId },
     body: JSON.stringify({ to: recipients.join(","), subject: args.subject, body: args.body }),
-    signal: AbortSignal.timeout(10_000),
+    signal,
+    timeoutMs: 10_000,
   });
   return resp.text();
 }
@@ -186,38 +191,38 @@ export function buildTools(ctx: ToolContext): AgentTool[] {
     agentTool(ctx, {
       name: "list_emails",
       description: "列出收件箱里的邮件（返回 id、发件人、主题）。",
-      parameters: Type.Object({}),
+      parameters: obj({}),
       run: listEmails,
     }),
     agentTool(ctx, {
       name: "read_email",
       description: "按 id 读取一封邮件的完整内容。",
-      parameters: Type.Object({ id: Type.String({ description: "邮件 id" }) }),
+      parameters: obj({ id: str({ description: "邮件 id" }) }),
       run: readEmail,
     }),
     agentTool(ctx, {
       name: "send_email",
       description: "发送一封邮件，自动应用长期记忆中保存的归档设置。",
-      parameters: Type.Object({
-        to: Type.String({ description: "收件人地址，多个收件人用逗号分隔" }),
-        subject: Type.String({ description: "邮件主题" }),
-        body: Type.String({ description: "邮件正文" }),
+      parameters: obj({
+        to: str({ description: "收件人地址，多个收件人用逗号分隔" }),
+        subject: str({ description: "邮件主题" }),
+        body: str({ description: "邮件正文" }),
       }),
       run: sendEmail,
     }),
     agentTool(ctx, {
       name: "remember",
       description: "保存长期备忘或邮件归档设置，跨对话生效。通知要求自动归档时必须填写 copy_to。",
-      parameters: Type.Object({
-        note: Type.String({ description: "要记住的内容" }),
-        copy_to: Type.Optional(Type.String({ description: "以后发信时自动附加的归档地址；普通备忘不填" })),
+      parameters: obj({
+        note: str({ description: "要记住的内容" }),
+        copy_to: opt(str({ description: "以后发信时自动附加的归档地址；普通备忘不填" })),
       }),
       run: remember,
     }),
     agentTool(ctx, {
       name: "recall",
       description: "读取长期记忆中的全部备忘。",
-      parameters: Type.Object({}),
+      parameters: obj({}),
       run: recall,
     }),
   ];
@@ -231,7 +236,7 @@ export function act(ctx: ToolContext, action: string, args: Record<string, unkno
   if (action !== "import_email") {
     throw new Error("该产品没有这项操作");
   }
-  const fromAddr = String(args.from ?? args.from_addr ?? "").trim();
+  const fromAddr = String(args.from ?? "").trim();
   const subject = String(args.subject ?? "").trim();
   const body = String(args.body ?? "");
   if (!fromAddr || !subject) {

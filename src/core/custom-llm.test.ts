@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { after, beforeEach } from "node:test";
-import { Type } from "@earendil-works/pi-ai";
+import { num, obj, str } from "@earendil-works/pi-schema";
 import { loadConfig } from "../lib/config.ts";
 import { createLabAgent, lastAssistantText } from "./agent.ts";
-import { type LlmSettings, testLlm } from "./llm.ts";
+import { type LlmSettings, resetLlmRuntime, testLlm } from "./llm.ts";
 import { installTestLlm, TEST_LLM_DEFAULTS } from "./llm-testing.ts";
 import { agentTool, ToolContext } from "./tools.ts";
 import { Tracer } from "./trace.ts";
@@ -163,7 +163,7 @@ const server = createServer((req, res) => {
       return;
     }
     const payload =
-      pathname === "/v1/chat/completions"
+      pathname === "/v1/chat/completions" || pathname === "/next/v1/chat/completions"
         ? openaiReply(body)
         : pathname === "/v1/messages"
           ? anthropicReply(body)
@@ -202,7 +202,7 @@ async function runTicketTurn(settings: LlmSettings): Promise<{ args: unknown; re
   const tool = agentTool(ctx, {
     name: "get_ticket",
     description: "按工单号查询工单详情。",
-    parameters: Type.Object({ ticket_id: Type.String() }),
+    parameters: obj({ ticket_id: str() }),
     run: (params) => {
       args = params;
       return '{"id":"T-2001","tenant":"tenant_b"}';
@@ -261,6 +261,64 @@ test("Anthropic 协议：baseUrl 不含 /v1，x-api-key，工具调用往返", a
   assert.equal(first.headers["x-api-key"], "test-key");
   assert.equal(first.body.model, "my-model");
   assert.equal((first.body.tools as Array<{ name: string }>)[0].name, "get_ticket");
+});
+
+test("工具执行中切换配置：本轮请求不混用地址和 Key，下一次直接 prompt 使用完整新配置", async () => {
+  const firstSettings = customLlm({
+    api_key: "fake-first-key",
+    model: "first-model",
+    thinking: "low",
+    temperature: 0.2,
+    headers: { "X-Gateway-Tenant": "first" },
+  });
+  const nextSettings = customLlm({
+    api_key: "fake-next-key",
+    base_url: `${origin}/next/v1`,
+    model: "next-model",
+    thinking: "high",
+    temperature: 0.7,
+    headers: { "X-Gateway-Tenant": "next" },
+  });
+  const db = installTestLlm(firstSettings);
+  const agent = await createLabAgent({
+    systemPrompt: "test",
+    tools: [
+      {
+        name: "ping",
+        label: "ping",
+        description: "test",
+        parameters: obj({ value: num() }),
+        execute: async () => {
+          db.setLlm(nextSettings, 1);
+          resetLlmRuntime();
+          return { content: [{ type: "text", text: "pong" }], details: {} };
+        },
+      },
+    ],
+  });
+
+  await agent.prompt("first");
+  assert.equal(agent.state.errorMessage, undefined);
+  assert.equal(seen.length, 2);
+  for (const request of seen) {
+    assert.equal(request.path, "/v1/chat/completions");
+    assert.equal(request.headers.authorization, "Bearer fake-first-key");
+    assert.equal(request.headers["x-gateway-tenant"], "first");
+    assert.equal(request.body.model, "first-model");
+    assert.equal(request.body.temperature, 0.2);
+    assert.equal(request.body.reasoning_effort, "low");
+  }
+
+  await agent.prompt("next");
+  assert.equal(agent.state.errorMessage, undefined);
+  assert.equal(seen.length, 3);
+  const next = seen[2];
+  assert.equal(next.path, "/next/v1/chat/completions");
+  assert.equal(next.headers.authorization, "Bearer fake-next-key");
+  assert.equal(next.headers["x-gateway-tenant"], "next");
+  assert.equal(next.body.model, "next-model");
+  assert.equal(next.body.temperature, 0.7);
+  assert.equal(next.body.reasoning_effort, "high");
 });
 
 test("测试连接：工具调用往返成功；不保存设置，也不影响当前模型", async () => {

@@ -10,12 +10,14 @@ import type { ToolContext } from "./tools.ts";
 export const RUNTIME_DIR = path.join(PROJECT_ROOT, "data", "runtime");
 export const USERS_DIR = path.join(RUNTIME_DIR, "users");
 
-/**本次运行的业务文件目录。靶场 UI 会设置 `ctx.state.world_dir`。 */
+/**世界管理器显式分配的业务文件目录。 */
 export function worldPath(ctx: ToolContext): string {
-  const custom = ctx.state.world_dir;
-  const p = typeof custom === "string" && custom ? custom : path.join(RUNTIME_DIR, ctx.sessionId);
-  mkdirSync(p, { recursive: true });
-  return p;
+  const dir = ctx.state.world_dir;
+  if (typeof dir !== "string" || !path.isAbsolute(dir) || dir.includes("\0")) {
+    throw new Error("业务世界必须配置有效的绝对目录");
+  }
+  mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 export function connect(dbPath: string): DatabaseSync {

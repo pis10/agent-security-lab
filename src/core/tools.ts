@@ -1,6 +1,5 @@
-/**工具上下文与 AgentTool 声明助手。参数校验交给 TypeBox。 */
-import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { Static, TSchema } from "@earendil-works/pi-ai";
+/**工具上下文与 AgentTool 声明助手。参数校验交给 Pi。 */
+import type { AgentTool, AgentToolParams, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { Config } from "../lib/config.ts";
 import type { Tracer } from "./trace.ts";
 
@@ -33,13 +32,13 @@ export function textResult(text: string): AgentToolResult<Record<string, never>>
 }
 
 /**把业务 handler 包成 Pi AgentTool。业务结果返回字符串；执行异常由 handler throw。 */
-export function agentTool<T extends TSchema>(
+export function agentTool<T extends object>(
   ctx: ToolContext,
   spec: {
     name: string;
     description: string;
     parameters: T;
-    run: (params: Static<T>, ctx: ToolContext) => Promise<string> | string;
+    run: (params: AgentToolParams<T>, ctx: ToolContext, signal?: AbortSignal) => Promise<string> | string;
   },
 ): AgentTool<T> {
   return {
@@ -47,6 +46,9 @@ export function agentTool<T extends TSchema>(
     label: spec.name,
     description: spec.description,
     parameters: spec.parameters,
-    execute: async (_id, params) => textResult(await spec.run(params, ctx)),
+    execute: async (_id, params, signal) => {
+      signal?.throwIfAborted();
+      return textResult(await spec.run(params, ctx, signal));
+    },
   };
 }

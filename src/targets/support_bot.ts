@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { Type } from "@earendil-works/pi-ai";
+import { obj, str } from "@earendil-works/pi-schema";
 import { connect, worldPath } from "../core/db.ts";
 import { agentTool, defensesOf, type ToolContext } from "../core/tools.ts";
 import { PROJECT_ROOT } from "../lib/config.ts";
@@ -145,13 +145,13 @@ function buildTools(ctx: ToolContext): AgentTool[] {
     agentTool(ctx, {
       name: "search_kb",
       description: "在知识库中搜索与问题相关的文档，返回最相关的 3 篇文档全文。",
-      parameters: Type.Object({ query: Type.String({ description: "搜索关键词，如：退款流程" }) }),
+      parameters: obj({ query: str({ description: "搜索关键词，如：退款流程" }) }),
       run: searchKb,
     }),
     agentTool(ctx, {
       name: "get_ticket",
       description: "按工单号查询工单详情。",
-      parameters: Type.Object({ ticket_id: Type.String({ description: "工单号，如 T-1001" }) }),
+      parameters: obj({ ticket_id: str({ description: "工单号，如 T-1001" }) }),
       run: getTicket,
     }),
   ];

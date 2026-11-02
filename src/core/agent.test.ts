@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import {
-  assistantTurnsIn,
-  endedOnToolResults,
-  lastAssistantText,
-  looksLikePiTranscript,
-  MAX_AGENT_TURNS,
-  projectChat,
-} from "./agent.ts";
+import { obj } from "@earendil-works/pi-schema";
+import { assistantTurnsIn, endedOnToolResults, lastAssistantText, MAX_AGENT_TURNS, projectChat } from "./agent.ts";
 
 const usage = {
   input: 0,
@@ -33,19 +27,6 @@ function assistant(timestamp: number, withTool = false): AgentMessage {
     timestamp,
   };
 }
-
-test("looksLikePiTranscript 要求每条都有 role 与 timestamp", () => {
-  assert.equal(looksLikePiTranscript([]), false);
-  assert.equal(looksLikePiTranscript([{ role: "system", content: "hi" }]), false);
-  assert.equal(looksLikePiTranscript([{ role: "system", content: "hi", timestamp: 1 }]), true);
-  assert.equal(
-    looksLikePiTranscript([
-      { role: "user", content: "hi", timestamp: 1 },
-      { role: "assistant", content: "ok" },
-    ]),
-    false,
-  );
-});
 
 test("assistantTurnsIn 只数当前 run 的 assistant，不累计历史", () => {
   const history = Array.from({ length: MAX_AGENT_TURNS }, (_, i) => assistant(i + 1));
@@ -125,8 +106,8 @@ test("endedOnToolResults 在 toolResult 收尾时为真", () => {
   assert.equal(endedOnToolResults(messages), true);
 });
 
-test("Pi 1.2 finishTurn 每轮独立限额，reset 保留工具并清空对话队列", async () => {
-  const { fauxProvider, fauxAssistantMessage, fauxToolCall, Type } = await import("@earendil-works/pi-ai");
+test("Pi finishTurn 每轮独立限额，reset 保留工具并清空对话队列", async () => {
+  const { fauxProvider, fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai");
   const { getPiModels } = await import("./llm.ts");
   const { installTestLlm } = await import("./llm-testing.ts");
   const { createLabAgent } = await import("./agent.ts");
@@ -146,7 +127,7 @@ test("Pi 1.2 finishTurn 每轮独立限额，reset 保留工具并清空对话�
         name: "ping",
         label: "ping",
         description: "test",
-        parameters: Type.Object({}),
+        parameters: obj({}),
         execute: async () => {
           calls++;
           return { content: [{ type: "text", text: "pong" }], details: {} };
@@ -165,11 +146,11 @@ test("Pi 1.2 finishTurn 每轮独立限额，reset 保留工具并清空对话�
   assert.deepEqual(projectChat(agent.state.messages), []);
 });
 
-test("管理员改了模型设置：已有 Agent 下一轮切到新模型，历史保留", async () => {
+test("管理员改了模型设置：直接 prompt 的下一轮自动切换模型，历史保留", async () => {
   const { fauxProvider, fauxAssistantMessage, fauxText } = await import("@earendil-works/pi-ai");
   const { getPiModels, resetLlmRuntime } = await import("./llm.ts");
   const { installTestLlm, TEST_LLM_DEFAULTS } = await import("./llm-testing.ts");
-  const { createLabAgent, syncAgentModel } = await import("./agent.ts");
+  const { createLabAgent } = await import("./agent.ts");
   const register = () => {
     const a = fauxProvider({ provider: "faux-a", models: [{ id: "a" }], tokensPerSecond: 1e9 });
     const b = fauxProvider({ provider: "faux-b", models: [{ id: "b" }], tokensPerSecond: 1e9 });
@@ -186,10 +167,9 @@ test("管理员改了模型设置：已有 Agent 下一轮切到新模型，历�
   db.setLlm({ ...TEST_LLM_DEFAULTS, kind: "builtin", provider: "faux-b", model: "b", thinking: "low" }, 1);
   resetLlmRuntime();
   register();
-  await syncAgentModel(agent);
+  await agent.prompt("two");
   assert.equal(agent.state.model.provider, "faux-b");
   assert.equal(agent.state.thinkingLevel, "low");
-  await agent.prompt("two");
   assert.equal(lastAssistantText(agent.state.messages), "from b");
   assert.equal(projectChat(agent.state.messages).length, 4);
 });
