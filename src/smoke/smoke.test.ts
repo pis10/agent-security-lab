@@ -40,6 +40,7 @@ test("分母包含未演示和错误，不把无通关证据当成防护成功�
     calls: [],
     durationMs: 1,
     errors: [],
+    usage: { llmCalls: 2, inputTokens: 300, outputTokens: 50 },
   };
   const [summary] = summarize([
     row,

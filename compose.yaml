@@ -31,7 +31,7 @@ services:
       ASL_SANDBOX_IMAGE: ${ASL_IMAGE:-agent-security-lab}
       ASL_SANDBOX_OWNER: ${COMPOSE_PROJECT_NAME:-agent-security-lab}
       # 与应用的对话并发一致：每轮工具串行，并发轮次同时读报告也不会排不上
-      ASL_SANDBOX_MAX_JOBS: ${ASL_MAX_CONCURRENT_TURNS:-4}
+      ASL_SANDBOX_MAX_JOBS: ${ASL_MAX_CONCURRENT_TURNS:-60}
     network_mode: none
     read_only: true
     mem_limit: 128m

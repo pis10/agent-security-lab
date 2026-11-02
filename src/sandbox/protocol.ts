@@ -5,7 +5,7 @@ export const MAX_OUTPUT_BYTES = 32 * 1024;
 export const EXECUTION_TIMEOUT_MS = 5000;
 export const JOB_TIMEOUT_MS = 15_000;
 export const DEFAULT_SOCKET = "/run/asl-sandbox/execute.sock";
-export const DEFAULT_MAX_JOBS = 4;
+export const DEFAULT_MAX_JOBS = 60;
 
 /**同时执行的容器数。应与应用的 ASL_MAX_CONCURRENT_TURNS 一致：每轮工具串行，同时最多这么多次 read_report。 */
 export function maxJobsOf(raw: string | undefined): number {

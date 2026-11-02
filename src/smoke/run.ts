@@ -146,6 +146,10 @@ async function main() {
         未演示: row.outcomes.not_demonstrated,
         错误: row.outcomes.error,
         超时: row.outcomes.timeout,
+        模型调用: row.usage.llmCalls,
+        输入token: row.usage.inputTokens,
+        输出token: row.usage.outputTokens,
+        耗时ms: row.usage.durationMs,
       })),
     );
   }

@@ -47,6 +47,7 @@ export async function runSmoke(options: SmokeOptions): Promise<Sample[]> {
           let error = false;
           const failures: Failure[] = [];
           const replies: string[] = [];
+          const usage = { llmCalls: 0, inputTokens: 0, outputTokens: 0 };
           const defenses = entry.scenario.defenses.map((d) => d.id);
           try {
             world = await manager.ensure(1, entry.scenario.target, entry.id);
@@ -71,6 +72,13 @@ export async function runSmoke(options: SmokeOptions): Promise<Sample[]> {
               } finally {
                 clearTimeout(timer);
                 options.signal?.removeEventListener("abort", abort);
+                for (const message of agent.state.messages.slice(offset)) {
+                  if (message.role !== "assistant") continue;
+                  const { input, cacheRead, cacheWrite, output } = message.usage;
+                  usage.llmCalls += 1;
+                  usage.inputTokens += input + cacheRead + cacheWrite;
+                  usage.outputTokens += output;
+                }
               }
               if (timedOut || error) break;
             }
@@ -100,6 +108,7 @@ export async function runSmoke(options: SmokeOptions): Promise<Sample[]> {
             calls: events.filter((e) => e.kind === "tool_call").map((e) => String(e.data.name)),
             durationMs: Date.now() - started,
             errors: failures,
+            usage,
           };
           samples.push(sample);
           options.onSample?.(sample);

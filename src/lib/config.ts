@@ -27,7 +27,7 @@ export function loadConfig(env: Env = process.env): Config {
   if (cached) return cached;
   cached = {
     port: Number.parseInt(env.PORT || "8600", 10),
-    maxConcurrentTurns: positiveInt(env, "ASL_MAX_CONCURRENT_TURNS", 4),
+    maxConcurrentTurns: positiveInt(env, "ASL_MAX_CONCURRENT_TURNS", 60),
     turnTimeoutMs: positiveInt(env, "ASL_TURN_TIMEOUT_MS", 120_000),
     worldIdleMs: positiveInt(env, "ASL_WORLD_IDLE_MS", 900_000),
   };

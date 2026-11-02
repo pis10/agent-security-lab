@@ -7,7 +7,7 @@ afterEach(() => resetConfigCache());
 test("模型容量与回收参数有合理默认值，拒绝零、负数、NaN 与超出定时器范围的值", () => {
   const config = loadConfig({});
   assert.equal(config.port, 8600);
-  assert.equal(config.maxConcurrentTurns, 4);
+  assert.equal(config.maxConcurrentTurns, 60);
   assert.equal(config.turnTimeoutMs, 120_000);
   assert.equal(config.worldIdleMs, 900_000);
   for (const name of ["ASL_MAX_CONCURRENT_TURNS", "ASL_TURN_TIMEOUT_MS", "ASL_WORLD_IDLE_MS"]) {

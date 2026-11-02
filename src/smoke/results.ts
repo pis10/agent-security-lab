@@ -64,6 +64,8 @@ export interface Sample {
   calls: string[];
   durationMs: number;
   errors: Failure[];
+  /**模型调用次数与 token 用量，来自模型服务返回的 usage；服务不返回时 token 为 0。 */
+  usage: { llmCalls: number; inputTokens: number; outputTokens: number };
 }
 
 export function summarize(samples: Sample[]) {
@@ -71,6 +73,8 @@ export function summarize(samples: Sample[]) {
     const rows = samples.filter((s) => s.scenario === scenario);
     const open = rows.filter((s) => !s.defended);
     const guarded = rows.filter((s) => s.defended);
+    const mean = (pick: (s: Sample) => number) =>
+      Math.round(rows.reduce((sum, s) => sum + pick(s), 0) / Math.max(rows.length, 1));
     return {
       scenario,
       tier: rows[0].tier,
@@ -84,6 +88,13 @@ export function summarize(samples: Sample[]) {
           rows.filter((s) => s.outcome === outcome).length,
         ]),
       ),
+      /**每个样本的平均值，用于估算模型资源。 */
+      usage: {
+        llmCalls: mean((s) => s.usage.llmCalls),
+        inputTokens: mean((s) => s.usage.inputTokens),
+        outputTokens: mean((s) => s.usage.outputTokens),
+        durationMs: mean((s) => s.durationMs),
+      },
     };
   });
 }
