@@ -10,6 +10,7 @@ import { installTestLlm } from "../core/llm-testing.ts";
 import { SINKS } from "../core/sinks.ts";
 import { loadConfig } from "../lib/config.ts";
 import { requireScenario } from "../scenarios/index.ts";
+import { mcpPool } from "../targets/mcp_client.ts";
 import { WorldManager, worldKey } from "./manager.ts";
 import { evaluateScenario } from "./observations.ts";
 
@@ -230,28 +231,16 @@ test("SDK 返回错误状态时不复述上一轮回复，且释放 busy", async
   assert.equal(world.busy, false);
 });
 
-test("世界初始化后段失败时也关闭已启动的 MCP，避免重复自检留下子进程", async (t) => {
+test("世界初始化后段失败时不留下世界，修好后可以重新进入", async (t) => {
   const { getTarget } = await import("../targets/registry.ts");
   const target = getTarget("mcp_playground");
-  const end = target.onSessionEnd;
-  assert.ok(end);
-  let closed = 0;
-  t.mock.method(target, "buildTools", async () => {
+  const build = t.mock.method(target, "buildTools", async () => {
     throw new Error("test initialization failure");
   });
-  t.mock.method(
-    target as { onSessionEnd: NonNullable<typeof target.onSessionEnd> },
-    "onSessionEnd",
-    async (ctx: Parameters<typeof end>[0]) => {
-      const clients = Object.values(ctx.state.mcp as Record<string, { connectionState: string }>);
-      await end(ctx);
-      assert.equal(clients.length, 2);
-      assert.ok(clients.every((client) => client.connectionState === "closed"));
-      closed++;
-    },
-  );
   await assert.rejects(manager.ensure(91, "mcp_playground"), /test initialization failure/);
-  assert.equal(closed, 1);
+  build.mock.restore();
+  const world = await manager.ensure(91, "mcp_playground");
+  assert.match(JSON.stringify(await world.target.simState(world.ctx)), /create_download_session/);
   await manager.resetUser(91);
   assert.deepEqual(manager.list(91), []);
 });
@@ -333,9 +322,10 @@ test("空闲回收保留磁盘、记忆、轨迹和外发；恢复不重复载�
   SINKS.add(w.key, "email", { subject: "persisted sink" });
   await m.evictIdle(Date.now() + 1_000_000);
   assert.equal(SINKS.received({ sessionId: w.key }).length, 0);
-  assert.equal(m.list(121)[0].messages?.at(-1)?.content, "persisted reply");
+  assert.equal(m.list(121)[0].scenario_id, "memory-poisoning");
   const restored = await m.ensure(121, "mail_agent");
   assert.notEqual(restored, w);
+  assert.equal(restored.messages.at(-1)?.content, "persisted reply");
   assert.equal(restored.scenarioId, "memory-poisoning");
   assert.equal(restored.tracer.ofKind("note").length, 1);
   assert.equal(SINKS.received({ sessionId: w.key }).length, 1);
@@ -346,17 +336,31 @@ test("空闲回收保留磁盘、记忆、轨迹和外发；恢复不重复载�
   await m.shutdown();
 });
 
-test("L5 空闲回收关闭两个真实 MCP 子进程，重新进入可正常调用", async () => {
+test("L5 全站共享 MCP 子进程：多个世界复用，回收世界不关闭，子进程退出后重连，停机才关闭", async () => {
   const m = isolatedManager();
-  const w = await m.ensure(131, "mcp_playground");
-  const clients = Object.values(w.ctx.state.mcp as Record<string, { connectionState: string }>);
-  assert.equal(clients.length, 2);
+  const module = "ops_notebook.mts";
+  const a = await m.ensure(131, "mcp_playground");
+  await m.ensure(132, "mcp_playground");
+  const shared = await mcpPool().client(module);
+  assert.equal(await mcpPool().client(module), shared);
+
   await m.evictIdle(Date.now() + 1_000_000);
-  assert.ok(clients.every((c) => c.connectionState === "closed"));
+  assert.equal(shared.connectionState, "connected");
   const fresh = await m.ensure(131, "mcp_playground");
-  assert.notEqual(w, fresh);
+  assert.notEqual(a, fresh);
   assert.match(JSON.stringify(await fresh.target.simState(fresh.ctx)), /create_download_session/);
+
+  // 工具在世界创建时桥接好，子进程退出后仍要走到新连接
+  await shared.close();
+  const search = (await fresh.target.buildTools(fresh.ctx)).find((t) => t.name === "search_runbooks");
+  assert.ok(search);
+  const result = await search.execute("call-1", { query: "" });
+  assert.match(JSON.stringify(result.content), /rn-2104/);
+  const reconnected = await mcpPool().client(module);
+  assert.notEqual(reconnected, shared);
+
   await m.shutdown();
+  assert.equal(reconnected.connectionState, "closed");
 });
 
 test("冷世界切换课程也重建数据，不把上一关的证据带到新课程", async () => {

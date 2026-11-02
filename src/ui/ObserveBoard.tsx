@@ -42,7 +42,7 @@ export function ObserveBoard({
         .listWorlds()
         .then(setWorlds)
         .catch(() => {});
-    }, 3000);
+    }, 5000);
     return () => clearInterval(timer);
   }, []);
 

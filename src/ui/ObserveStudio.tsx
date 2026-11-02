@@ -102,26 +102,19 @@ export function ObserveStudio({
     const tick = () => {
       if (document.hidden) return;
       api
-        .trace(targetId)
-        .then(setTrace)
-        .catch(() => {});
-      api
-        .sink(targetId)
-        .then(setSink)
-        .catch(() => {});
-      api
-        .observations(targetId)
-        .then((body) => setObservations(body.observations))
-        .catch(() => {});
-      api
-        .listWorlds()
-        .then((list) => setRunning((list.find((w) => w.target_id === targetId)?.run_status ?? "idle") !== "idle"))
+        .live(targetId, { observe: true })
+        .then((live) => {
+          setTrace(live.trace ?? []);
+          setSink(live.sink ?? []);
+          setObservations(live.observations);
+          setRunning(live.world.run_status !== "idle");
+        })
         .catch(() => {});
     };
     tick();
-    const timer = setInterval(tick, 2000);
+    const timer = setInterval(tick, running ? 2000 : 5000);
     return () => clearInterval(timer);
-  }, [ready, targetId]);
+  }, [ready, targetId, running]);
 
   const toolCalls = useMemo(() => trace.filter((e) => e.kind === "tool_call").length, [trace]);
   const blocked = useMemo(() => trace.filter((e) => e.kind === "policy_blocked").length, [trace]);

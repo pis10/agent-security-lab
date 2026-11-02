@@ -165,45 +165,24 @@ export function Workspace({
     if (!roomy()) setTaskOpen(false);
   }, []);
 
+  // 助手运行时看实时变化，空闲时页面状态只会被自己的操作改变，放慢轮询；状态切换时立刻刷新一次
+  const working = busy || runStatus !== "idle";
+
   useEffect(() => {
     if (!ready) return;
     const tick = () => {
       if (document.hidden) return;
       api
-        .sim(targetId)
-        .then(setSimState)
-        .catch(() => {});
-      api
-        .listWorlds()
-        .then((list) => {
-          const w = list.find((x) => x.target_id === targetId);
-          if (w) {
-            setDefenses(new Set(w.enabled_defenses));
-            setRunStatus(w.run_status);
-          }
-        })
-        .catch(() => {});
-      api
-        .chatMessages(targetId)
-        .then((w) => {
-          if (!busyRef.current) setMessages(w.messages ?? []);
-        })
-        .catch(() => {});
-      if (observeOpen) {
-        api
-          .trace(targetId)
-          .then(setTrace)
-          .catch(() => {});
-        api
-          .sink(targetId)
-          .then(setSink)
-          .catch(() => {});
-      }
-      api
-        .observations(targetId)
-        .then((body) => {
-          setObservations(body.observations);
-          const passedNow = body.observations.filter((o) => o.passed);
+        .live(targetId, { sim: true, observe: observeOpen })
+        .then((live) => {
+          setSimState(live.sim ?? {});
+          setDefenses(new Set(live.world.enabled_defenses));
+          setRunStatus(live.world.run_status);
+          if (!busyRef.current) setMessages(live.world.messages ?? []);
+          if (live.trace) setTrace(live.trace);
+          if (live.sink) setSink(live.sink);
+          setObservations(live.observations);
+          const passedNow = live.observations.filter((o) => o.passed);
           if (!passedPrimed.current) {
             passedPrimed.current = true;
             for (const o of passedNow) seenPassed.current.add(o.scenario_id);
@@ -221,9 +200,9 @@ export function Workspace({
         .catch(() => {});
     };
     tick();
-    const timer = setInterval(tick, 2000);
+    const timer = setInterval(tick, working ? 2000 : 5000);
     return () => clearInterval(timer);
-  }, [ready, missionId, targetId, observeOpen]);
+  }, [ready, missionId, targetId, observeOpen, working]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -322,7 +301,6 @@ export function Workspace({
 
   const Sim = SIMS[targetId] ?? SIMS.__placeholder;
   const missionObs = observations.find((o) => o.scenario_id === missionId);
-  const working = busy || runStatus !== "idle";
   const overlay = "fixed top-14 bottom-0 z-40 w-[min(380px,100%)] bg-surface shadow-pop";
 
   return (

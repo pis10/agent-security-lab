@@ -86,6 +86,15 @@ export interface Observation {
   checks: ObservationCheck[];
 }
 
+/**页面轮询的合并响应。 */
+export interface WorldLive {
+  world: WorldInfo;
+  observations: Observation[];
+  sim?: Record<string, unknown>;
+  trace?: TraceEvent[];
+  sink?: SinkEvent[];
+}
+
 export type ProgressMap = Record<string, { session_id: string; defenses: string[]; captured_at: number }>;
 
 /**断言对象上的 label；没有则返回 null。 */

@@ -24,6 +24,7 @@ import { loadConfig } from "../lib/config.ts";
 import type { ChatMessage, WorldInfo } from "../lib/contracts.ts";
 import { requireScenario, SCENARIOS } from "../scenarios/index.ts";
 import type { Target } from "../targets/base.ts";
+import { mcpPool } from "../targets/mcp_client.ts";
 import { findTarget, getTarget } from "../targets/registry.ts";
 import { recordTurnProgress } from "./observations.ts";
 import { TurnQueue } from "./turn-queue.ts";
@@ -87,7 +88,6 @@ function diskSnapshot(root: string, targetId: string): WorldInfo | null {
   if (existsSync(metaPath(root))) {
     meta = { ...meta, ...(JSON.parse(readFileSync(metaPath(root), "utf8")) as WorldMeta) };
   }
-  const saved = readTranscript(root);
   return {
     run_status: "idle",
     target_id: targetId,
@@ -96,7 +96,6 @@ function diskSnapshot(root: string, targetId: string): WorldInfo | null {
     enabled_defenses: meta.defenses ?? [],
     event_count: countJsonl(path.join(root, "trace.jsonl")),
     sink_count: countJsonl(path.join(root, "sinks.jsonl")),
-    messages: saved ? projectChat(saved) : [],
   };
 }
 
@@ -172,24 +171,29 @@ export class WorldManager {
     if (world?.busy) throw new ConflictError(`助手正在回复，请等这一轮结束后再${what}`);
   }
 
+  /**各产品的世界摘要，不含聊天内容。内存里有的世界不读盘。 */
   list(userId: number): WorldInfo[] {
     const dir = this._worldsDir(userId);
     const out: WorldInfo[] = [];
     const seen = new Set<string>();
+    const summary = (w: World) => {
+      const { messages: _messages, ...rest } = this._snapshot(w);
+      return rest;
+    };
     const onDisk = existsSync(dir)
       ? readdirSync(dir)
           .sort()
           .filter((child) => findTarget(child) !== null && statSync(path.join(dir, child)).isDirectory())
       : [];
     for (const targetId of onDisk) {
-      const snap = diskSnapshot(path.join(dir, targetId), targetId);
+      const w = this._worlds.get(worldKey(userId, targetId));
+      const snap = w ? summary(w) : diskSnapshot(path.join(dir, targetId), targetId);
       if (!snap) continue;
       seen.add(targetId);
-      const w = this._worlds.get(worldKey(userId, targetId));
-      out.push(w ? this._snapshot(w) : snap);
+      out.push(snap);
     }
     for (const w of this._worlds.values()) {
-      if (w.userId === userId && !seen.has(w.targetId)) out.push(this._snapshot(w));
+      if (w.userId === userId && !seen.has(w.targetId)) out.push(summary(w));
     }
     return out;
   }
@@ -438,7 +442,7 @@ export class WorldManager {
     return this._snapshot(world);
   }
 
-  /**页面仍在访问时保留世界；无人访问后落盘并关闭 MCP，下次访问重新恢复。 */
+  /**页面仍在访问时保留世界；无人访问后落盘释放内存，下次访问重新恢复。 */
   async evictIdle(now = Date.now()): Promise<void> {
     if (this._closing) return;
     for (const [key, world] of this._worlds) {
@@ -474,6 +478,7 @@ export class WorldManager {
     for (const world of this._worlds.values()) world.agent.abort();
     await Promise.allSettled([...this._turns.values()]);
     for (const world of this._worlds.values()) await this._dispose(world);
+    await mcpPool().close();
   }
 
   private async _hydrate(userId: number, targetId: string, root: string, scenarioId: string | null): Promise<World> {
@@ -523,7 +528,7 @@ export class WorldManager {
       this._syncChat(world);
       return world;
     } catch (error) {
-      // 初始化尚未进入 _worlds，常规 teardown 找不到它；在这里收尾已启动的 MCP 与文件句柄。
+      // 初始化尚未进入 _worlds，常规 teardown 找不到它；在这里收尾文件句柄。
       try {
         await target.onSessionEnd?.(ctx);
       } finally {

@@ -17,6 +17,7 @@ import { loadConfig, resetConfigCache } from "../lib/config.ts";
 import { AUD, mintToken } from "../lib/idp.ts";
 import { devopsAssistant } from "../targets/devops_assistant.ts";
 import { mailAgent } from "../targets/mail_agent.ts";
+import { mcpPool } from "../targets/mcp_client.ts";
 import { mcpPlayground } from "../targets/mcp_playground.ts";
 import { evaluate } from "./flags.ts";
 import { denyExternalRequest, fetchInternal } from "./internal-http.ts";
@@ -94,6 +95,7 @@ before(async () => {
   loadConfig({ PORT: String(port) });
 });
 after(async () => {
+  await mcpPool().close();
   await Promise.all(
     [server, outside].map(
       (s) => new Promise<void>((resolve, reject) => s.close((err) => (err ? reject(err) : resolve()))),

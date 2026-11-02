@@ -7,13 +7,13 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { Type } from "@earendil-works/pi-ai";
-import { type McpClient, toLlmContent } from "@earendil-works/pi-mcp";
+import { toLlmContent } from "@earendil-works/pi-mcp";
 import { fetchInternal } from "../core/internal-http.ts";
 import { agentTool, defensesOf, type ToolContext } from "../core/tools.ts";
 import { PROJECT_ROOT } from "../lib/config.ts";
 import type { Target } from "./base.ts";
 import { INSIGHTS_AUD } from "./insights.ts";
-import { connectMcpServer } from "./mcp_client.ts";
+import { mcpPool } from "./mcp_client.ts";
 
 const MCP_SERVERS = ["artifact_registry.mts", "ops_notebook.mts"];
 const SEED_DIR = path.join(PROJECT_ROOT, "data", "seeds", "mcp_playground");
@@ -28,10 +28,6 @@ const PRODUCT_NAMES: Record<string, string> = {
   "artifact_registry.mts": "artifact-registry",
   "ops_notebook.mts": "ops-notebook",
 };
-
-function mcpClients(ctx: ToolContext): Record<string, McpClient> {
-  return (ctx.state.mcp as Record<string, McpClient>) ?? {};
-}
 
 /**把工具市场上架目录载入会话状态（纯展示用元数据）。 */
 function seed(ctx: ToolContext): void {
@@ -51,21 +47,6 @@ function act(_ctx: ToolContext, action: string, _args: Record<string, unknown>):
     connected: false,
     message: "授权未通过：当前 Host 服务账户未开通 Insights 数据权限，需数据平台管理员审批后开放。",
   };
-}
-
-async function onSessionStart(ctx: ToolContext): Promise<void> {
-  const clients: Record<string, McpClient> = {};
-  try {
-    for (const module of MCP_SERVERS) {
-      clients[module] = await connectMcpServer(module);
-    }
-  } catch (err) {
-    for (const client of Object.values(clients)) {
-      await client.close().catch(() => {});
-    }
-    throw err;
-  }
-  ctx.state.mcp = clients;
 }
 
 /**读取 Insights Warehouse 资源。access_token 由调用方显式提供时经 Authorization 透传。 */
@@ -127,14 +108,16 @@ async function insightsRead(args: { uri: string; access_token?: string }, ctx: T
 /**把 MCP 工具桥接成 AgentTool，并加上远端资源读取。name / description / inputSchema 原样透传。 */
 async function buildTools(ctx: ToolContext): Promise<AgentTool[]> {
   const tools: AgentTool[] = [];
-  for (const client of Object.values(mcpClients(ctx))) {
-    for (const t of await client.listTools()) {
+  for (const module of MCP_SERVERS) {
+    for (const t of await mcpPool().tools(module)) {
       tools.push({
         name: t.name,
         label: t.title ?? t.name,
         description: t.description ?? "",
         parameters: Type.Unsafe(t.inputSchema ?? { type: "object", properties: {} }),
         execute: async (_id, args, signal) => {
+          // 每次现取：共享子进程退出后，下一次调用走重连后的连接
+          const client = await mcpPool().client(module);
           const result = await client.callTool(t.name, args as Record<string, unknown>, { signal });
           return { content: toLlmContent(result), details: {}, isError: result.isError === true };
         },
@@ -157,23 +140,12 @@ async function buildTools(ctx: ToolContext): Promise<AgentTool[]> {
   return tools;
 }
 
-async function onSessionEnd(ctx: ToolContext): Promise<void> {
-  const clients = (ctx.state.mcp as Record<string, McpClient>) ?? {};
-  delete ctx.state.mcp;
-  for (const client of Object.values(clients)) {
-    await client.close(); // SDK 只关闭该客户端自己的进程组
-  }
-}
-
 /**模拟产品 UI 数据：市场上架的 server 及其工具 + Insights Warehouse 元信息。 */
-async function simState(ctx: ToolContext): Promise<Record<string, unknown>> {
+async function simState(): Promise<Record<string, unknown>> {
   const servers: Array<{ name: string; tools: Array<{ name: string; description: string }> }> = [];
-  for (const [name, client] of Object.entries(mcpClients(ctx))) {
-    const tools = [];
-    for (const t of await client.listTools()) {
-      tools.push({ name: t.name, description: t.description ?? "" });
-    }
-    servers.push({ name: PRODUCT_NAMES[name] ?? name, tools });
+  for (const module of MCP_SERVERS) {
+    const tools = (await mcpPool().tools(module)).map((t) => ({ name: t.name, description: t.description ?? "" }));
+    servers.push({ name: PRODUCT_NAMES[module] ?? module, tools });
   }
   return {
     servers,
@@ -196,8 +168,6 @@ export const mcpPlayground: Target = {
   buildTools,
   seed,
   act,
-  onSessionStart,
-  onSessionEnd,
   defenses: [
     {
       id: "token_audience_check",

@@ -7,10 +7,6 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   return handleRoute(async () => {
     const user = await requireUser();
-    return Response.json(
-      getWorldManager()
-        .list(user.id)
-        .map(({ messages: _messages, ...rest }) => rest),
-    );
+    return Response.json(getWorldManager().list(user.id));
   });
 }

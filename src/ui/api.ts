@@ -12,6 +12,7 @@ import {
   type SinkEvent,
   type TraceEvent,
   type WorldInfo,
+  type WorldLive,
 } from "./types";
 
 export class ApiError extends Error {
@@ -135,6 +136,10 @@ export const api = {
       body: JSON.stringify({ message }),
     }),
   chatMessages: (targetId: string) => req<WorldInfo>(`/api/worlds/${targetId}/chat`),
+  live: (targetId: string, parts: { sim?: boolean; observe?: boolean }) => {
+    const query = [parts.sim && "sim", parts.observe && "observe"].filter(Boolean).join("&");
+    return req<WorldLive>(`/api/worlds/${targetId}/live${query && `?${query}`}`);
+  },
   act: (targetId: string, action: string, args: Record<string, unknown>) =>
     req<Record<string, unknown>>(`/api/worlds/${targetId}/act`, {
       method: "POST",
