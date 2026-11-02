@@ -72,7 +72,7 @@ export function UserMenu() {
         <span className="h-7 w-7 rounded-full bg-ink text-white text-[12px] font-semibold flex items-center justify-center">
           {user.display_name.slice(0, 1).toUpperCase()}
         </span>
-        <span className="hidden md:block max-w-28 truncate text-[13px] text-ink">{user.display_name}</span>
+        <span className="block max-w-28 truncate text-[13px] text-ink">{user.display_name}</span>
         <Icon name="chevron-down" size={14} className="text-muted" />
       </button>
       {open && (

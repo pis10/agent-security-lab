@@ -140,6 +140,7 @@ test("真实挂起的对话：并发聊天和状态修改返回 409，其他世�
   }
   assert.equal(w.busy, false);
   await manager.clearChat(40, "support_bot");
+  assert.equal(w.tracer.events.at(-1)?.kind, "chat_cleared");
 });
 
 test("重置、修改防护和清空交错时，后续操作始终使用重建后的世界", async () => {

@@ -71,14 +71,20 @@ export function teachingCsv(rows: TeachingRow[]): string {
 /**答案必须从序列化数据中移除，不能只在浏览器隐藏。管理员带课需要对照答案，不受开关影响。
  *
  * hintsRevealed：活动期间已解锁的提示条数。其余提示同样不下发，否则不调接口也能读到，扣分形同虚设。
+ * principleHidden：原理讲明了漏洞在哪，活动中通关前同样不下发。
  */
 export function scenarioForLearner(
   scenario: Scenario,
-  viewer: { answersVisible: boolean; isAdmin: boolean; hintsRevealed?: number },
+  viewer: { answersVisible: boolean; isAdmin: boolean; hintsRevealed?: number; principleHidden?: boolean },
 ): Scenario {
-  const { solution, ...rest } = scenario;
-  const visible = viewer.answersVisible || viewer.isAdmin ? { ...rest, solution } : rest;
-  if (viewer.isAdmin || viewer.hintsRevealed === undefined) return visible;
+  if (viewer.isAdmin) return scenario;
+  const { solution, principle, ...rest } = scenario;
+  const visible: Scenario = {
+    ...rest,
+    ...(viewer.answersVisible ? { solution } : {}),
+    ...(viewer.principleHidden ? {} : { principle }),
+  };
+  if (viewer.hintsRevealed === undefined) return visible;
   return {
     ...visible,
     hints: rest.hints.slice(0, viewer.hintsRevealed),

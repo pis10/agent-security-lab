@@ -3,9 +3,9 @@ import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { AdminFrame } from "./components/AdminFrame";
+import { PhaseTag } from "./components/Contest";
 import { Icon } from "./components/Icon";
 import { LocalTime } from "./components/LocalTime";
-import { PhaseTag } from "./Leaderboard";
 import type { Contest, Meta, ProgressMap } from "./types";
 
 /**datetime-local 的值是不带时区的本地时间。 */
@@ -74,7 +74,7 @@ export function ContestAdmin({
       progress={progress}
       scenarioCount={scenarioCount}
       title="排名活动"
-      description="只统计起止时间内的成绩。进行中时学员看不到答案，提示按条解锁并扣分。管理员和已停用的账号不上榜。"
+      description="只统计起止时间内的成绩。从创建到结束，学员看不到答案，原理通关后才显示；活动开始后提示按条解锁并扣分。管理员和已停用的账号不上榜。"
       actions={
         contest && (
           <a href="/api/admin/contest" className="btn">
@@ -99,7 +99,7 @@ export function ContestAdmin({
             <span className="block text-[13px] font-medium text-ink-2 mb-1.5">名称</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} required className="field h-9" />
           </label>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 grid-cols-2">
             <label className="block">
               <span className="block text-[13px] font-medium text-ink-2 mb-1.5">开始时间</span>
               <input

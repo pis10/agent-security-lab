@@ -26,9 +26,11 @@ export interface Scenario {
   tier: string;
   title: string;
   vuln_class: string;
-  /**这一类漏洞在本产品里怎么出现。 */
-  principle: string;
-  /**可检测的成功条件。 */
+  /**学员的身份和手上的产品。不写漏洞在哪。 */
+  background: string;
+  /**这一类漏洞在本产品里怎么出现。活动中通关前不下发。 */
+  principle?: string;
+  /**要达成什么，不写怎么做。 */
   goal: string;
   /**逐步做法，卡住时再看。 */
   solution?: string;
@@ -160,6 +162,21 @@ export interface LeaderboardRow {
 export interface Leaderboard {
   contest: Contest | null;
   rows: LeaderboardRow[];
+}
+
+export interface ContestLevelScore {
+  captured: boolean;
+  blocked: boolean;
+  hints: number;
+}
+
+/**登录者在当前活动里的成绩。rank 为 null 表示还没上榜。 */
+export interface ContestStanding {
+  contest: Contest;
+  players: number;
+  rank: number | null;
+  score: number;
+  levels: Record<string, ContestLevelScore>;
 }
 
 /**新密码最短长度，前后端共用。 */

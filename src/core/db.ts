@@ -177,6 +177,12 @@ export class ProgressDB {
     return contest?.phase === "active" ? contest : null;
   }
 
+  /**开始前和进行中：开赛前看得到答案和提示，活动就谈不上公平。 */
+  openContest(now = Date.now() / 1000): Contest | null {
+    const contest = this.currentContest(now);
+    return contest && contest.phase !== "ended" ? contest : null;
+  }
+
   createContest(input: ContestInput): Contest {
     this._with((db) =>
       db

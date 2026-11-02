@@ -68,6 +68,8 @@ function headline(ev: TraceEvent): string {
       return String(d.result ?? "");
     case "policy_blocked":
       return `防护 ${d.defense} 拦截 ${d.tool}${d.detail ? `：${d.detail}` : ""}`;
+    case "chat_cleared":
+      return "对话已清空，之后是新的会话";
     default:
       return JSON.stringify(d);
   }

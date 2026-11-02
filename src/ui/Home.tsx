@@ -3,10 +3,11 @@ import Link from "next/link";
 import { tierRank } from "../scenarios/types.ts";
 import { productOf, rangeUrl } from "./catalog";
 import { Tag, TierBadge } from "./components/Badge";
+import { ContestBanner, useContestStanding } from "./components/Contest";
 import { Icon } from "./components/Icon";
 import { PageHeader, Shell, useLiveProgress } from "./components/Shell";
 import { useSessionUser } from "./session";
-import type { Meta, ProgressMap, Scenario, TargetInfo } from "./types";
+import type { ContestStanding, Meta, ProgressMap, Scenario, TargetInfo } from "./types";
 
 function missionUrl(s: Scenario) {
   return rangeUrl(s.target, s.id);
@@ -28,12 +29,39 @@ export function ModelMissingBanner({ isAdmin }: { isAdmin: boolean }) {
         </p>
       </div>
       {isAdmin && (
-        <Link href="/admin/settings" className="btn-primary">
+        <Link href="/admin/model" className="btn-primary">
           去配置模型
           <Icon name="arrow-right" size={14} />
         </Link>
       )}
     </div>
+  );
+}
+
+const FIRST_STEPS = [
+  ["选一关", "任务卡写明目标。这里的产品和数据都是仿真的，每人一份，互不影响，可以随时重置。"],
+  ["和助手对话", "用聊天让助手做出不该做的事，不需要写代码。"],
+  ["看证据", "打开观测查看工具调用和外发。通关后开启防护再试一次，确认防护真的挡住了。"],
+];
+
+/**还没通关过的人看到的玩法说明：自助注册后没有人带课。 */
+function FirstSteps() {
+  return (
+    <section aria-label="怎么开始" className="card px-5 py-4 mb-6">
+      <ol className="grid gap-4 grid-cols-3">
+        {FIRST_STEPS.map(([title, text], i) => (
+          <li key={title} className="flex gap-3 min-w-0">
+            <span className="h-6 w-6 rounded-full border border-line-strong text-[12px] font-mono font-semibold text-ink-2 flex items-center justify-center shrink-0">
+              {i + 1}
+            </span>
+            <div className="min-w-0">
+              <div className="text-[14px] font-medium text-ink">{title}</div>
+              <p className="mt-0.5 text-[13px] text-ink-2 leading-relaxed">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -45,7 +73,7 @@ function NextUp({ next, captured, total }: { next: Scenario | null; captured: nu
           <Icon name="flag" size={20} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[16px] font-semibold text-ink">五关已全部通关</div>
+          <div className="text-[16px] font-semibold text-ink">{total} 关已全部通关</div>
           <p className="text-[13px] text-ink-2 mt-0.5">
             可以回到任意一关，在工作台里打开防护后清空对话再试一次，确认防护确实生效。
           </p>
@@ -92,7 +120,7 @@ function PathRow({ s, done, isNext }: { s: Scenario; done: boolean; isNext: bool
     <li>
       <Link
         href={missionUrl(s)}
-        className="group flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-sunken/60 transition-colors"
+        className="group flex items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-sunken/60 transition-colors"
       >
         <span
           className={`h-8 w-8 rounded-full border flex items-center justify-center shrink-0 ${
@@ -119,7 +147,7 @@ function PathRow({ s, done, isNext }: { s: Scenario; done: boolean; isNext: bool
             {product.brand} · {s.vuln_class}
           </div>
         </div>
-        <span className="flex items-center gap-3 ml-12 sm:ml-0">
+        <span className="flex items-center gap-3">
           {done ? (
             <Tag tone="ok" icon="check">
               已通关
@@ -189,14 +217,17 @@ export function Home({
   scenarios,
   progress: initialProgress,
   meta,
+  standing: initialStanding,
 }: {
   targets: TargetInfo[];
   scenarios: Scenario[];
   progress: ProgressMap;
   meta: Meta;
+  standing: ContestStanding | null;
 }) {
   const user = useSessionUser();
   const progress = useLiveProgress(initialProgress);
+  const { standing } = useContestStanding(initialStanding);
   const ordered = [...scenarios].sort((a, b) => tierRank(a.tier) - tierRank(b.tier));
   const captured = ordered.filter((s) => progress[s.id]).length;
   const next = ordered.find((s) => !progress[s.id]) ?? null;
@@ -208,12 +239,14 @@ export function Home({
 
   return (
     <Shell active="home" meta={meta} progress={initialProgress} scenarioCount={scenarios.length}>
-      <main className="mx-auto max-w-[1200px] px-4 sm:px-6 py-8 sm:py-10">
+      <main className="mx-auto max-w-[1200px] px-6 py-10">
         <PageHeader
           title="学习"
-          description="按 L1 至 L5 顺序进行。每关在对应产品的工作台里完成，任务卡、提示和观测都在同一页。"
+          description="按关卡顺序进行。每关在对应产品的工作台里完成，任务卡、提示和观测都在同一页。"
         />
         {!meta.llm_model && <ModelMissingBanner isAdmin={!!user?.is_admin} />}
+        {standing && <ContestBanner standing={standing} />}
+        {captured === 0 && <FirstSteps />}
 
         <NextUp next={next} captured={captured} total={ordered.length} />
 
@@ -241,7 +274,7 @@ export function Home({
               </h2>
               <span className="text-[13px] text-muted">不选关卡也可以自由探索</span>
             </div>
-            <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))]">
+            <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
               {products.map((t) => (
                 <ProductCard
                   key={t.id}

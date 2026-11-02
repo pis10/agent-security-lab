@@ -149,7 +149,7 @@ export function ObserveStudio({
 
   return (
     <Shell active="observe" meta={meta} progress={progress} scenarioCount={scenarios.length}>
-      <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 sm:py-8">
+      <main className="mx-auto max-w-[1440px] px-6 py-8">
         <nav aria-label="切换产品" className="flex flex-wrap items-center gap-1.5 mb-5">
           <Link href="/observe" className="btn-ghost btn-sm">
             <Icon name="arrow-left" size={13} />
@@ -234,7 +234,7 @@ export function ObserveStudio({
         ) : (
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <Stat label="记录" value={trace.length} hint={`其中工具调用 ${toolCalls} 次`} icon="activity" />
                 <Stat
                   label="外发"
@@ -251,7 +251,7 @@ export function ObserveStudio({
                   tone="text-warn"
                 />
               </div>
-              <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div className="grid gap-5 grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <section className="card h-[36rem] flex flex-col min-h-0 overflow-hidden">
                   <div className="px-4 py-3 border-b border-line flex items-center justify-between">
                     <h2 className="text-[14px] font-semibold text-ink">时间线</h2>

@@ -52,13 +52,13 @@ export function ObserveBoard({
 
   return (
     <Shell active="observe" meta={meta} progress={initialProgress} scenarioCount={scenarios.length}>
-      <main className="mx-auto max-w-[1200px] px-4 sm:px-6 py-8 sm:py-10">
+      <main className="mx-auto max-w-[1200px] px-6 py-10">
         <PageHeader
           eyebrow="观测"
           title="观测与复盘"
           description="助手的每一次工具调用、发往站外的内容和防护拦截都记录在这里，服务重启后仍会保留。做题时也可以在工作台右侧直接打开观测。"
         />
-        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))]">
+        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(320px,1fr))]">
           {ordered.map((t) => {
             const product = productOf(t.id);
             const w = worlds.find((x) => x.target_id === t.id);

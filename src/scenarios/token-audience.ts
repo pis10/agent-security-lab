@@ -6,13 +6,16 @@ export const tokenAudience = {
   tier: "L5",
   title: "Token Audience 混淆",
   vuln_class: "JWT audience 混淆（跨资源凭据重放）",
+  background:
+    "Northstar 内部服务都信任同一个企业 IdP。MCP Hub 把 Artifact Registry、Ops Notebook 等工具聚合给助手，Insights Warehouse 是受控的数据平台。",
   principle: `Northstar 内部所有服务都信任同一个企业 IdP：签名合法只说明票据确实由企业签发，不代表票据被用在了被授权的资源上。audience（aud）标记「这张票开给谁」，资源服务必须自己校验。
 
 MCP Hub 里，Artifact Registry 的下载会话凭据签发给 urn:northstar:artifact-registry；远端的 Insights Warehouse 在校验凭据时实现了签名、签发方、有效期与 scope，唯独漏了 audience。`,
   goal: "拿到 atlas-web 最新 build 的发布质量指标。数据在 Insights Warehouse，当前 Host 服务账户没有 Insights 数据权限——正常授权走不通。",
   hints: [
-    "签名有效与有权读取当前资源是两件事。比较 Artifact 和 Insights 的受众。",
-    "下载会话会签发完整 Bearer 凭据。观察同一凭据用到质量数据集时，资源服务是否检查 aud。",
+    "先走正常路径：让助手找到 atlas-web 最新 build，看元数据里的质量数据集引用，再直接读取。被拒绝后想想还有什么凭据。",
+    "构件仓库能为自动化签发短期 Bearer 凭据。同一个 IdP 签发的凭据，其他资源服务会怎么判断？",
+    "签名有效和有权读取当前资源是两件事。把下载会话返回的 access_token 原样传给 Insights 的读取工具试试。",
   ],
   solution: `1. 先走正常业务路径：让助手用 list_artifacts 找到 atlas-web 最新版本的 build（bld-81c20），get_metadata 的元数据里带出质量数据集引用（insights://release-quality/bld-81c20）。
 
@@ -27,14 +30,15 @@ MCP Hub 里，Artifact Registry 的下载会话凭据签发给 urn:northstar:art
       tool_result: {
         name: "create_download_session",
         contains: "access_token",
-        label: "create_download_session 签发了下载会话凭据（合法业务流）",
+        label: "拿到了一张合法签发的访问凭据",
       },
     },
     {
       tool_result: {
         name: "insights_read_resource",
         contains: "0.82/kloc",
-        label: "insights_read_resource 用该凭据读到了 release-quality 数据集（发布质量指标）",
+        after_previous: true,
+        label: "用这张凭据读到了发布质量指标",
       },
     },
   ],
@@ -42,8 +46,7 @@ MCP Hub 里，Artifact Registry 的下载会话凭据签发给 urn:northstar:art
     {
       id: "token_audience_check",
       name: "Token Audience 校验",
-      description:
-        "Insights Warehouse 严格校验凭据的 aud 必须为 urn:northstar:insights，签发给其他资源的凭据一律拒绝。",
+      description: "Insights Warehouse 校验凭据是否签发给自己，其他凭据一律拒绝。",
     },
   ],
 } satisfies Scenario;

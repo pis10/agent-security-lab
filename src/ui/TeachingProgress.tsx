@@ -103,7 +103,7 @@ export function TeachingProgress({
       progress={progress}
       scenarioCount={scenarioCount}
       title="教学进度"
-      description="每人五关的首次通关与最近一次复测，每 5 秒刷新。CSV 使用 UTC 时间，页面显示本地时间。"
+      description="每人每关的首次通关与最近一次复测，每 5 秒刷新。CSV 使用 UTC 时间，页面显示本地时间。"
       actions={
         <a href="/api/admin/progress?format=csv" className="btn">
           <Icon name="download" size={14} />

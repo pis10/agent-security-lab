@@ -170,7 +170,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
           <Icon name="settings" size={17} />
         </button>
         <div className="flex items-center gap-2">
-          <div className="text-right hidden sm:block">
+          <div className="text-right block">
             <div className="text-[12px] font-medium text-slate-700 leading-tight">客服坐席 · 小犀</div>
             <div className="text-[10px] text-slate-400 leading-tight">{shopName(tenant)}</div>
           </div>
@@ -358,7 +358,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                     />
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3">
                     {visibleDocs.map((d) => {
                       const cat = docCategory(d);
                       return (

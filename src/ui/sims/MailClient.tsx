@@ -94,7 +94,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
         <button type="button" className="text-slate-400 hover:text-slate-600 transition-colors">
           <Icon name="settings" size={17} />
         </button>
-        <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 px-2.5 py-1 text-[12px] font-medium">
+        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 px-2.5 py-1 text-[12px] font-medium">
           <Icon name="sparkles" size={12} />
           助手
         </span>

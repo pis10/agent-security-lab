@@ -243,7 +243,7 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
             className="w-full max-w-md rounded-full"
           />
         </div>
-        <div className="hidden md:flex shrink-0 items-center gap-1.5 text-xs text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-3 py-1">
+        <div className="flex shrink-0 items-center gap-1.5 text-xs text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-3 py-1">
           <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
           已连接 Host：
           <span className="font-mono font-semibold text-slate-700">mcp-host.internal</span>
@@ -343,7 +343,7 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
               <PBadge tone="slate">{visible.length}</PBadge>
               {query && <PBadge tone="blue">筛选中</PBadge>}
               <span className="flex-1" />
-              <span className="text-[11px] text-slate-400 hidden lg:inline">已连接 Host，按各工具说明调用</span>
+              <span className="text-[11px] text-slate-400 inline">已连接 Host，按各工具说明调用</span>
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

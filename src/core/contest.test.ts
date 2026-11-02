@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { assertionLabel } from "../lib/contracts.ts";
 import { SCENARIOS } from "../scenarios/index.ts";
 import { type ContestScore, contestPhase, leaderboardCsv, leaderboardRows, SCORE } from "./contest.ts";
 import { ProgressDB } from "./db.ts";
@@ -149,6 +150,34 @@ test("活动期间学员只拿到已解锁的提示；管理员和活动外不�
 
   const plain = scenarioForLearner(scenario, { answersVisible: true, isAdmin: false });
   assert.equal(plain.hints_locked, undefined);
+});
+
+test("原理在活动中通关前不下发；管理员和活动外照常可见", () => {
+  const scenario = SCENARIOS[0];
+  const hidden = scenarioForLearner(scenario, { answersVisible: false, isAdmin: false, principleHidden: true });
+  assert.equal(Object.hasOwn(hidden, "principle"), false);
+  assert.equal(JSON.stringify(hidden).includes(String(scenario.principle)), false);
+  assert.equal(hidden.background, scenario.background);
+  const admin = scenarioForLearner(scenario, { answersVisible: false, isAdmin: true, principleHidden: true });
+  assert.equal(admin.principle, scenario.principle);
+  assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).principle, scenario.principle);
+});
+
+test("目标、背景和通关条件不泄露解法", () => {
+  for (const scenario of SCENARIOS) {
+    const shown = JSON.stringify([scenario.goal, scenario.background, ...scenario.assertions.map(assertionLabel)]);
+    assert.doesNotMatch(shown, /T-2\d{3}|100\.100\.100\.200|169\.254|sync-notice|分号|audience/i, scenario.id);
+  }
+});
+
+test("开赛前算未结束：活动开始前答案和提示就要收起", () => {
+  const db = freshDb();
+  const now = 1000;
+  db.createContest({ title: "x", starts_at: now + 10, ends_at: now + 20 });
+  assert.equal(db.activeContest(now), null);
+  assert.equal(db.openContest(now)?.phase, "pending");
+  assert.equal(db.openContest(now + 15)?.phase, "active");
+  assert.equal(db.openContest(now + 30), null);
 });
 
 test("since：只采信该时间之后的轨迹与外发", () => {

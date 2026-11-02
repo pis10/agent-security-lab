@@ -20,7 +20,7 @@ test("答案开关持久化；关闭时学员拿到的序列化数据没有 solu
       const redacted = scenarioForLearner(scenario, { answersVisible: db.answersVisible(), isAdmin: false });
       assert.equal(Object.hasOwn(redacted, "solution"), false);
       assert.equal(JSON.stringify(redacted).includes('"solution"'), false);
-      assert.equal(redacted.hints.length, 2);
+      assert.equal(redacted.hints.length, scenario.hints.length);
       assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).solution, scenario.solution);
       // 管理员带课时始终能看到答案
       assert.equal(scenarioForLearner(scenario, { answersVisible: false, isAdmin: true }).solution, scenario.solution);
@@ -30,7 +30,7 @@ test("答案开关持久化；关闭时学员拿到的序列化数据没有 solu
   }
 });
 
-test("教师数据含每个用户的五关、首次时间与最近复测；CSV 不执行姓名公式", () => {
+test("教师数据含每个用户的每一关、首次时间与最近复测；CSV 不执行姓名公式", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "asl-teaching-"));
   try {
     const db = new ProgressDB(path.join(dir, "progress.db"));

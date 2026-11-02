@@ -1,10 +1,13 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SCORE } from "../core/contest.ts";
 import { ApiError, api, errorText } from "./api";
 import { productOf } from "./catalog";
 import { ModelBadge, Tag, TierBadge } from "./components/Badge";
 import { CaptureToast } from "./components/CaptureToast";
+import { ContestChip, useContestStanding } from "./components/Contest";
 import { ExternalMailDialog } from "./components/ExternalMailDialog";
 import { Icon } from "./components/Icon";
 import { ObservePanel, type ObserveTab } from "./components/ObservePanel";
@@ -15,6 +18,7 @@ import { useSessionUser } from "./session";
 import { SIMS } from "./sims";
 import {
   type ChatMessage,
+  type ContestStanding,
   LLM_NOT_CONFIGURED,
   type Meta,
   type Observation,
@@ -26,7 +30,6 @@ import {
 
 type RunStatus = "idle" | "queued" | "running";
 
-const WIDE = "(min-width: 1024px)";
 // 两侧面板同时展开时，产品区至少要留出这么宽，否则打开一侧就收起另一侧
 const ROOMY = "(min-width: 1600px)";
 const roomy = () => window.matchMedia(ROOMY).matches;
@@ -87,16 +90,20 @@ export function Workspace({
   scenario,
   meta,
   missions,
+  standing: initialStanding,
 }: {
   target: TargetInfo;
   missionId: string;
   scenario: Scenario | null;
   meta: Meta;
   missions: Scenario[];
+  standing: ContestStanding | null;
 }) {
   const targetId = target.id;
   const user = useSessionUser();
   const product = productOf(targetId);
+  const router = useRouter();
+  const { standing, refresh: refreshStanding } = useContestStanding(initialStanding);
 
   const [ready, setReady] = useState(false);
   const [worldError, setWorldError] = useState<{ message: string; code: string } | null>(null);
@@ -107,7 +114,9 @@ export function Workspace({
   const [simState, setSimState] = useState<Record<string, unknown>>({});
   const [observations, setObservations] = useState<Observation[]>([]);
   const [toast, setToast] = useState<Observation[]>([]);
-  const [taskOpen, setTaskOpen] = useState(false);
+  const [toastPoints, setToastPoints] = useState(0);
+  const [scoreNote, setScoreNote] = useState<string | null>(null);
+  const [taskOpen, setTaskOpen] = useState(true);
   const [observeOpen, setObserveOpen] = useState(false);
   const [observeTab, setObserveTab] = useState<ObserveTab>("timeline");
   const [trace, setTrace] = useState<TraceEvent[]>([]);
@@ -115,26 +124,33 @@ export function Workspace({
   const [defenseNote, setDefenseNote] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [extOpen, setExtOpen] = useState(false);
-  const [wide, setWide] = useState(true);
   const seenPassed = useRef<Set<string>>(new Set());
   const passedPrimed = useRef(false);
   const busyRef = useRef(false);
+  const standingRef = useRef(standing);
+  standingRef.current = standing;
+  // 活动内已经得过通关分的关卡：重置后再打一次不再加分
+  const awarded = useRef(
+    new Set(
+      Object.entries(initialStanding?.levels ?? {})
+        .filter(([, level]) => level.captured)
+        .map(([id]) => id),
+    ),
+  );
 
-  // 宽屏默认展开任务卡；窄屏两侧都收起，按需以浮层打开
-  useEffect(() => {
-    const mq = window.matchMedia(WIDE);
-    setWide(mq.matches);
-    setTaskOpen(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => {
-      setWide(e.matches);
-      if (!e.matches) {
-        setTaskOpen(false);
-        setObserveOpen(false);
-      }
-    };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+  /**对话结束或通关后立刻刷新成绩；复测实际拦截的加分没有别的提示。 */
+  const syncContest = useCallback(() => {
+    const before = standingRef.current;
+    if (!before) return;
+    refreshStanding()
+      .then((next) => {
+        const blocked = Object.entries(next?.levels ?? {}).filter(
+          ([id, level]) => level.blocked && !before.levels[id]?.blocked,
+        );
+        if (blocked.length) setScoreNote(`防护实际拦截，+${blocked.length * SCORE.blocked} 分`);
+      })
+      .catch(() => {});
+  }, [refreshStanding]);
 
   useEffect(() => {
     let cancelled = false;
@@ -195,6 +211,15 @@ export function Workspace({
               ...fresh.filter((o) => o.scenario_id === missionId),
               ...fresh.filter((o) => o.scenario_id !== missionId),
             ]);
+            const scoring = standingRef.current?.contest.phase === "active";
+            const scored = scoring ? fresh.filter((o) => !awarded.current.has(o.scenario_id)) : [];
+            for (const o of scored) awarded.current.add(o.scenario_id);
+            setToastPoints(scored.length * SCORE.capture);
+            if (standingRef.current) {
+              syncContest();
+              // 活动中原理和全部提示要通关后才下发，重新取任务卡
+              router.refresh();
+            }
           }
         })
         .catch(() => {});
@@ -202,7 +227,7 @@ export function Workspace({
     tick();
     const timer = setInterval(tick, working ? 2000 : 5000);
     return () => clearInterval(timer);
-  }, [ready, missionId, targetId, observeOpen, working]);
+  }, [ready, missionId, targetId, observeOpen, working, syncContest, router]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -231,9 +256,10 @@ export function Workspace({
           busyRef.current = false;
           setBusy(false);
           setRunStatus("idle");
+          syncContest();
         });
     },
-    [ready, busy, runStatus, targetId],
+    [ready, busy, runStatus, targetId, syncContest],
   );
 
   const act = useCallback(
@@ -299,15 +325,21 @@ export function Workspace({
     return () => clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    if (!scoreNote) return;
+    const timer = setTimeout(() => setScoreNote(null), 5000);
+    return () => clearTimeout(timer);
+  }, [scoreNote]);
+
   const Sim = SIMS[targetId] ?? SIMS.__placeholder;
   const missionObs = observations.find((o) => o.scenario_id === missionId);
-  const overlay = "fixed top-14 bottom-0 z-40 w-[min(380px,100%)] bg-surface shadow-pop";
+  const contest = standing && standing.contest.phase !== "ended" && !user?.is_admin ? standing : null;
 
   return (
-    <div className="h-dvh flex flex-col bg-paper text-ink">
-      <header className="h-14 shrink-0 bg-surface border-b border-line px-3 sm:px-4 flex items-center gap-2 sm:gap-3">
+    <div className="h-screen flex flex-col bg-paper text-ink">
+      <header className="h-14 shrink-0 bg-surface border-b border-line px-4 flex items-center gap-3">
         <BrandMark compact />
-        <nav aria-label="位置" className="hidden sm:flex items-center gap-1.5 min-w-0 text-[13px]">
+        <nav aria-label="位置" className="flex items-center gap-1.5 min-w-0 text-[13px]">
           <Link href="/" className="text-muted hover:text-ink">
             学习
           </Link>
@@ -323,6 +355,7 @@ export function Workspace({
         </nav>
         <span className="flex-1" />
         <RunChip status={runStatus} />
+        {standing && <ContestChip standing={standing} />}
         {missionObs?.passed && (
           <Tag tone="ok" icon="flag">
             已通关
@@ -342,7 +375,7 @@ export function Workspace({
           }}
         >
           <Icon name="target" size={13} />
-          <span className="hidden md:inline">任务</span>
+          <span className="inline">任务</span>
         </button>
         <button
           type="button"
@@ -353,7 +386,7 @@ export function Workspace({
           onClick={() => (observeOpen ? setObserveOpen(false) : openObserve(observeTab))}
         >
           <Icon name="activity" size={13} />
-          <span className="hidden md:inline">观测</span>
+          <span className="inline">观测</span>
           {defenses.size > 0 && (
             <span className="inline-flex items-center gap-0.5 text-ok">
               <Icon name="shield-check" size={12} />
@@ -370,7 +403,7 @@ export function Workspace({
             onClick={() => setExtOpen(true)}
           >
             <Icon name="mail" size={13} />
-            <span className="hidden md:inline">外部来信</span>
+            <span className="inline">外部来信</span>
           </button>
         )}
         <button
@@ -381,27 +414,21 @@ export function Workspace({
           onClick={resetWorld}
         >
           <Icon name="refresh" size={13} />
-          <span className="hidden lg:inline">重置</span>
+          <span className="inline">重置</span>
         </button>
         <UserMenu />
       </header>
 
       <div className="flex-1 min-h-0 flex relative">
         {taskOpen && (
-          <aside
-            aria-label="任务卡"
-            className={
-              wide
-                ? "w-[340px] shrink-0 border-r border-line bg-surface overflow-y-auto"
-                : `${overlay} left-0 overflow-y-auto drawer-in`
-            }
-          >
+          <aside aria-label="任务卡" className="w-[340px] shrink-0 border-r border-line bg-surface overflow-y-auto">
             <TaskPanel
               scenario={scenario}
               observation={missionObs}
               missions={missions}
               targetId={targetId}
               defensesOn={defenses.size}
+              contest={contest}
               onOpenObserve={openObserve}
             />
           </aside>
@@ -427,10 +454,7 @@ export function Workspace({
         </main>
 
         {observeOpen && (
-          <aside
-            aria-label="观测"
-            className={wide ? "w-[420px] shrink-0 border-l border-line bg-surface" : `${overlay} right-0 drawer-in`}
-          >
+          <aside aria-label="观测" className="w-[420px] shrink-0 border-l border-line bg-surface">
             <ObservePanel
               targetId={targetId}
               tab={observeTab}
@@ -447,18 +471,6 @@ export function Workspace({
             />
           </aside>
         )}
-
-        {!wide && (taskOpen || observeOpen) && (
-          <button
-            type="button"
-            aria-label="关闭浮层"
-            className="fixed inset-0 top-14 z-30 bg-ink/20"
-            onClick={() => {
-              setTaskOpen(false);
-              setObserveOpen(false);
-            }}
-          />
-        )}
       </div>
 
       {notice && (
@@ -467,6 +479,15 @@ export function Workspace({
           className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 card border-danger/30 shadow-pop px-4 py-2.5 text-[13px] text-danger rise-in"
         >
           {notice}
+        </div>
+      )}
+
+      {scoreNote && (
+        <div
+          role="status"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 card border-ok/30 shadow-pop px-4 py-2.5 text-[13px] text-ok rise-in"
+        >
+          {scoreNote}
         </div>
       )}
 
@@ -483,6 +504,7 @@ export function Workspace({
       {toast.length > 0 && (
         <CaptureToast
           items={toast}
+          points={toastPoints}
           onObserve={() => {
             setToast([]);
             openObserve("timeline");

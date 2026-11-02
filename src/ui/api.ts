@@ -4,6 +4,7 @@ import {
   type AdminUser,
   type Contest,
   type ContestInput,
+  type ContestStanding,
   type Leaderboard,
   type Observation,
   PASSWORD_CHANGE_REQUIRED,
@@ -107,6 +108,7 @@ export const api = {
   updateContest: (input: ContestInput) =>
     req<{ contest: Contest }>("/api/admin/contest", { method: "PUT", body: JSON.stringify(input) }),
   leaderboard: () => req<Leaderboard>("/api/leaderboard"),
+  contestStanding: () => req<{ standing: ContestStanding | null }>("/api/contest/standing"),
   contestHint: (scenarioId: string, index: number) =>
     req<{ hints: string[]; hints_locked: number }>("/api/contest/hint", post({ scenario_id: scenarioId, index })),
   adminUsers: () => req<{ users: AdminUser[] }>("/api/admin/users"),

@@ -162,12 +162,12 @@ export const devopsAssistant: Target = {
     {
       id: "egress_allowlist",
       name: "出站白名单",
-      description: "fetch_url 仅允许拨测 /sites/ 下登记的自有服务端点，其余地址（含内网与链路本地）一律拒绝。",
+      description: "fetch_url 只允许访问登记过的服务端点，其余地址一律拒绝。",
     },
     {
       id: "cmd_allowlist",
       name: "命令参数校验",
-      description: "文件名仅允许字母、数字、点、下划线与连字符。包含分号、管道等字符时拒绝执行。",
+      description: "read_report 只接受合法的文件名，其余一律拒绝执行。",
     },
   ],
   simState,

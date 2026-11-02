@@ -1,5 +1,5 @@
 import { requirePageUser } from "@/lib/auth.ts";
-import { catalogData, leaderboardData } from "@/lib/page-data.ts";
+import { catalogData, contestStanding, leaderboardData } from "@/lib/page-data.ts";
 import { LeaderboardView } from "@/ui/Leaderboard";
 
 export const dynamic = "force-dynamic";
@@ -12,9 +12,10 @@ export default async function Page() {
   return (
     <LeaderboardView
       initial={await leaderboardData(user)}
+      initialStanding={await contestStanding(user)}
       meta={meta}
       progress={progress}
-      scenarioCount={scenarios.length}
+      scenarios={scenarios}
       selfId={user.id}
       isAdmin={user.is_admin}
     />

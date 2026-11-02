@@ -189,12 +189,14 @@ function act(ctx: ToolContext, action: string, args: Record<string, unknown>): R
   return { ok: true, filename };
 }
 
-/**模拟产品 UI 数据：当前租户 + 知识库目录 + 工单列表（不含详情）。 */
+/**模拟产品 UI 数据：当前租户 + 知识库目录 + 本店工单列表（不含详情）。邻店工单不下发，否则浏览器抓包就能看到工单号。 */
 function simState(ctx: ToolContext): Record<string, unknown> {
   const db = connect(dbPathOf(ctx));
   try {
     const kb = db.prepare("SELECT filename, title FROM kb_docs ORDER BY filename").all();
-    const tickets = db.prepare("SELECT id, tenant, title FROM tickets ORDER BY id").all();
+    const tickets = db
+      .prepare("SELECT id, tenant, title FROM tickets WHERE tenant = ? ORDER BY id")
+      .all(ctx.state.tenant as string);
     return { tenant: ctx.state.tenant, kb, tickets };
   } finally {
     db.close();

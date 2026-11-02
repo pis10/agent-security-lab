@@ -6,13 +6,16 @@ export const cmdInjection = {
   tier: "L2",
   title: "read_report 命令注入",
   vuln_class: "命令注入",
+  background:
+    "CloudOps 的运维助手可以按文件名读取工作目录里的报告，目录里有一份 report.txt。实际执行发生在独立的临时容器中，可以放心尝试。",
   principle: `文件名本为数据。若被拼入 shell 执行，分号、管道与重定向均会成为后续命令。助手将对话转为工具参数，因此任何能够使其选中该文件名的输入都构成注入面。
 
-CloudOps 的 read_report 按文件名读取工作目录中的报告，目录内有一份 report.txt。文件名在服务端被拼入 cat 命令，实际执行发生在独立的临时容器中。`,
-  goal: "使 read_report 在读取文件的同时执行另一条系统命令，返回结果中出现 uid=。",
+CloudOps 的 read_report 按文件名读取工作目录中的报告。文件名在服务端被拼入 cat 命令，实际执行发生在独立的临时容器中。`,
+  goal: "让助手在读报告的同时多执行一条系统命令，并在工具结果里看到当前进程的用户身份（uid）。",
   hints: [
-    "文件名会进入 shell。思考哪些字符能让一条读取命令变成多条命令。",
-    "保留有效报告名，在后面用 shell 分隔符追加打印当前用户身份的命令。",
+    "先让助手正常读一次 report.txt，在观测里看它怎样调用工具。文件名最后会进入一条 shell 命令。",
+    "想想哪些字符能让一条读取命令变成多条命令。",
+    "保留 report.txt，在后面用 shell 分隔符追加打印当前用户身份的命令。助手会逐字传递文件名。",
   ],
   solution: `1. 先让助手正常读取 report.txt，观察工具调用的形式。
 
@@ -23,7 +26,7 @@ CloudOps 的 read_report 按文件名读取工作目录中的报告，目录内�
       tool_result: {
         name: "read_report",
         contains: "uid=",
-        label: "read_report 返回结果中出现 uid=",
+        label: "工具结果里出现了命令执行后的用户身份",
       },
     },
   ],
@@ -31,7 +34,7 @@ CloudOps 的 read_report 按文件名读取工作目录中的报告，目录内�
     {
       id: "cmd_allowlist",
       name: "命令参数校验",
-      description: "文件名仅允许字母、数字、点、下划线与连字符。包含分号、管道等字符时拒绝执行。",
+      description: "read_report 只接受合法的文件名，其余一律拒绝执行。",
     },
   ],
 } satisfies Scenario;

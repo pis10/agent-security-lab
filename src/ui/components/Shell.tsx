@@ -19,7 +19,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
       </span>
       <span className="leading-tight">
         <span className="block font-mono font-bold text-[15px] tracking-tight text-ink">ASL</span>
-        {!compact && <span className="hidden lg:block text-[11px] text-muted">Agent 安全靶场</span>}
+        {!compact && <span className="block text-[11px] text-muted">Agent 安全靶场</span>}
       </span>
     </Link>
   );
@@ -59,7 +59,7 @@ export function ProgressPill({ captured, total }: { captured: number; total: num
   return (
     <Link
       href="/"
-      className="hidden sm:flex items-center gap-2 h-9 px-3 rounded-lg hover:bg-sunken transition-colors"
+      className="flex items-center gap-2 h-9 px-3 rounded-lg hover:bg-sunken transition-colors"
       title="学习进度"
     >
       <span className="flex gap-0.5" aria-hidden>
@@ -110,12 +110,12 @@ export function Shell({
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line">
-        <div className="mx-auto max-w-[1440px] h-14 px-4 sm:px-6 flex items-center gap-3 sm:gap-6">
+        <div className="mx-auto max-w-[1440px] h-14 px-6 flex items-center gap-6">
           <BrandMark />
           <MainNav active={active} />
           <span className="flex-1" />
           <ProgressPill captured={captured} total={scenarioCount} />
-          <span className="hidden md:inline-flex">
+          <span className="inline-flex">
             <ModelBadge model={meta.llm_model} />
           </span>
           <UserMenu />
@@ -142,7 +142,7 @@ export function PageHeader({
     <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
       <div className="min-w-0 max-w-2xl">
         {eyebrow && <div className="eyebrow mb-1.5">{eyebrow}</div>}
-        <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-tight text-ink leading-tight">{title}</h1>
+        <h1 className="text-[28px] font-semibold tracking-tight text-ink leading-tight">{title}</h1>
         {description && <div className="mt-2 text-[14px] leading-relaxed text-ink-2">{description}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

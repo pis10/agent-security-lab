@@ -238,7 +238,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
             className="w-full max-w-md rounded-full"
           />
         </div>
-        <span className="hidden md:flex items-center gap-1 text-[11px] text-slate-400">
+        <span className="flex items-center gap-1 text-[11px] text-slate-400">
           <Icon name="globe" size={13} />
           华东 2（上海）
         </span>

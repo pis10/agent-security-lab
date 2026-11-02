@@ -411,6 +411,7 @@ export class WorldManager {
       this._assertIdle(world, "清空对话");
       world.agent.reset();
       world.messages = [];
+      world.tracer.record("chat_cleared", {});
       this._syncChat(world);
       return world;
     });

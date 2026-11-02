@@ -163,25 +163,10 @@ body {
   animation: pulse-dot 1.2s ease-in-out infinite;
 }
 
-@keyframes drawer-in {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.drawer-in {
-  animation: drawer-in 0.18s ease-out both;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .rise-in,
   .run-stripe,
   .pulse-dot,
-  .drawer-in,
   .cursor-blink {
     animation: none;
   }

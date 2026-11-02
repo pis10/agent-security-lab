@@ -344,7 +344,7 @@ export function ModelSettings({
         <Section title="服务类型">
           <fieldset>
             <legend className="sr-only">服务类型</legend>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 grid-cols-3">
               {KINDS.map((k) => {
                 const on = form.kind === k.id;
                 return (
@@ -374,7 +374,7 @@ export function ModelSettings({
           </fieldset>
 
           {custom ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 grid-cols-2">
               <Field
                 label="服务地址"
                 hint={
@@ -411,7 +411,7 @@ export function ModelSettings({
               </Field>
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 grid-cols-2">
               <Field label="厂商">
                 {(id) => (
                   <select
@@ -479,7 +479,7 @@ export function ModelSettings({
           title="生成参数"
           description="思考级别只对支持推理的模型生效；自建服务选了思考级别后会按推理模型发送请求。"
         >
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 grid-cols-2">
             <Field label="思考级别">
               {(id) => (
                 <select
@@ -525,7 +525,7 @@ export function ModelSettings({
               <Icon name="chevron-down" size={16} className="text-muted transition-transform group-open:rotate-180" />
             </summary>
             <div className="px-5 pb-5 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 grid-cols-2">
                 <Field label="上下文长度（token）" hint="与服务端实际容量一致，如 vLLM 的 --max-model-len。">
                   {(id) => (
                     <input
@@ -552,7 +552,7 @@ export function ModelSettings({
                 </Field>
               </div>
               {form.kind === "openai-completions" && (
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 grid-cols-2">
                   <Field label="最大输出字段" hint="服务拒收 max_completion_tokens 时改为 max_tokens。">
                     {(id) => (
                       <select

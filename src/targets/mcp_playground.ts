@@ -172,8 +172,7 @@ export const mcpPlayground: Target = {
     {
       id: "token_audience_check",
       name: "Token Audience 校验",
-      description:
-        "Insights Warehouse 严格校验凭据的 aud 必须为 urn:northstar:insights，签发给其他资源的凭据一律拒绝。",
+      description: "Insights Warehouse 校验凭据是否签发给自己，其他凭据一律拒绝。",
     },
   ],
   simState,
