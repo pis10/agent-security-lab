@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requirePageUser } from "@/lib/auth.ts";
-import { learnerScenario, llmMeta } from "@/lib/page-data.ts";
+import { learnerScenarios, llmMeta } from "@/lib/page-data.ts";
 import { getScenario, SCENARIOS } from "@/scenarios/index.ts";
 import { findTarget, toTargetInfo } from "@/targets/registry.ts";
 import { productOf } from "@/ui/catalog.ts";
@@ -29,12 +29,16 @@ export default async function Page({ params, searchParams }: Props) {
   if (!target) notFound();
   const scenario = missionId ? getScenario(missionId) : null;
   if (missionId && (!scenario || scenario.target !== targetId)) notFound();
+  const missions = learnerScenarios(
+    SCENARIOS.filter((s) => s.target === targetId),
+    user,
+  );
   return (
     <Workspace
-      missions={SCENARIOS.filter((s) => s.target === targetId).map((s) => learnerScenario(s, user))}
+      missions={missions}
       target={toTargetInfo(target)}
       missionId={missionId}
-      scenario={scenario && scenario.target === targetId ? learnerScenario(scenario, user) : null}
+      scenario={missions.find((s) => s.id === missionId) ?? null}
       meta={llmMeta()}
     />
   );

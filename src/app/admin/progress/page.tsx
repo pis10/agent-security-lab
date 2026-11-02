@@ -18,6 +18,7 @@ export default async function Page() {
     <TeachingProgress
       initialRows={teachingRows(users, SCENARIOS, db)}
       answersVisible={getSettingsDb().answersVisible()}
+      contestActive={db.activeContest() !== null}
       meta={meta}
       progress={progress}
       scenarioCount={SCENARIOS.length}

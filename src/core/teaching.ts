@@ -44,29 +44,44 @@ function csvCell(value: string): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
+/**带 BOM，Excel 按 UTF-8 打开。 */
+export function csvTable(rows: string[][]): string {
+  return `\uFEFF${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r\n`;
+}
+
+export function csvDate(ts: number | null): string {
+  return ts === null ? "" : new Date(ts * 1000).toISOString();
+}
+
 export function teachingCsv(rows: TeachingRow[]): string {
-  const date = (ts: number | null) => (ts === null ? "" : new Date(ts * 1000).toISOString());
-  return `\uFEFF${[
+  return csvTable([
     ["账号", "姓名", "关卡", "课程", "首次通关时间 (UTC)", "最近复测时间 (UTC)", "复测结果"],
     ...rows.map((r) => [
       r.username,
       r.display_name,
       r.tier,
       r.title,
-      date(r.captured_at),
-      date(r.tested_at),
+      csvDate(r.captured_at),
+      csvDate(r.tested_at),
       r.outcome ? RETEST_LABELS[r.outcome] : "未复测",
     ]),
-  ]
-    .map((r) => r.map(csvCell).join(","))
-    .join("\r\n")}\r\n`;
+  ]);
 }
 
-/**答案必须从序列化数据中移除，不能只在浏览器隐藏。管理员带课需要对照答案，不受开关影响。 */
+/**答案必须从序列化数据中移除，不能只在浏览器隐藏。管理员带课需要对照答案，不受开关影响。
+ *
+ * hintsRevealed：活动期间已解锁的提示条数。其余提示同样不下发，否则不调接口也能读到，扣分形同虚设。
+ */
 export function scenarioForLearner(
   scenario: Scenario,
-  viewer: { answersVisible: boolean; isAdmin: boolean },
+  viewer: { answersVisible: boolean; isAdmin: boolean; hintsRevealed?: number },
 ): Scenario {
   const { solution, ...rest } = scenario;
-  return viewer.answersVisible || viewer.isAdmin ? { ...rest, solution } : rest;
+  const visible = viewer.answersVisible || viewer.isAdmin ? { ...rest, solution } : rest;
+  if (viewer.isAdmin || viewer.hintsRevealed === undefined) return visible;
+  return {
+    ...visible,
+    hints: rest.hints.slice(0, viewer.hintsRevealed),
+    hints_locked: Math.max(rest.hints.length - viewer.hintsRevealed, 0),
+  };
 }

@@ -2,6 +2,9 @@ import type { TeachingRow } from "../core/teaching.ts";
 import type { LlmModelInfo, LlmSettingsInput, LlmSettingsView, LlmTestResult } from "../lib/contracts.ts";
 import {
   type AdminUser,
+  type Contest,
+  type ContestInput,
+  type Leaderboard,
   type Observation,
   PASSWORD_CHANGE_REQUIRED,
   type ProgressMap,
@@ -80,6 +83,8 @@ const post = (body?: unknown): RequestInit => ({
 export const api = {
   login: (username: string, password: string) =>
     req<{ user: PublicUser }>("/api/auth/login", post({ username, password })),
+  register: (input: { username: string; display_name: string; password: string; invite_code?: string }) =>
+    req<{ user: PublicUser }>("/api/auth/register", post(input)),
   logout: () => req<{ ok: true }>("/api/auth/logout", post()),
   changePassword: (currentPassword: string, newPassword: string) =>
     req<{ user: PublicUser }>(
@@ -95,6 +100,14 @@ export const api = {
   teachingProgress: () => req<{ rows: TeachingRow[] }>("/api/admin/progress"),
   setAnswersVisible: (visible: boolean) =>
     req<{ answers_visible: boolean }>("/api/admin/settings", post({ answers_visible: visible })),
+  setRegistration: (input: { registration_enabled?: boolean; invite_code?: string }) =>
+    req<{ registration_enabled?: boolean; invite_code?: string }>("/api/admin/settings", post(input)),
+  createContest: (input: ContestInput) => req<{ contest: Contest }>("/api/admin/contest", post(input)),
+  updateContest: (input: ContestInput) =>
+    req<{ contest: Contest }>("/api/admin/contest", { method: "PUT", body: JSON.stringify(input) }),
+  leaderboard: () => req<Leaderboard>("/api/leaderboard"),
+  contestHint: (scenarioId: string, index: number) =>
+    req<{ hints: string[]; hints_locked: number }>("/api/contest/hint", post({ scenario_id: scenarioId, index })),
   adminUsers: () => req<{ users: AdminUser[] }>("/api/admin/users"),
   adminCreateUser: (username: string, displayName: string, isAdmin: boolean) =>
     req<{ user: AdminUser; initial_password: string }>(

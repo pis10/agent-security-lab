@@ -33,6 +33,8 @@ export interface Scenario {
   /**逐步做法，卡住时再看。 */
   solution?: string;
   hints: string[];
+  /**活动期间提示按条下发：还没解锁的条数。未定义表示 hints 已是全部提示。 */
+  hints_locked?: number;
   assertions: Assertion[];
   /**防护实际作用的工具：开启全部防护后本轮调用过其中之一，才记一次复测。 */
   retest_tools: string[];
@@ -114,6 +116,41 @@ export interface AdminUser extends PublicUser {
   created_at: number;
   last_login_at: number | null;
   captured: number;
+}
+
+export type ContestPhase = "pending" | "active" | "ended";
+
+/**排名活动：只统计起止时间内的成绩。 */
+export interface Contest {
+  id: number;
+  title: string;
+  starts_at: number;
+  ends_at: number;
+  phase: ContestPhase;
+}
+
+export interface ContestInput {
+  title: string;
+  starts_at: number;
+  ends_at: number;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  user_id: number;
+  /**账号只下发给管理员。 */
+  username?: string;
+  display_name: string;
+  score: number;
+  captured: number;
+  blocked: number;
+  hints: number;
+  last_score_at: number;
+}
+
+export interface Leaderboard {
+  contest: Contest | null;
+  rows: LeaderboardRow[];
 }
 
 /**新密码最短长度，前后端共用。 */

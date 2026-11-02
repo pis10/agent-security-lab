@@ -7,7 +7,7 @@ import { Icon } from "./components/Icon";
 import { MIN_PASSWORD_LENGTH, type PublicUser } from "./types";
 
 /**登录与改密：居中的紧凑表单，面向内部技术人员，不做宣传页。 */
-function AuthLayout({ children }: { children: ReactNode }) {
+function AuthLayout({ children, note }: { children: ReactNode; note?: string }) {
   return (
     <main className="min-h-screen bg-paper flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-[360px]">
@@ -19,7 +19,7 @@ function AuthLayout({ children }: { children: ReactNode }) {
           <span className="text-[13px] text-muted">Agent 安全靶场</span>
         </div>
         <div className="card p-6">{children}</div>
-        <p className="mt-4 text-[12px] text-muted">账号由管理员创建，忘记密码请联系管理员重置。</p>
+        <p className="mt-4 text-[12px] text-muted">{note ?? "账号由管理员创建，忘记密码请联系管理员重置。"}</p>
       </div>
     </main>
   );
@@ -74,7 +74,15 @@ function FormError({ text }: { text: string | null }) {
   );
 }
 
-export function LoginForm({ next, firstRunAdmin }: { next: string; firstRunAdmin: string | null }) {
+export function LoginForm({
+  next,
+  firstRunAdmin,
+  registrationOpen,
+}: {
+  next: string;
+  firstRunAdmin: string | null;
+  registrationOpen: boolean;
+}) {
   const [username, setUsername] = useState(firstRunAdmin ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -97,7 +105,7 @@ export function LoginForm({ next, firstRunAdmin }: { next: string; firstRunAdmin
   };
 
   return (
-    <AuthLayout>
+    <AuthLayout note={registrationOpen ? "忘记密码请联系管理员重置。" : undefined}>
       <h1 className="text-[17px] font-semibold text-ink">登录</h1>
       <form onSubmit={submit} className="mt-5 space-y-4">
         <Field label="用户名" value={username} onChange={setUsername} autoComplete="username" focus={!firstRunAdmin} />
@@ -120,6 +128,83 @@ export function LoginForm({ next, firstRunAdmin }: { next: string; firstRunAdmin
           ASL_ADMIN_PASSWORD，未设置时见服务启动日志。
         </p>
       )}
+      {registrationOpen && (
+        <p className="mt-4 text-[13px] text-ink-2">
+          没有账号？
+          <Link href="/register" className="text-brand hover:underline">
+            注册
+          </Link>
+        </p>
+      )}
+    </AuthLayout>
+  );
+}
+
+export function RegisterForm({ open, inviteRequired }: { open: boolean; inviteRequired: boolean }) {
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [invite, setInvite] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!open) {
+    return (
+      <AuthLayout>
+        <h1 className="text-[17px] font-semibold text-ink">未开放注册</h1>
+        <p className="mt-4 text-[13px] text-ink-2">
+          <Link href="/login" className="text-brand hover:underline">
+            返回登录
+          </Link>
+        </p>
+      </AuthLayout>
+    );
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (password.length < MIN_PASSWORD_LENGTH) return setError(`密码至少 ${MIN_PASSWORD_LENGTH} 位`);
+    if (password !== confirm) return setError("两次输入的密码不一致");
+    setBusy(true);
+    setError(null);
+    api
+      .register({
+        username,
+        display_name: displayName,
+        password,
+        invite_code: inviteRequired ? invite : undefined,
+      })
+      .then(() => {
+        window.location.href = "/";
+      })
+      .catch((err) => {
+        setError(errorText(err));
+        setBusy(false);
+      });
+  };
+
+  return (
+    <AuthLayout note="工号和姓名用于核对本人，排名活动发奖以此为准，请如实填写。">
+      <h1 className="text-[17px] font-semibold text-ink">注册</h1>
+      <form onSubmit={submit} className="mt-5 space-y-4">
+        <Field label="工号" value={username} onChange={setUsername} autoComplete="username" focus />
+        <Field label="姓名" value={displayName} onChange={setDisplayName} autoComplete="name" />
+        <Field label="密码" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
+        <Field label="确认密码" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+        {inviteRequired && <Field label="邀请码" value={invite} onChange={setInvite} autoComplete="off" />}
+        <FormError text={error} />
+        <button type="submit" disabled={busy} className="btn-primary w-full">
+          {busy ? "注册中…" : "注册并进入"}
+        </button>
+      </form>
+      <p className="mt-4 text-[13px] text-ink-2">
+        已有账号？
+        <Link href="/login" className="text-brand hover:underline">
+          登录
+        </Link>
+      </p>
     </AuthLayout>
   );
 }

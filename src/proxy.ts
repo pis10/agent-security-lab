@@ -5,7 +5,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE } from "./lib/contracts.ts";
 
-const PUBLIC_PATHS = new Set(["/login", "/api/auth/login"]);
+const PUBLIC_PATHS = new Set(["/login", "/register", "/api/auth/login", "/api/auth/register"]);
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

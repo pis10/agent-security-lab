@@ -4,6 +4,7 @@ import { api, errorText } from "./api";
 import { AdminFrame } from "./components/AdminFrame";
 import { Tag } from "./components/Badge";
 import { Icon } from "./components/Icon";
+import { Switch } from "./components/Switch";
 import type { AdminUser, Meta, ProgressMap } from "./types";
 
 type Action = Parameters<typeof api.adminAction>[1];
@@ -97,16 +98,84 @@ function IssuedPanel({ issued, onClose }: { issued: { title: string; rows: Issue
   );
 }
 
+function RegistrationCard({ initial }: { initial: { enabled: boolean; invite_code: string } }) {
+  const [enabled, setEnabled] = useState(initial.enabled);
+  const [code, setCode] = useState(initial.invite_code);
+  const [savedCode, setSavedCode] = useState(initial.invite_code);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const toggle = () => {
+    setSaving(true);
+    api
+      .setRegistration({ registration_enabled: !enabled })
+      .then(() => {
+        setEnabled(!enabled);
+        setError("");
+      })
+      .catch((e) => setError(errorText(e)))
+      .finally(() => setSaving(false));
+  };
+
+  const saveCode = () => {
+    setSaving(true);
+    api
+      .setRegistration({ invite_code: code })
+      .then(() => {
+        setSavedCode(code.trim());
+        setCode(code.trim());
+        setError("");
+      })
+      .catch((e) => setError(errorText(e)))
+      .finally(() => setSaving(false));
+  };
+
+  return (
+    <section className="card p-5 mb-5">
+      <div className="flex items-center gap-4">
+        <Switch checked={enabled} disabled={saving} label="允许自助注册" onClick={toggle} />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[14px] font-semibold text-ink">允许自助注册{enabled ? "（已开放）" : "（已关闭）"}</h2>
+          <p className="text-[12px] text-muted mt-0.5 leading-relaxed">
+            开放后登录页出现注册入口，用户名填工号，姓名必填。工号和姓名由本人填写，发奖前需要核对。
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <input
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          placeholder="邀请码（留空则不需要）"
+          aria-label="注册邀请码"
+          autoComplete="off"
+          maxLength={64}
+          className="field h-9 max-w-[280px] font-mono"
+        />
+        <button type="button" onClick={saveCode} disabled={saving || code.trim() === savedCode} className="btn">
+          保存邀请码
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-[12px] text-danger">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function AdminUsers({
   meta,
   progress,
   scenarioCount,
   selfId,
+  registration,
 }: {
   meta: Meta;
   progress: ProgressMap;
   scenarioCount: number;
   selfId: number;
+  registration: { enabled: boolean; invite_code: string };
 }) {
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -193,6 +262,8 @@ export function AdminUsers({
       description="为学员创建账号，并把初始密码转交本人。每个账号的产品数据与通关进度相互独立。"
     >
       {issued && <IssuedPanel issued={issued} onClose={() => setIssued(null)} />}
+
+      <RegistrationCard initial={registration} />
 
       <section className="card p-5 mb-5">
         <h2 className="text-[14px] font-semibold text-ink">创建账号</h2>

@@ -66,6 +66,31 @@ test("管理员建号：返回初始密码，须改密；重名报错", async ()
   await assert.rejects(db.createUser({ username: "li.si" }), /已存在/);
 });
 
+test("自助注册：本人设密码不用再改，姓名必填，重名与控制字符报错", async () => {
+  const db = freshDb();
+  const user = await db.register({ username: "A10086", displayName: " 张三 ", password: "password-1" });
+  assert.equal(user.username, "a10086");
+  assert.equal(user.display_name, "张三");
+  assert.equal(user.must_change_password, false);
+  assert.equal(user.is_admin, false);
+  assert.ok(user.last_login_at);
+  assert.equal((await db.verifyLogin("a10086", "password-1")).id, user.id);
+
+  await assert.rejects(db.register({ username: "a10086", displayName: "李四", password: "password-1" }), /已存在/);
+  await assert.rejects(db.register({ username: "a10087", displayName: "  ", password: "password-1" }), /请填写姓名/);
+  await assert.rejects(db.register({ username: "a10087", displayName: "x\ny", password: "password-1" }), /控制字符/);
+  await assert.rejects(db.register({ username: "a10087", displayName: "王五", password: "short" }), /至少 8 位/);
+});
+
+test("并发注册同一用户名：只有一个成功，另一个报已存在", async () => {
+  const db = freshDb();
+  const input = { username: "same", displayName: "同名", password: "password-1" };
+  const results = await Promise.allSettled([db.register(input), db.register(input)]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const rejected = results.find((r) => r.status === "rejected");
+  assert.match(String(rejected?.reason), /已存在/);
+});
+
 test("登录失败不区分用户不存在与密码错误", async () => {
   const db = freshDb();
   await db.createUser({ username: "wang", password: "password-1" });

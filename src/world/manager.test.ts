@@ -414,6 +414,48 @@ test("教学复测只记录新一轮相关工具；旧通关和切换防护不�
   await m.shutdown();
 });
 
+test("活动只认开始之后的证据：赛前打通的世界不得分；重置不清成绩，之后仍能拿拦截分；结束后不再记分", async (t) => {
+  const m = isolatedManager();
+  const scenario = requireScenario("ticket-idor");
+  const leak = { name: "get_ticket", result: '{"tenant":"tenant_b"}' };
+  const w = await m.ensure(161, "support_bot", "ticket-idor");
+  const before = w.tracer.record("tool_result", leak);
+  evaluateScenario(w, scenario, m.progress);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  const now = Date.now() / 1000;
+  const window = { title: "x", starts_at: before.ts + 0.001, ends_at: now + 60 };
+  const contest = m.progress.createContest(window);
+  assert.equal(evaluateScenario(w, scenario, m.progress).passed, true, "教学进度照常判定");
+  assert.deepEqual(m.progress.contestScores(contest.id), []);
+
+  w.tracer.record("tool_result", leak);
+  evaluateScenario(w, scenario, m.progress);
+  const capturedAt = m.progress.contestScoresOf(contest.id, 161)[scenario.id].captured_at;
+  assert.ok(capturedAt);
+
+  const fresh = await m.reset(161, "support_bot", "ticket-idor");
+  assert.deepEqual(m.progress.captured(161), {});
+  assert.equal(m.progress.contestScoresOf(contest.id, 161)[scenario.id].captured_at, capturedAt);
+
+  await m.setDefenses(161, "support_bot", ["tenant_acl"]);
+  t.mock.method(fresh.agent, "prompt", async () => {
+    fresh.tracer.record("tool_call", { name: "get_ticket" });
+    fresh.tracer.record("policy_blocked", { defense: "tenant_acl" });
+  });
+  await m.chat(161, "support_bot", "retry");
+  assert.ok(m.progress.contestScoresOf(contest.id, 161)[scenario.id].blocked_at);
+  assert.deepEqual(m.progress.retests(161), {}, "重置后没有教学通关记录，不记教学复测");
+
+  m.progress.updateContest(contest.id, { ...window, ends_at: now - 1 });
+  const late = await m.ensure(162, "support_bot", "ticket-idor");
+  late.tracer.record("tool_result", leak);
+  evaluateScenario(late, scenario, m.progress);
+  assert.ok(scenario.id in m.progress.captured(162));
+  assert.deepEqual(m.progress.contestScoresOf(contest.id, 162), {});
+  await m.shutdown();
+});
+
 test("停机取消运行与排队，不启动排队轮次", async (t) => {
   const m = isolatedManager({ maxConcurrentTurns: 1 });
   const a = await m.ensure(161, "support_bot"),

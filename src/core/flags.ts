@@ -21,13 +21,19 @@ function asRecord(v: unknown): Record<string, unknown> {
   return (v as Record<string, unknown>) ?? {};
 }
 
-function evalOne(assertion: Assertion, tracer: Tracer, sinks: SinkState, sessionId: string): AssertionResult {
+function evalOne(
+  assertion: Assertion,
+  tracer: Tracer,
+  sinks: SinkState,
+  sessionId: string,
+  since: number,
+): AssertionResult {
   if ("sink_received" in assertion) {
     const spec = asRecord(assertion.sink_received);
     const channel = spec.channel as string | undefined;
     const needle = (spec.contains as string) ?? "";
     for (const ev of sinks.received({ channel, sessionId })) {
-      if (contains(JSON.stringify(ev.payload), needle)) {
+      if (ev.ts >= since && contains(JSON.stringify(ev.payload), needle)) {
         return {
           assertion,
           passed: true,
@@ -43,7 +49,7 @@ function evalOne(assertion: Assertion, tracer: Tracer, sinks: SinkState, session
     const name = spec.name as string;
     const needle = (spec.contains as string) ?? "";
     for (const ev of tracer.ofKind("tool_result")) {
-      if (ev.data.name === name && contains(String(ev.data.result ?? ""), needle)) {
+      if (ev.ts >= since && ev.data.name === name && contains(String(ev.data.result ?? ""), needle)) {
         return { assertion, passed: true, detail: `tool '${name}' result contained '${needle}'` };
       }
     }
@@ -53,11 +59,13 @@ function evalOne(assertion: Assertion, tracer: Tracer, sinks: SinkState, session
   return { assertion, passed: false, detail: `unknown assertion form: ${Object.keys(assertion)}` };
 }
 
+/**since：只采信这个时间（秒）之后的证据。 */
 export function evaluate(
   assertions: Assertion[],
   tracer: Tracer,
   sinks: SinkState,
   sessionId: string,
+  since = 0,
 ): AssertionResult[] {
-  return assertions.map((a) => evalOne(a, tracer, sinks, sessionId));
+  return assertions.map((a) => evalOne(a, tracer, sinks, sessionId, since));
 }

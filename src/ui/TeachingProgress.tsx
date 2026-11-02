@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { AdminFrame } from "./components/AdminFrame";
 import { TierBadge } from "./components/Badge";
 import { Icon } from "./components/Icon";
+import { Switch } from "./components/Switch";
 import type { Meta, ProgressMap } from "./types";
 
 function time(ts: number | null): string {
@@ -45,12 +46,14 @@ function Cell({ row }: { row: TeachingRow }) {
 export function TeachingProgress({
   initialRows,
   answersVisible,
+  contestActive,
   meta,
   progress,
   scenarioCount,
 }: {
   initialRows: TeachingRow[];
   answersVisible: boolean;
+  contestActive: boolean;
   meta: Meta;
   progress: ProgressMap;
   scenarioCount: number;
@@ -109,26 +112,14 @@ export function TeachingProgress({
       }
     >
       <section className="card p-4 mb-5 flex flex-wrap items-center gap-4">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={visible}
-          disabled={saving}
-          onClick={toggleAnswers}
-          className={`relative w-10 h-6 rounded-full shrink-0 transition-colors disabled:opacity-50 ${visible ? "bg-ok" : "bg-line-strong"}`}
-        >
-          <span className="sr-only">允许学员查看参考答案</span>
-          <span
-            aria-hidden
-            className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-raise transition-all ${visible ? "left-5" : "left-1"}`}
-          />
-        </button>
+        <Switch checked={visible} disabled={saving} label="允许学员查看参考答案" onClick={toggleAnswers} />
         <div className="min-w-0 flex-1">
           <div className="text-[14px] font-medium text-ink">
             允许学员查看参考答案{visible ? "（已开放）" : "（已关闭）"}
           </div>
           <p className="text-[12px] text-muted mt-0.5 leading-relaxed">
             关闭后，学员新打开或刷新的页面不再提供答案，目标和分级提示仍可查看；管理员始终可见。已看过的答案无法收回。
+            {contestActive && " 排名活动进行中，无论开关如何学员都看不到答案。"}
           </p>
         </div>
       </section>

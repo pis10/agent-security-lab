@@ -9,7 +9,7 @@ import { ModelBadge } from "./Badge";
 import { Icon } from "./Icon";
 import { UserMenu } from "./UserMenu";
 
-export type AppSection = "home" | "observe" | "admin";
+export type AppSection = "home" | "observe" | "leaderboard" | "admin";
 
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
@@ -30,6 +30,7 @@ export function MainNav({ active }: { active?: AppSection }) {
   const items: { to: string; id: AppSection; label: string }[] = [
     { to: "/", id: "home", label: "学习" },
     { to: "/observe", id: "observe", label: "观测" },
+    { to: "/leaderboard", id: "leaderboard", label: "排名" },
   ];
   if (user?.is_admin) items.push({ to: "/admin", id: "admin", label: "管理" });
   return (

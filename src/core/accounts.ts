@@ -1,4 +1,4 @@
-/**账号库 accounts.db：用户、密码哈希、登录会话。只由管理员建号；初始密码首次登录后必须修改。
+/**账号库 accounts.db：用户、密码哈希、登录会话。管理员建号或本人注册；管理员发的初始密码首次登录后必须修改。
  *
  * 密码：scrypt + 每用户随机盐。会话：随机 token 只放 cookie，库里存其 SHA-256。
  */
@@ -221,23 +221,56 @@ export class AccountsDB {
     isAdmin?: boolean;
     password?: string;
   }): Promise<{ user: User; initialPassword: string }> {
-    const username = normalizeUsername(input.username);
-    const displayName = (input.displayName ?? "").trim() || username;
-    if (displayName.length > 32) throw new AuthError("显示名不能超过 32 个字符");
-    if (this._row("username", username)) throw new AuthError(`用户名 ${username} 已存在`);
     const initialPassword = input.password ?? generatePassword();
-    checkNewPassword(initialPassword);
-    const hash = await hashPassword(initialPassword);
-    const id = this._with((db) =>
-      Number(
-        db
-          .prepare(
-            "INSERT INTO users (username, display_name, password_hash, is_admin, must_change_password, created_at) VALUES (?, ?, ?, ?, 1, ?)",
-          )
-          .run(username, displayName, hash, input.isAdmin ? 1 : 0, this._now()).lastInsertRowid,
-      ),
-    );
-    return { user: this.getUser(id), initialPassword };
+    const user = await this._insertUser({
+      username: input.username,
+      displayName: input.displayName ?? "",
+      password: initialPassword,
+      isAdmin: input.isAdmin ?? false,
+      mustChangePassword: true,
+    });
+    return { user, initialPassword };
+  }
+
+  /**自助注册：密码由本人设置，不用再改。工号与姓名是发奖时核对本人的依据，姓名必填。 */
+  async register(input: { username: string; displayName: string; password: string }): Promise<User> {
+    if (input.displayName.trim() === "") throw new AuthError("请填写姓名");
+    const user = await this._insertUser({ ...input, isAdmin: false, mustChangePassword: false });
+    this._with((db) => db.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").run(this._now(), user.id));
+    return this.getUser(user.id);
+  }
+
+  /**哈希期间可能有同名账号抢先写入：唯一约束兜底，后到者报已存在。 */
+  private async _insertUser(input: {
+    username: string;
+    displayName: string;
+    password: string;
+    isAdmin: boolean;
+    mustChangePassword: boolean;
+  }): Promise<User> {
+    const username = normalizeUsername(input.username);
+    const displayName = input.displayName.trim() || username;
+    if (displayName.length > 32) throw new AuthError("显示名不能超过 32 个字符");
+    if (/\p{Cc}/u.test(displayName)) throw new AuthError("显示名不能包含控制字符");
+    if (this._row("username", username)) throw new AuthError(`用户名 ${username} 已存在`);
+    checkNewPassword(input.password);
+    const hash = await hashPassword(input.password);
+    try {
+      const id = this._with((db) =>
+        Number(
+          db
+            .prepare(
+              "INSERT INTO users (username, display_name, password_hash, is_admin, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .run(username, displayName, hash, input.isAdmin ? 1 : 0, input.mustChangePassword ? 1 : 0, this._now())
+            .lastInsertRowid,
+        ),
+      );
+      return this.getUser(id);
+    } catch (err) {
+      if (this._row("username", username)) throw new AuthError(`用户名 ${username} 已存在`);
+      throw err;
+    }
   }
 
   /**库里还没有账号时建首个管理员；密码取自 ASL_ADMIN_PASSWORD，未设置则随机生成。已有账号时返回 null。 */

@@ -1,4 +1,4 @@
-/**站点设置库 settings.db：答案开关、模型配置。模型 Key 存在这里，库文件只给属主读写。 */
+/**站点设置库 settings.db：答案开关、自助注册、模型配置。模型 Key 存在这里，库文件只给属主读写。 */
 import { chmodSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -69,6 +69,24 @@ export class SettingsDB {
 
   setAnswersVisible(visible: boolean, userId: number | null = null): void {
     this._set("answers_visible", String(visible), userId);
+  }
+
+  /**默认关闭：账号由管理员创建，开启后才接受自助注册。 */
+  registrationEnabled(): boolean {
+    return this._get("registration_enabled")?.value === "true";
+  }
+
+  setRegistrationEnabled(enabled: boolean, userId: number | null = null): void {
+    this._set("registration_enabled", String(enabled), userId);
+  }
+
+  /**注册邀请码；空串表示不需要。 */
+  inviteCode(): string {
+    return this._get("invite_code")?.value ?? "";
+  }
+
+  setInviteCode(code: string, userId: number | null = null): void {
+    this._set("invite_code", code, userId);
   }
 
   llm(): StoredLlm | null {

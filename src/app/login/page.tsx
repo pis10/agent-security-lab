@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getSettingsDb } from "@/core/settings.ts";
 import { currentUser, ensureAccountsReady, safeNextPath } from "@/lib/auth.ts";
 import { LoginForm } from "@/ui/Auth";
 
@@ -16,5 +17,7 @@ export default async function Page({ searchParams }: Props) {
   // 刚部署、管理员还没登录过：提示初始密码在哪
   const users = (await ensureAccountsReady()).listUsers();
   const firstRunAdmin = users.length === 1 && users[0].last_login_at === null ? users[0].username : null;
-  return <LoginForm next={next} firstRunAdmin={firstRunAdmin} />;
+  return (
+    <LoginForm next={next} firstRunAdmin={firstRunAdmin} registrationOpen={getSettingsDb().registrationEnabled()} />
+  );
 }
