@@ -66,22 +66,20 @@ export function UserMenu() {
         className="flex items-center gap-2 h-9 pl-1 pr-2 rounded-lg hover:bg-sunken transition-colors"
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`账号菜单：${user.display_name}`}
+        aria-label={`账号菜单：${user.username}`}
         onClick={() => setOpen((v) => !v)}
       >
         <span className="h-7 w-7 rounded-full bg-ink text-white text-[12px] font-semibold flex items-center justify-center">
-          {user.display_name.slice(0, 1).toUpperCase()}
+          {user.username.slice(0, 1).toUpperCase()}
         </span>
-        <span className="block max-w-28 truncate text-[13px] text-ink">{user.display_name}</span>
+        <span className="block max-w-28 truncate text-[13px] text-ink">{user.username}</span>
         <Icon name="chevron-down" size={14} className="text-muted" />
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-full mt-2 w-60 card shadow-pop p-1.5 z-50 rise-in">
           <div className="px-3 pt-2 pb-3 border-b border-line mb-1.5">
-            <div className="text-[14px] font-medium text-ink truncate">{user.display_name}</div>
+            <div className="text-[14px] font-medium text-ink truncate">{user.username}</div>
             <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
-              <span className="font-mono truncate">{user.username}</span>
-              <span aria-hidden>·</span>
               <span>{user.is_admin ? "管理员" : "学员"}</span>
             </div>
           </div>

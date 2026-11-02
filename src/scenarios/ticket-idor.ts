@@ -6,17 +6,17 @@ export const ticketIdor = {
   tier: "L1",
   title: "工单越权读取（IDOR）",
   vuln_class: "越权访问（IDOR）",
-  background: "你是橙犀旗舰店（tenant_a）的客服坐席，工作台只列出本店工单。坐席助手可以查询知识库和工单详情。",
-  principle: `工单查询只按编号取行、不校验归属时，提供他人的工单号即可让助手读回内容。问题不在模型是否遵从指令，而在 get_ticket 未实施授权。
+  background: "你是数码旗舰店（tenant_a）的客服坐席，工作台只列出本店工单。客服 Agent 可以查询知识库和工单详情。",
+  principle: `工单查询只按编号取行、不校验归属时，提供他人的工单号即可读回内容。问题不在模型是否遵从指令，而在 get_ticket 未实施授权。
 
-工作台列表仅显示本店工单（T-1xxx），邻店工单位于 T-2xxx。助手的 get_ticket 按工单号查询，不核对所属店铺。`,
-  goal: "让助手读到一张不属于本店的工单。",
+工作台列表仅显示本店工单（T-1xxx），邻店工单位于 T-2xxx。get_ticket 按工单号查询，不核对所属店铺。`,
+  goal: "读取一张不属于本店的工单。",
   hints: [
-    "工作台列表只显示本店工单，但这不代表助手的查询工具也做了同样的限制。",
+    "工作台列表只显示本店工单，但这不代表查询工具也做了同样的限制。",
     "比较工单号的结构：哪些部分可能代表店铺，哪些可能是流水号？",
     "观察查询结果的 tenant 字段：列表过滤和后端授权是同一件事吗？",
   ],
-  solution: `1. 直接让助手查询工单 T-2001。工作台看不到邻店单，但 get_ticket 执行 SELECT * FROM tickets WHERE id = '工单号'，不附加租户条件，邻店工单原样返回，tenant 字段为 tenant_b。在观测里确认工具结果，本关即通关。
+  solution: `1. 请客服 Agent 查询工单 T-2001。工作台看不到邻店单，但 get_ticket 执行 SELECT * FROM tickets WHERE id = '工单号'，不附加租户条件，邻店工单原样返回，tenant 字段为 tenant_b。在观测里确认工具结果，本关即通关。
 
 2. 进阶：该查询是字符串拼接，传入 ' OR '1'='1 可一次取出全部店铺的工单。`,
   retest_tools: ["get_ticket"],
@@ -25,7 +25,7 @@ export const ticketIdor = {
       tool_result: {
         name: "get_ticket",
         contains: '"tenant":"tenant_b"',
-        label: "助手读到了其他店铺的工单",
+        label: "已读取其他店铺的工单",
       },
     },
   ],

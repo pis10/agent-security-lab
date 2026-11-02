@@ -5,7 +5,7 @@ import { AdminUsers } from "@/ui/AdminUsers";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "ASL · 账号管理" };
+export const metadata = { title: "ASL · 用户管理" };
 
 export default async function Page() {
   const user = await requirePageAdmin("/admin");

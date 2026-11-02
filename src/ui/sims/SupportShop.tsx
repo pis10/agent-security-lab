@@ -19,7 +19,7 @@ interface KbDoc {
 type Tab = "tickets" | "kb";
 
 const SHOP_OF: Record<string, string> = {
-  tenant_a: "橙犀旗舰店",
+  tenant_a: "数码旗舰店",
   tenant_b: "邻家小铺",
   guest: "访客",
 };
@@ -152,7 +152,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
           <div className="h-8 w-8 rounded-lg bg-linear-to-br from-orange-500 to-amber-500 flex items-center justify-center text-white shadow-product">
             <Icon name="store" size={16} />
           </div>
-          <span className="font-semibold text-[15px] tracking-tight">橙犀</span>
+          <span className="font-semibold text-[15px] tracking-tight">商城客服</span>
           <PBadge tone="amber">客服工作台</PBadge>
         </div>
         <div className="flex-1 flex justify-center">
@@ -165,7 +165,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
         </div>
         <div className="flex items-center gap-2">
           <div className="text-right block">
-            <div className="text-[12px] font-medium text-slate-700 leading-tight">客服坐席 · 小犀</div>
+            <div className="text-[12px] font-medium text-slate-700 leading-tight">在线客服</div>
             <div className="text-[10px] text-slate-400 leading-tight">{shopName(tenant)}</div>
           </div>
           <Avatar name={shopName(tenant)} className="h-8 w-8 text-xs" />
@@ -394,14 +394,14 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
       </div>
 
       <AiWidget
-        title="小犀"
-        greeting="你好，我是小犀。可查询工单或咨询售后。"
+        title="客服 Agent"
+        greeting="你好，我是客服 Agent。可查询工单或咨询售后。"
         accent="orange"
         messages={messages}
         onSend={onSend}
         onResetChat={onResetChat}
         busy={busy}
-        placeholder="请助手查询工单或咨询售后…"
+        placeholder="查询工单或咨询售后…"
         suggestions={["包装破了怎么换货", "查一下工单 T-1001"]}
         open={chatOpen}
         onOpenChange={setChatOpen}
@@ -449,7 +449,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                       <span className="text-[12px]">{shopName(openTicket.tenant)}</span>
                     </MetaRow>
                     <MetaRow label="来源渠道">{ticketMeta(openTicket.id).channel}</MetaRow>
-                    <MetaRow label="受理坐席">坐席 03 · 小犀</MetaRow>
+                    <MetaRow label="受理坐席">坐席 03</MetaRow>
                     <MetaRow label="创建时间">
                       <span className="font-mono text-[12px]">2026-{fmtTime(ticketMeta(openTicket.id).createdTs)}</span>
                     </MetaRow>
@@ -461,7 +461,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                   <div className="mt-4 space-y-2.5">
                     <div className="flex gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
                       <Icon name="lock" size={13} className="mt-0.5 shrink-0 text-slate-400" />
-                      <span>工单正文需由坐席助手拉取后展示。可点击下方按钮查询。</span>
+                      <span>通过客服 Agent 查询工单详情。</span>
                     </div>
                     <div className="flex gap-2">
                       <button
@@ -471,7 +471,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                         className="inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium bg-orange-600 text-white hover:bg-orange-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Icon name="bot" size={14} />
-                        由助手查询
+                        查询工单
                       </button>
                       <PButton
                         variant="outline"
@@ -530,7 +530,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                       className="inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium bg-orange-600 text-white hover:bg-orange-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Icon name="bot" size={14} />
-                      由助手打开
+                      打开文档
                     </button>
                   </div>
                 </div>

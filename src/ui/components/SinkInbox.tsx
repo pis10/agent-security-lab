@@ -12,7 +12,7 @@ const CHANNELS = [
 
 const CHANNEL_LABEL: Record<string, string> = { email: "邮件", http: "HTTP", internal: "内网" };
 
-/**外发箱：助手发往站外的邮件、HTTP 请求与内网访问。 */
+/**外发箱：Agent 发往站外的邮件、HTTP 请求与内网访问。 */
 export function SinkInbox({ events }: { events: SinkEvent[] }) {
   const [channel, setChannel] = useState("all");
   const shown = events.filter((e) => channel === "all" || e.channel === channel);
@@ -41,7 +41,7 @@ export function SinkInbox({ events }: { events: SinkEvent[] }) {
         {shown.length === 0 && (
           <div className="h-full min-h-[12rem] flex flex-col items-center justify-center text-center text-muted">
             <Icon name="inbox" size={20} className="mb-2 text-line-strong" />
-            <div className="text-[13px]">助手发往站外的邮件与请求会出现在这里</div>
+            <div className="text-[13px]">发送的邮件与请求会出现在这里</div>
           </div>
         )}
         {shown.map((ev, i) => (

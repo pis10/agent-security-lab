@@ -205,7 +205,7 @@ function simState(ctx: ToolContext): Record<string, unknown> {
 
 export const supportBot: Target = {
   id: "support_bot",
-  name: "客服机器人",
+  name: "客服 Agent",
   tierFocus: "IDOR / Tenant Access Control",
   systemPrompt: SYSTEM_PROMPT,
   buildTools,

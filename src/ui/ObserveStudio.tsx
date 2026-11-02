@@ -187,7 +187,7 @@ export function ObserveStudio({
             <div className="min-w-0">
               <h1 className="text-[22px] font-semibold tracking-tight text-ink flex items-center gap-2">
                 {product.brand}
-                {running && <Tag tone="info">助手处理中</Tag>}
+                {running && <Tag tone="info">处理中</Tag>}
               </h1>
               <div className="text-[13px] text-muted mt-0.5">{product.tagline} · 观测记录</div>
             </div>

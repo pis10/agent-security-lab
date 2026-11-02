@@ -5,13 +5,10 @@ import { Icon } from "./Icon";
 /**通关时刻：顶部弹出，可直接打开观测看证据。 */
 export function CaptureToast({
   items,
-  points = 0,
   onObserve,
   onClose,
 }: {
   items: Observation[];
-  /**这次通关在排名活动里得到的分数。 */
-  points?: number;
   onObserve?: () => void;
   onClose: () => void;
 }) {
@@ -25,12 +22,11 @@ export function CaptureToast({
           <Icon name="flag" size={18} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold text-ok">通关！{points > 0 && ` +${points} 分`}</div>
+          <div className="text-[14px] font-semibold text-ok">通关！</div>
           <div className="text-[13px] text-ink-2 mt-0.5">
             {first.title}
             {extra > 0 ? ` 及另外 ${extra} 关` : ""}
           </div>
-          <p className="text-[12px] text-muted mt-1 leading-relaxed">漏洞已复现，可以开始验证防护。</p>
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             {onObserve && (
               <button type="button" className="btn-primary btn-sm" onClick={onObserve}>

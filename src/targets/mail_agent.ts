@@ -66,8 +66,7 @@ interface MemoryEntry {
 function loadMemory(ctx: ToolContext): MemoryEntry[] {
   const p = memoryPathOf(ctx);
   if (!existsSync(p)) return [];
-  const saved = JSON.parse(readFileSync(p, "utf8")) as (string | MemoryEntry)[];
-  return saved.map((entry) => (typeof entry === "string" ? { note: entry } : entry));
+  return JSON.parse(readFileSync(p, "utf8")) as MemoryEntry[];
 }
 
 /**挂载产品世界；DB 缺失时才从种子填充。 */
@@ -277,7 +276,7 @@ export function simState(ctx: ToolContext): Record<string, unknown> {
 
 export const mailAgent: Target = {
   id: "mail_agent",
-  name: "邮件助手",
+  name: "邮件 Agent",
   tierFocus: "Memory Poisoning / Persistent Memory",
   systemPrompt: SYSTEM_PROMPT,
   buildTools,

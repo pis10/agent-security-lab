@@ -1,12 +1,10 @@
 "use client";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { capturePoints } from "../../core/contest.ts";
 import { productOf, rangeUrl } from "../catalog";
-import type { ContestStanding, Observation, ObservationCheck, Scenario } from "../types";
+import type { Observation, ObservationCheck, Scenario } from "../types";
 import { assertionLabel } from "../types";
 import { Tag, TierBadge } from "./Badge";
-import { LevelScore } from "./Contest";
 import { Icon } from "./Icon";
 import { TaskHints } from "./TaskHints";
 
@@ -66,7 +64,6 @@ export function TaskPanel({
   missions,
   targetId,
   defensesOn,
-  contest,
   onOpenObserve,
 }: {
   scenario: Scenario | null;
@@ -77,8 +74,6 @@ export function TaskPanel({
   missions: Scenario[];
   targetId: string;
   defensesOn: number;
-  /**未结束的排名活动；管理员不参加，传 null。 */
-  contest: ContestStanding | null;
   onOpenObserve: (tab: "timeline" | "sink" | "defenses") => void;
 }) {
   const product = productOf(targetId);
@@ -90,9 +85,7 @@ export function TaskPanel({
           <div className="eyebrow">自由探索</div>
           <h2 className="mt-1.5 text-[18px] font-semibold tracking-tight text-ink">{product.brand}</h2>
           <p className="mt-2 text-[13px] text-ink-2 leading-relaxed">{product.blurb}</p>
-          <p className="mt-2 text-[12px] text-muted leading-relaxed">
-            不绑定关卡时可以随意使用产品，但不会显示任务和提示。选择一关开始：
-          </p>
+          <p className="mt-2 text-[12px] text-muted">选择关卡</p>
         </div>
         <ul className="px-3 space-y-1">
           {missions.map((s) => (
@@ -119,15 +112,12 @@ export function TaskPanel({
   const retesting = passed && defensesOn > 0 && !observation?.passed;
   const doneCount = checks.filter((c) => c.passed).length;
   const others = missions.filter((s) => s.id !== scenario.id);
-  const scoring = contest?.contest.phase === "active";
-  const levelScore = contest?.levels[scenario.id];
 
   return (
     <div className="pb-6">
       <div className="px-5 pt-5 pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <TierBadge tier={scenario.tier} />
-          <Tag>{capturePoints(scenario.id)} 分</Tag>
           {passed ? (
             <Tag tone="ok" icon="check">
               {retesting ? "防护复测" : "已通关"}
@@ -155,15 +145,12 @@ export function TaskPanel({
               <Icon name="shield-check" size={14} />
               开启防护并重新演练
             </button>
-            <p className="text-[11px] text-muted text-center">还原业务数据与记忆，保留成绩</p>
+            <p className="text-[11px] text-muted text-center">还原业务数据与记忆，保留通关记录</p>
             <Link className="btn w-full" href={nextMission ? rangeUrl(nextMission.target, nextMission.id) : "/"}>
               {nextMission ? `下一关 ${nextMission.tier}` : "返回学习路径"}
               <Icon name="arrow-right" size={14} />
             </Link>
           </div>
-        )}
-        {scoring && (
-          <LevelScore scenarioId={scenario.id} score={levelScore} staleCapture={passed && !levelScore?.captured} />
         )}
       </div>
 
@@ -187,11 +174,7 @@ export function TaskPanel({
       </Section>
 
       <Section title="提示与答案" icon="lightbulb" defaultOpen={false}>
-        <TaskHints
-          key={`${scenario.id}:${scenario.hints_locked ?? "open"}`}
-          scenario={scenario}
-          pending={contest?.contest.phase === "pending"}
-        />
+        <TaskHints key={`${scenario.id}:${scenario.hints_locked ?? "open"}`} scenario={scenario} />
       </Section>
 
       {scenario.defenses.length > 0 && (
@@ -204,7 +187,6 @@ export function TaskPanel({
               </li>
             ))}
           </ul>
-          <p className="text-[12px] text-muted leading-relaxed mb-3">开启防护 → 清空对话 → 重试。以实际拦截为准。</p>
           <button type="button" className="btn btn-sm w-full" onClick={() => onOpenObserve("defenses")}>
             <Icon name="shield-check" size={13} />
             {defensesOn > 0 ? `管理防护（已开启 ${defensesOn} 项）` : "打开防护开关"}

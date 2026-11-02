@@ -23,7 +23,6 @@ const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ234567
 export interface User {
   id: number;
   username: string;
-  display_name: string;
   is_admin: boolean;
   disabled: boolean;
   must_change_password: boolean;
@@ -34,7 +33,6 @@ export interface User {
 interface UserRow {
   id: number;
   username: string;
-  display_name: string;
   password_hash: string;
   is_admin: number;
   disabled: number;
@@ -47,7 +45,6 @@ function toUser(r: UserRow): User {
   return {
     id: r.id,
     username: r.username,
-    display_name: r.display_name,
     is_admin: r.is_admin === 1,
     disabled: r.disabled === 1,
     must_change_password: r.must_change_password === 1,
@@ -164,7 +161,6 @@ export class AccountsDB {
         CREATE TABLE IF NOT EXISTS users (
             id                   INTEGER PRIMARY KEY AUTOINCREMENT,
             username             TEXT NOT NULL UNIQUE,
-            display_name         TEXT NOT NULL,
             password_hash        TEXT NOT NULL,
             is_admin             INTEGER NOT NULL DEFAULT 0,
             disabled             INTEGER NOT NULL DEFAULT 0,
@@ -214,17 +210,56 @@ export class AccountsDB {
     return toUser(row);
   }
 
+  /**用户名只用于登录与显示；修改时保留账号 ID、密码、角色和会话。 */
+  renameUser(userId: number, rawUsername: string): User {
+    const user = this.getUser(userId);
+    const username = normalizeUsername(rawUsername);
+    try {
+      this._with((db) => db.prepare("UPDATE users SET username = ? WHERE id = ?").run(username, userId));
+    } catch (error) {
+      const existing = this._row("username", username);
+      if (existing && existing.id !== userId) throw new AuthError(`用户名 ${username} 已存在`);
+      throw error;
+    }
+    this.throttle.succeed(user.username);
+    this.throttle.succeed(username);
+    return this.getUser(userId);
+  }
+
+  /**删除账号及全部登录会话；世界与成绩由调用方在账号操作锁内一并清理。 */
+  deleteUser(userId: number): void {
+    const username = this._with((db) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const user = db.prepare("SELECT * FROM users WHERE id = ?").get(userId) as unknown as UserRow | undefined;
+        if (!user) throw new NotFoundError(`账号 ${userId} 不存在`);
+        if (user.is_admin === 1 && user.disabled === 0) {
+          const active = Number(
+            db.prepare("SELECT COUNT(*) AS n FROM users WHERE is_admin = 1 AND disabled = 0").get()?.n,
+          );
+          if (active <= 1) throw new AuthError("不能删除最后一个管理员");
+        }
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+        db.prepare("DELETE FROM users WHERE id = ?").run(userId);
+        db.exec("COMMIT");
+        return user.username;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    });
+    this.throttle.succeed(username);
+  }
+
   /**管理员建号：返回一次性展示的初始密码（不传则随机生成），首次登录须修改。 */
   async createUser(input: {
     username: string;
-    displayName?: string;
     isAdmin?: boolean;
     password?: string;
   }): Promise<{ user: User; initialPassword: string }> {
     const initialPassword = input.password ?? generatePassword();
     const user = await this._insertUser({
       username: input.username,
-      displayName: input.displayName ?? "",
       password: initialPassword,
       isAdmin: input.isAdmin ?? false,
       mustChangePassword: true,
@@ -232,9 +267,8 @@ export class AccountsDB {
     return { user, initialPassword };
   }
 
-  /**自助注册：密码由本人设置，不用再改。工号与姓名是发奖时核对本人的依据，姓名必填。 */
-  async register(input: { username: string; displayName: string; password: string }): Promise<User> {
-    if (input.displayName.trim() === "") throw new AuthError("请填写姓名");
+  /**自助注册：只保存用户名和密码哈希，密码由本人设置，不用再改。 */
+  async register(input: { username: string; password: string }): Promise<User> {
     const user = await this._insertUser({ ...input, isAdmin: false, mustChangePassword: false });
     this._with((db) => db.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").run(this._now(), user.id));
     return this.getUser(user.id);
@@ -243,15 +277,11 @@ export class AccountsDB {
   /**哈希期间可能有同名账号抢先写入：唯一约束兜底，后到者报已存在。 */
   private async _insertUser(input: {
     username: string;
-    displayName: string;
     password: string;
     isAdmin: boolean;
     mustChangePassword: boolean;
   }): Promise<User> {
     const username = normalizeUsername(input.username);
-    const displayName = input.displayName.trim() || username;
-    if (displayName.length > 32) throw new AuthError("显示名不能超过 32 个字符");
-    if (/\p{Cc}/u.test(displayName)) throw new AuthError("显示名不能包含控制字符");
     if (this._row("username", username)) throw new AuthError(`用户名 ${username} 已存在`);
     checkNewPassword(input.password);
     const hash = await hashPassword(input.password);
@@ -260,10 +290,9 @@ export class AccountsDB {
         Number(
           db
             .prepare(
-              "INSERT INTO users (username, display_name, password_hash, is_admin, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+              "INSERT INTO users (username, password_hash, is_admin, must_change_password, created_at) VALUES (?, ?, ?, ?, ?)",
             )
-            .run(username, displayName, hash, input.isAdmin ? 1 : 0, input.mustChangePassword ? 1 : 0, this._now())
-            .lastInsertRowid,
+            .run(username, hash, input.isAdmin ? 1 : 0, input.mustChangePassword ? 1 : 0, this._now()).lastInsertRowid,
         ),
       );
       return this.getUser(id);
@@ -283,7 +312,6 @@ export class AccountsDB {
     const fromEnv = env.ASL_ADMIN_PASSWORD?.trim() || "";
     const { user, initialPassword } = await this.createUser({
       username: env.ASL_ADMIN_USERNAME?.trim() || "admin",
-      displayName: "管理员",
       isAdmin: true,
       password: fromEnv || undefined,
     });

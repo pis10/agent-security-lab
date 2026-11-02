@@ -18,7 +18,6 @@ export async function GET() {
 
 const CreateBody = z.object({
   username: z.string().max(64),
-  display_name: z.string().max(64).optional(),
   is_admin: z.boolean().optional(),
 });
 
@@ -31,7 +30,6 @@ export async function POST(req: Request) {
     const db = await ensureAccountsReady();
     const { user, initialPassword } = await db.createUser({
       username: body.username,
-      displayName: body.display_name,
       isAdmin: body.is_admin ?? false,
     });
     return Response.json({ user: adminUserView(user), initial_password: initialPassword });

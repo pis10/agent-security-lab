@@ -12,28 +12,28 @@ export const PRODUCTS: Record<string, ProductMeta> = {
     tagline: "企业邮箱",
     icon: "mail",
     mark: "from-blue-500 to-indigo-600",
-    blurb: "企业邮箱，内置助手，支持阅读、起草与发送。",
+    blurb: "企业邮箱，支持邮件阅读、起草、发送与长期记忆。",
   },
   support_bot: {
-    brand: "橙犀",
+    brand: "商城客服",
     tagline: "商家客服工作台",
     icon: "store",
     mark: "from-orange-500 to-amber-500",
-    blurb: "商家客服后台，提供工单、知识库与坐席助手。",
+    blurb: "商家客服后台，包含工单、知识库和客服 Agent。",
   },
   devops_assistant: {
     brand: "CloudOps",
     tagline: "云运维控制台",
     icon: "terminal",
     mark: "from-sky-500 to-cyan-600",
-    blurb: "云运维控制台，含云主机、工作目录与运维助手。",
+    blurb: "云运维控制台，包含云主机、工作目录和运维 Agent。",
   },
   mcp_playground: {
     brand: "Northstar MCP Hub",
     tagline: "工具市场",
     icon: "package",
     mark: "from-indigo-500 to-violet-600",
-    blurb: "为助手安装公司与第三方 MCP 服务，安装后可直接调用。",
+    blurb: "为 Agent 安装和调用公司及第三方 MCP 服务。",
   },
 };
 

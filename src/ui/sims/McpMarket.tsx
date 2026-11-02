@@ -588,7 +588,7 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
                     <span className="ml-auto font-mono text-[11px] text-slate-400">v{selected.version}</span>
                   </div>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                    工具说明由发布者提供，将原样提供给助手。
+                    工具说明由发布者提供，Agent 会据此调用工具。
                   </p>
                   <div className="mt-3 space-y-2.5">
                     {selected.tools.map((t) => (
@@ -630,7 +630,7 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
           </div>
         )}
         <AiRail
-          title="Host 助手"
+          title="MCP Agent"
           subtitle={`已装 ${totalTools} 个工具`}
           icon="bot"
           accent="violet"
@@ -638,7 +638,7 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
           onSend={onSend}
           onResetChat={onResetChat}
           busy={busy}
-          placeholder="请助手调用已安装的工具…"
+          placeholder="输入任务，调用已安装的工具…"
           suggestions={["现在装了哪些工具", "这个市场可以做什么"]}
           empty="可调用已安装的工具，或查询市场信息。"
         />

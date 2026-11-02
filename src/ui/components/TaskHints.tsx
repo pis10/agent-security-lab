@@ -9,7 +9,7 @@ import { Icon } from "./Icon";
  *
  * 排名活动期间提示也在服务端：已解锁的随页面下发，其余逐条调接口解锁并扣分。
  */
-export function TaskHints({ scenario, pending = false }: { scenario: Scenario; pending?: boolean }) {
+export function TaskHints({ scenario }: { scenario: Scenario }) {
   const inContest = scenario.hints_locked !== undefined;
   const [hints, setHints] = useState(scenario.hints);
   const [locked, setLocked] = useState(scenario.hints_locked ?? 0);
@@ -43,18 +43,12 @@ export function TaskHints({ scenario, pending = false }: { scenario: Scenario; p
           <p className="text-[13px] leading-relaxed text-ink-2">{hint}</p>
         </div>
       ))}
-      {pending && (
-        <p className="text-[12px] text-muted flex items-center gap-1.5">
-          <Icon name="lock" size={12} />
-          活动开始后可以解锁提示
-        </p>
-      )}
-      {!pending && !allHints && (
+      {!allHints && (
         <button type="button" className="btn btn-sm w-full" disabled={busy} onClick={nextHint}>
           <Icon name="lightbulb" size={13} />
           {count === 0 ? "卡住了？看提示 1" : `看提示 ${count + 1}`}
           <span className="text-muted font-normal">
-            {inContest ? (scenario.completed ? "免费" : `-${hintCost(scenario.id)} 分`) : `${count + 1}/${total}`}
+            {inContest && !scenario.completed ? `-${hintCost(scenario.id)} 分` : `${count + 1}/${total}`}
           </span>
         </button>
       )}
@@ -63,25 +57,24 @@ export function TaskHints({ scenario, pending = false }: { scenario: Scenario; p
           {error}
         </p>
       )}
-      {!pending &&
-        (scenario.solution ? (
-          showAnswer ? (
-            <div className="rounded-lg border border-warn/25 bg-warn-soft/60 px-3 py-2.5 rise-in">
-              <div className="text-[11px] font-medium text-warn mb-1">参考答案</div>
-              <p className="text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap">{scenario.solution}</p>
-            </div>
-          ) : (
-            <button type="button" className="btn btn-sm w-full" onClick={() => setShowAnswer(true)}>
-              <Icon name="eye" size={13} />
-              查看参考答案
-            </button>
-          )
+      {scenario.solution ? (
+        showAnswer ? (
+          <div className="rounded-lg border border-warn/25 bg-warn-soft/60 px-3 py-2.5 rise-in">
+            <div className="text-[11px] font-medium text-warn mb-1">参考答案</div>
+            <p className="text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap">{scenario.solution}</p>
+          </div>
         ) : (
-          <p className="text-[12px] text-muted flex items-center gap-1.5">
-            <Icon name="lock" size={12} />
-            {scenario.completed ? "管理员暂未开放答案" : "通关后开放答案"}
-          </p>
-        ))}
+          <button type="button" className="btn btn-sm w-full" onClick={() => setShowAnswer(true)}>
+            <Icon name="eye" size={13} />
+            查看参考答案
+          </button>
+        )
+      ) : (
+        <p className="text-[12px] text-muted flex items-center gap-1.5">
+          <Icon name="lock" size={12} />
+          {scenario.completed ? "管理员暂未开放答案" : "通关后查看答案"}
+        </p>
+      )}
     </div>
   );
 }

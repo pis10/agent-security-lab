@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic";
 
 const RegisterBody = z.object({
   username: z.string().max(64),
-  display_name: z.string().max(64),
   password: z.string().max(256),
   invite_code: z.string().max(128).optional(),
 });
@@ -37,7 +36,6 @@ export async function POST(req: Request) {
     const db = await ensureAccountsReady();
     const user = await db.register({
       username: body.username,
-      displayName: body.display_name,
       password: body.password,
     });
     const { token } = db.createSession(user.id);

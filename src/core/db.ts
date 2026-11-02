@@ -183,7 +183,7 @@ export class ProgressDB {
     return contest?.phase === "active" ? contest : null;
   }
 
-  /**开始前和进行中：开赛前看得到答案和提示，活动就谈不上公平。 */
+  /**查询尚未结束的活动。 */
   openContest(now = Date.now() / 1000): Contest | null {
     const contest = this.currentContest(now);
     return contest && contest.phase !== "ended" ? contest : null;
@@ -224,13 +224,8 @@ export class ProgressDB {
     if (!contest) return;
     this._with((db) =>
       db
-        .prepare(
-          `INSERT OR IGNORE INTO contest_attempts (contest_id, user_id, started_at)
-           SELECT ?, ?, ? WHERE NOT EXISTS (
-             SELECT 1 FROM contest_scores WHERE contest_id = ? AND user_id = ? AND captured_at IS NOT NULL
-           )`,
-        )
-        .run(contest.id, userId, now, contest.id, userId),
+        .prepare("INSERT OR IGNORE INTO contest_attempts (contest_id, user_id, started_at) VALUES (?, ?, ?)")
+        .run(contest.id, userId, now),
     );
   }
 
@@ -320,6 +315,22 @@ export class ProgressDB {
     this._with((db) => {
       db.prepare("DELETE FROM captures WHERE user_id = ?").run(userId);
       db.prepare("DELETE FROM retests WHERE user_id = ?").run(userId);
+    });
+  }
+
+  /**删除账号时清除全部个人记录；活动本身及其他账号的数据保留。 */
+  deleteUser(userId: number): void {
+    this._with((db) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const table of ["captures", "retests", "contest_scores", "contest_attempts"]) {
+          db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+        }
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
     });
   }
 }

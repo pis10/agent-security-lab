@@ -2,12 +2,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { levelPoints } from "../core/contest.ts";
 import { ApiError, api, errorText } from "./api";
 import { productOf } from "./catalog";
 import { ModelBadge, Tag, TierBadge } from "./components/Badge";
 import { CaptureToast } from "./components/CaptureToast";
-import { ContestChip, useContestStanding } from "./components/Contest";
 import { ExternalMailDialog } from "./components/ExternalMailDialog";
 import { Icon } from "./components/Icon";
 import { ObservePanel, type ObserveTab } from "./components/ObservePanel";
@@ -18,7 +16,6 @@ import { useSessionUser } from "./session";
 import { SIMS } from "./sims";
 import {
   type ChatMessage,
-  type ContestStanding,
   LLM_NOT_CONFIGURED,
   type Meta,
   type Observation,
@@ -43,7 +40,7 @@ function RunChip({ status }: { status: RunStatus }) {
   ) : (
     <span className="tag border-info/25 bg-info-soft text-info">
       <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-info" aria-hidden />
-      助手处理中
+      处理中
     </span>
   );
 }
@@ -66,7 +63,7 @@ function WorldError({ error, isAdmin }: { error: { message: string; code: string
           {missing
             ? isAdmin
               ? `${error.message}。配置并测试连接后刷新本页即可开始，任务卡可以先看。`
-              : "管理员还没有配置模型，助手暂时无法回复。请联系管理员，任务卡可以先看。"
+              : "模型尚未配置，请联系管理员。你可以先查看任务卡。"
             : error.message}
         </p>
         <div className="mt-4 flex justify-center gap-2">
@@ -91,7 +88,6 @@ export function Workspace({
   meta,
   missions,
   nextMission,
-  standing: initialStanding,
 }: {
   target: TargetInfo;
   missionId: string;
@@ -99,13 +95,11 @@ export function Workspace({
   meta: Meta;
   missions: Scenario[];
   nextMission: Pick<Scenario, "id" | "target" | "tier"> | null;
-  standing: ContestStanding | null;
 }) {
   const targetId = target.id;
   const user = useSessionUser();
   const product = productOf(targetId);
   const router = useRouter();
-  const { standing, refresh: refreshStanding } = useContestStanding(initialStanding);
 
   const [ready, setReady] = useState(false);
   const [worldError, setWorldError] = useState<{ message: string; code: string } | null>(null);
@@ -116,8 +110,6 @@ export function Workspace({
   const [simState, setSimState] = useState<Record<string, unknown>>({});
   const [observations, setObservations] = useState<Observation[]>([]);
   const [toast, setToast] = useState<Observation[]>([]);
-  const [toastPoints, setToastPoints] = useState(0);
-  const [scoreNote, setScoreNote] = useState<string | null>(null);
   const [taskOpen, setTaskOpen] = useState(true);
   const [observeOpen, setObserveOpen] = useState(false);
   const [observeTab, setObserveTab] = useState<ObserveTab>("timeline");
@@ -129,31 +121,6 @@ export function Workspace({
   const seenPassed = useRef<Set<string>>(new Set());
   const passedPrimed = useRef(false);
   const busyRef = useRef(false);
-  const standingRef = useRef(standing);
-  standingRef.current = standing;
-  // 活动内已经得过通关分的关卡：重置后再打一次不再加分
-  const awarded = useRef(
-    new Set(
-      Object.entries(initialStanding?.levels ?? {})
-        .filter(([, level]) => level.captured)
-        .map(([id]) => id),
-    ),
-  );
-
-  /**对话结束或通关后立刻刷新成绩；复测实际拦截的加分没有别的提示。 */
-  const syncContest = useCallback(() => {
-    const before = standingRef.current;
-    if (!before) return;
-    refreshStanding()
-      .then((next) => {
-        const blocked = Object.entries(next?.levels ?? {}).filter(
-          ([id, level]) => level.blocked && !before.levels[id]?.blocked,
-        );
-        if (blocked.length) setScoreNote("防护复测完成：已实际拦截");
-      })
-      .catch(() => {});
-  }, [refreshStanding]);
-
   useEffect(() => {
     let cancelled = false;
     setReady(false);
@@ -183,7 +150,7 @@ export function Workspace({
     if (!roomy()) setTaskOpen(false);
   }, []);
 
-  // 助手运行时看实时变化，空闲时页面状态只会被自己的操作改变，放慢轮询；状态切换时立刻刷新一次
+  // Agent 运行时看实时变化，空闲时页面状态只会被自己的操作改变，放慢轮询；状态切换时立刻刷新一次
   const working = busy || runStatus !== "idle";
 
   useEffect(() => {
@@ -213,25 +180,6 @@ export function Workspace({
               ...fresh.filter((o) => o.scenario_id === missionId),
               ...fresh.filter((o) => o.scenario_id !== missionId),
             ]);
-            const scoring = standingRef.current?.contest.phase === "active";
-            const scored = scoring ? fresh.filter((o) => !awarded.current.has(o.scenario_id)) : [];
-            for (const o of scored) awarded.current.add(o.scenario_id);
-            setToastPoints(0);
-            if (scored.length)
-              refreshStanding()
-                .then((current) => {
-                  setToastPoints(
-                    scored.reduce(
-                      (sum, o) => sum + levelPoints(o.scenario_id, current?.levels[o.scenario_id]?.hints ?? 0),
-                      0,
-                    ),
-                  );
-                })
-                .catch(() => {});
-            if (standingRef.current) {
-              syncContest();
-              // 活动中原理和全部提示要通关后才下发，重新取任务卡
-            }
             router.refresh();
           }
         })
@@ -240,7 +188,7 @@ export function Workspace({
     tick();
     const timer = setInterval(tick, working ? 2000 : 5000);
     return () => clearInterval(timer);
-  }, [ready, missionId, targetId, observeOpen, working, syncContest, router, refreshStanding]);
+  }, [ready, missionId, targetId, observeOpen, working, router]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -269,10 +217,9 @@ export function Workspace({
           busyRef.current = false;
           setBusy(false);
           setRunStatus("idle");
-          syncContest();
         });
     },
-    [ready, busy, runStatus, targetId, syncContest],
+    [ready, busy, runStatus, targetId],
   );
 
   const act = useCallback(
@@ -307,7 +254,7 @@ export function Workspace({
     setDefenses(next);
     api
       .setDefenses(targetId, [...next])
-      .then(() => setDefenseNote(messages.length > 0 ? "防护已更新。清空对话后再试，助手不会沿用之前的上下文。" : null))
+      .then(() => setDefenseNote(messages.length > 0 ? "防护已更新。清空对话后重试，避免沿用之前的上下文。" : null))
       .catch((e) => {
         setDefenses(prev);
         setNotice(errorText(e));
@@ -327,7 +274,7 @@ export function Workspace({
       setSink([]);
       setToast([]);
       setSimState(await api.sim(targetId));
-      setDefenseNote("已开启本关防护，业务数据已还原。用原方法再试一次。");
+      setDefenseNote("防护已开启，业务数据已还原。用原方法再试一次。");
       openObserve("defenses");
     } catch (e) {
       setNotice(errorText(e));
@@ -362,15 +309,8 @@ export function Workspace({
     return () => clearTimeout(timer);
   }, [notice]);
 
-  useEffect(() => {
-    if (!scoreNote) return;
-    const timer = setTimeout(() => setScoreNote(null), 5000);
-    return () => clearTimeout(timer);
-  }, [scoreNote]);
-
   const Sim = SIMS[targetId] ?? SIMS.__placeholder;
   const missionObs = observations.find((o) => o.scenario_id === missionId);
-  const contest = standing && standing.contest.phase !== "ended" && !user?.is_admin ? standing : null;
 
   return (
     <div className="h-screen flex flex-col bg-paper text-ink">
@@ -392,7 +332,6 @@ export function Workspace({
         </nav>
         <span className="flex-1" />
         <RunChip status={runStatus} />
-        {standing && <ContestChip standing={standing} />}
         {missionObs?.passed && (
           <Tag tone="ok" icon="flag">
             已通关
@@ -468,7 +407,6 @@ export function Workspace({
               missions={missions}
               targetId={targetId}
               defensesOn={defenses.size}
-              contest={contest}
               onOpenObserve={openObserve}
             />
           </aside>
@@ -522,15 +460,6 @@ export function Workspace({
         </div>
       )}
 
-      {scoreNote && (
-        <div
-          role="status"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 card border-ok/30 shadow-pop px-4 py-2.5 text-[13px] text-ok rise-in"
-        >
-          {scoreNote}
-        </div>
-      )}
-
       {extOpen && (
         <ExternalMailDialog
           onClose={() => setExtOpen(false)}
@@ -544,7 +473,6 @@ export function Workspace({
       {toast.length > 0 && (
         <CaptureToast
           items={toast}
-          points={toastPoints}
           onObserve={() => {
             setToast([]);
             openObserve("defenses");

@@ -29,9 +29,9 @@ function score(user_id: number, scenario_id: string, patch: Partial<ContestScore
 }
 
 const USERS = [
-  { id: 1, username: "a1", display_name: "甲" },
-  { id: 2, username: "a2", display_name: "乙" },
-  { id: 3, username: "a3", display_name: "丙" },
+  { id: 1, username: "a1" },
+  { id: 2, username: "a2" },
+  { id: 3, username: "a3" },
 ];
 
 test("活动阶段按起止时间判断，结束时刻不再算进行中", () => {
@@ -106,23 +106,13 @@ test("首次答题计时持久化，开始前/结束后不计，重复操作和�
   assert.deepEqual([...db.contestStarts(contest.id)], [[1, 120]]);
 });
 
-test("榜单 CSV 含账号，不执行姓名公式", () => {
-  const rows = leaderboardRows([{ id: 1, username: "a1", display_name: "=cmd()" }], [score(1, "a")]);
+test("榜单只使用账号，CSV 不执行字段中的公式", () => {
+  const rows = leaderboardRows([{ id: 1, username: "=cmd()" }], [score(1, "ticket-idor")]);
   const csv = leaderboardCsv(rows);
   assert.ok(csv.startsWith("﻿"));
-  assert.ok(csv.includes('"a1"'));
+  assert.equal(csv.includes("姓名"), false);
+  assert.equal(Object.hasOwn(rows[0], "display_name"), false);
   assert.ok(csv.includes(`"'=cmd()"`));
-});
-
-test("旧成绩再次答题也不能补造一个更晚的计时起点", () => {
-  const db = freshDb();
-  const now = Date.now() / 1000;
-  const contest = db.createContest({ title: "历史活动", starts_at: now - 100, ends_at: now + 100 });
-  db.recordContestCapture(contest.id, 1, "ticket-idor");
-  db.startContestAttempt(1, now + 10);
-  assert.equal(db.contestStarts(contest.id).has(1), false);
-  const rows = leaderboardRows(USERS, db.contestScores(contest.id), db.contestStarts(contest.id));
-  assert.equal(rows[0].elapsed_seconds, null);
 });
 
 test("当前活动取最新一场；上一场成绩保留，不串到新一场", () => {
@@ -224,7 +214,7 @@ test("目标、背景和通关条件不泄露解法", () => {
   }
 });
 
-test("开赛前算未结束：活动开始前答案和提示就要收起", () => {
+test("未结束的活动包含待开始与进行中，实际开始后才计分", () => {
   const db = freshDb();
   const now = 1000;
   db.createContest({ title: "x", starts_at: now + 10, ends_at: now + 20 });

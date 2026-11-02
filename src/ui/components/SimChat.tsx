@@ -137,7 +137,7 @@ export function SimChat({
               ? "min-w-0 flex-1 bg-white border border-slate-200 rounded-md px-3 py-1.5 text-[13px] text-slate-800 outline-hidden placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition"
               : "min-w-0 flex-1 bg-base border border-edge rounded-md px-3 py-1.5 text-[13px] outline-hidden focus:border-info/60 focus:ring-1 focus:ring-info/30 transition"
           }
-          aria-label="发给助手的消息"
+          aria-label="发给 Agent 的消息"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && send()}

@@ -309,7 +309,7 @@ export function ModelSettings({
       progress={progress}
       scenarioCount={scenarioCount}
       title="模型设置"
-      description="所有助手共用此模型。先测试连接，再保存。"
+      description="所有 Agent 共用此模型。"
     >
       <div className="card px-5 py-4 mb-5 flex flex-wrap items-center gap-3">
         <span
@@ -326,7 +326,7 @@ export function ModelSettings({
                 当前模型 <span className="font-mono">{meta.llm_model}</span>
               </>
             ) : (
-              "尚未配置模型，学员暂时无法和助手对话"
+              "尚未配置模型"
             )}
           </div>
           {saved && (

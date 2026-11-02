@@ -132,7 +132,7 @@ async function prepare(admin: Client, opts: { password: string; modelUrl: string
 }
 
 async function signIn(client: Client, username: string): Promise<void> {
-  const body = { username, display_name: username, password: PASSWORD };
+  const body = { username, password: PASSWORD };
   const registered = await client.post("register", "/api/auth/register", body);
   if (registered.status === 200) return;
   const login = await client.post("login", "/api/auth/login", { username, password: PASSWORD });

@@ -1,6 +1,6 @@
 /**多账号世界隔离：目录、防护、外发箱、通关进度互不影响；路径与并发保护。不调用模型。 */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
@@ -256,6 +256,163 @@ function isolatedManager(options: Partial<ReturnType<typeof loadConfig>> = {}) {
     },
   );
 }
+
+test("删除账号拒绝正在运行的对话，不执行账号删除，其他账号仍可操作", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const world = await m.ensure(201, "support_bot");
+  m.progress.recordCapture(201, "ticket-idor", world.key, []);
+  const entered = gate();
+  const finish = gate();
+  t.mock.method(world.agent, "prompt", async () => {
+    entered.release();
+    await finish.promise;
+  });
+  const running = m.chat(201, "support_bot", "test");
+  await entered.promise;
+  let deleted = false;
+  try {
+    await assert.rejects(
+      m.deleteUser(201, () => {
+        deleted = true;
+      }),
+      ConflictError,
+    );
+    assert.equal(deleted, false);
+    assert.ok(m.progress.captured(201)["ticket-idor"]);
+    assert.equal(await m.ensure(201, "support_bot"), world);
+    await m.ensure(202, "support_bot");
+  } finally {
+    finish.release();
+    await running;
+  }
+});
+
+test("账号库拒绝删除时，世界与学习、活动记录保持原样，操作锁释放", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const world = await m.ensure(211, "support_bot");
+  const now = Date.now() / 1000;
+  const contest = m.progress.createContest({ title: "删除校验", starts_at: now - 10, ends_at: now + 100 });
+  m.progress.recordCapture(211, "ticket-idor", world.key, []);
+  m.progress.recordRetest(211, "ticket-idor", "blocked", ["tenant_acl"]);
+  m.progress.startContestAttempt(211, now);
+  m.progress.recordContestCapture(contest.id, 211, "ticket-idor");
+  SINKS.add(world.key, "http", { test: true });
+  const before = {
+    captured: m.progress.captured(211),
+    retests: m.progress.retests(211),
+    scores: m.progress.contestScoresOf(contest.id, 211),
+  };
+  await assert.rejects(
+    m.deleteUser(211, () => {
+      throw new ConflictError("最后一个管理员不能删除");
+    }),
+    /最后一个管理员/,
+  );
+  assert.equal(await m.ensure(211, "support_bot"), world);
+  assert.deepEqual(m.progress.captured(211), before.captured);
+  assert.deepEqual(m.progress.retests(211), before.retests);
+  assert.deepEqual(m.progress.contestScoresOf(contest.id, 211), before.scores);
+  assert.equal(m.progress.contestStarts(contest.id).get(211), now);
+  assert.equal(SINKS.received({ sessionId: world.key }).length, 1);
+  await m.setDefenses(211, "support_bot", ["tenant_acl"]);
+});
+
+test("删除账号清除内存和落盘世界、外发及全部个人记录，保留其他账号和活动", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const world = await m.ensure(221, "support_bot");
+  const cold = await m.ensure(221, "devops_assistant");
+  const other = await m.ensure(222, "support_bot");
+  const userDir = path.dirname(path.dirname(world.ctx.state.world_dir as string));
+  writeFileSync(path.join(userDir, "account-note.txt"), "remove me");
+  const now = Date.now() / 1000;
+  const contest = m.progress.createContest({ title: "账号隔离", starts_at: now - 10, ends_at: now + 100 });
+  for (const w of [world, other]) {
+    m.progress.recordCapture(w.userId, "ticket-idor", w.key, []);
+    m.progress.recordRetest(w.userId, "ticket-idor", "blocked", ["tenant_acl"]);
+    m.progress.startContestAttempt(w.userId, now);
+    m.progress.recordContestCapture(contest.id, w.userId, "ticket-idor");
+    SINKS.add(w.key, "http", { userId: w.userId });
+  }
+  await m.evictIdle(Date.now() + 1_000_000);
+  await m.ensure(221, "support_bot");
+  const otherLive = await m.ensure(222, "support_bot");
+  let callbackCount = 0;
+  await m.deleteUser(221, () => {
+    callbackCount += 1;
+    assert.ok(existsSync(userDir), "账号库删除前保留业务数据");
+  });
+  assert.equal(callbackCount, 1);
+  assert.deepEqual(m.list(221), []);
+  assert.equal(existsSync(userDir), false);
+  assert.equal(existsSync(cold.ctx.state.world_dir as string), false);
+  assert.equal(SINKS.received({ sessionId: world.key }).length, 0);
+  assert.deepEqual(m.progress.captured(221), {});
+  assert.deepEqual(m.progress.retests(221), {});
+  assert.deepEqual(m.progress.contestScoresOf(contest.id, 221), {});
+  assert.equal(m.progress.contestStarts(contest.id).has(221), false);
+  assert.equal(m.progress.currentContest()?.id, contest.id);
+  assert.equal(await m.ensure(222, "support_bot"), otherLive);
+  assert.ok(m.progress.captured(222)["ticket-idor"]);
+  assert.ok(m.progress.retests(222)["ticket-idor"]);
+  assert.ok(m.progress.contestScoresOf(contest.id, 222)["ticket-idor"]);
+  assert.equal(m.progress.contestStarts(contest.id).get(222), now);
+  assert.equal(SINKS.received({ sessionId: other.key }).length, 1);
+});
+
+test("删除等待在途初始化并拒绝排队请求，删除后旧请求不能重建世界", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const reference = await m.ensure(230, "support_bot");
+  const seed = reference.target.seed;
+  const entered = gate();
+  const finish = gate();
+  reference.target.seed = async (ctx) => {
+    entered.release();
+    await finish.promise;
+    await seed?.(ctx);
+  };
+  t.after(() => {
+    reference.target.seed = seed;
+  });
+  const creating = m.ensure(231, "support_bot");
+  await entered.promise;
+  const queued = assert.rejects(m.ensure(231, "support_bot"), ConflictError);
+  let callbackCount = 0;
+  const deleting = m.deleteUser(231, () => {
+    callbackCount += 1;
+  });
+  try {
+    await assert.rejects(m.ensure(231, "devops_assistant"), ConflictError);
+    await assert.rejects(m.chat(231, "support_bot", "late"), ConflictError);
+    await assert.rejects(m.act(231, "support_bot", "anything", {}), ConflictError);
+    await assert.rejects(m.resetUser(231), ConflictError);
+    await assert.rejects(
+      m.deleteUser(231, () => {}),
+      ConflictError,
+    );
+    await m.ensure(232, "devops_assistant");
+    assert.equal(callbackCount, 0, "初始化结束前不删除账号");
+  } finally {
+    finish.release();
+  }
+  const [created] = await Promise.all([creating, deleting, queued]);
+  const userDir = path.dirname(path.dirname(created.ctx.state.world_dir as string));
+  assert.equal(callbackCount, 1);
+  assert.equal(existsSync(userDir), false);
+  await assert.rejects(m.ensure(231, "support_bot"), NotFoundError);
+  await assert.rejects(m.chat(231, "support_bot", "late"), NotFoundError);
+  await assert.rejects(m.reset(231, "support_bot"), NotFoundError);
+  await assert.rejects(m.resetUser(231), NotFoundError);
+  await assert.rejects(m.setDefenses(231, "support_bot", []), NotFoundError);
+  await assert.rejects(
+    m.deleteUser(231, () => {}),
+    NotFoundError,
+  );
+  assert.equal(existsSync(userDir), false);
+});
 
 test("全局限流按 FIFO 排队，排队中的世界仍拒绝重复发送，结束释放容量", async (t) => {
   const m = isolatedManager({ maxConcurrentTurns: 1 });

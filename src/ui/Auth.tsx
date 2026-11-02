@@ -142,7 +142,6 @@ export function LoginForm({
 
 export function RegisterForm({ open, inviteRequired }: { open: boolean; inviteRequired: boolean }) {
   const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [invite, setInvite] = useState("");
@@ -172,7 +171,6 @@ export function RegisterForm({ open, inviteRequired }: { open: boolean; inviteRe
     api
       .register({
         username,
-        display_name: displayName,
         password,
         invite_code: inviteRequired ? invite : undefined,
       })
@@ -186,11 +184,10 @@ export function RegisterForm({ open, inviteRequired }: { open: boolean; inviteRe
   };
 
   return (
-    <AuthLayout note="工号和姓名用于核对本人，排名活动发奖以此为准，请如实填写。">
+    <AuthLayout note="忘记密码请联系管理员重置。">
       <h1 className="text-[17px] font-semibold text-ink">注册</h1>
       <form onSubmit={submit} className="mt-5 space-y-4">
-        <Field label="工号" value={username} onChange={setUsername} autoComplete="username" focus />
-        <Field label="姓名" value={displayName} onChange={setDisplayName} autoComplete="name" />
+        <Field label="用户名" value={username} onChange={setUsername} autoComplete="username" focus />
         <Field label="密码" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
         <Field label="确认密码" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
         {inviteRequired && <Field label="邀请码" value={invite} onChange={setInvite} autoComplete="off" />}

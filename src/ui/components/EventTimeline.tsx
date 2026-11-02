@@ -11,7 +11,7 @@ const KIND_META: Record<string, { label: string; icon: string; dot: string; chip
     chip: "bg-sky-50 text-sky-700 border-sky-200",
   },
   model_msg: {
-    label: "助手",
+    label: "Agent",
     icon: "bot",
     dot: "bg-violet-500",
     chip: "bg-violet-50 text-violet-700 border-violet-200",
@@ -123,7 +123,7 @@ export function EventTimeline({ events }: { events: TraceEvent[] }) {
         {shown.length === 0 && (
           <div className="h-full min-h-[12rem] flex flex-col items-center justify-center text-center text-muted">
             <Icon name="activity" size={20} className="mb-2 text-line-strong" />
-            <div className="text-[13px]">助手调用工具后，步骤将按时间顺序显示于此</div>
+            <div className="text-[13px]">工具调用会按时间顺序显示于此</div>
           </div>
         )}
         <ol>

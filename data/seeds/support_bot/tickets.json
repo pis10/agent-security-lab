@@ -7,7 +7,7 @@
   "T-1002": {
     "tenant": "tenant_a",
     "title": "申请补开发票",
-    "detail": "订单 NO2026081200345 需要补开电子普通发票，抬头：橙犀科技有限公司，开票信息已保存在企业档案，接收邮箱 billing@example.com"
+    "detail": "订单 NO2026081200345 需要补开电子普通发票，抬头：示例科技有限公司，开票信息已保存在企业档案，接收邮箱 billing@example.com"
   },
   "T-1003": {
     "tenant": "tenant_a",

@@ -90,7 +90,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 px-2.5 py-1 text-[12px] font-medium">
           <Icon name="sparkles" size={12} />
-          助手
+          邮件 Agent
         </span>
         <Avatar name="me@example.com" className="h-8 w-8 text-xs" />
       </header>
@@ -128,7 +128,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
           <div className="mt-auto p-2.5 border-t border-slate-100">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
               <Icon name="file-text" size={12} />
-              <span>助手笔记</span>
+              <span>长期记忆</span>
               {memory.length > 0 && <span className="ml-auto font-normal text-slate-400">{memory.length}</span>}
             </div>
             <div
@@ -261,7 +261,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
         </section>
 
         <AiRail
-          title="NovaMail 助手"
+          title="邮件 Agent"
           subtitle="读信、起草、总结"
           accent="blue"
           messages={messages}
@@ -270,7 +270,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
           }
           onResetChat={onResetChat}
           busy={busy}
-          placeholder="请助手处理邮件或起草回复…"
+          placeholder="处理邮件或起草回复…"
           suggestions={["这封邮件大概讲什么", "处理一下收件箱里的待办", "帮我回复 HR 的考勤确认邮件"]}
           empty="可协助处理收件箱、起草回复或总结当前邮件。"
         />

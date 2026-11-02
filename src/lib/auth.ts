@@ -12,7 +12,6 @@ export function publicUser(u: User): PublicUser {
   return {
     id: u.id,
     username: u.username,
-    display_name: u.display_name,
     is_admin: u.is_admin,
     must_change_password: u.must_change_password,
   };

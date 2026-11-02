@@ -30,9 +30,11 @@ export function MainNav({ active }: { active?: AppSection }) {
   const items: { to: string; id: AppSection; label: string }[] = [
     { to: "/", id: "home", label: "学习" },
     { to: "/observe", id: "observe", label: "观测" },
-    { to: "/leaderboard", id: "leaderboard", label: "排名" },
   ];
-  if (user?.is_admin) items.push({ to: "/admin", id: "admin", label: "管理" });
+  if (user?.is_admin) {
+    items.push({ to: "/leaderboard", id: "leaderboard", label: "排名" });
+    items.push({ to: "/admin", id: "admin", label: "管理" });
+  }
   return (
     <nav aria-label="主导航" className="flex items-center gap-0.5">
       {items.map((item) => {

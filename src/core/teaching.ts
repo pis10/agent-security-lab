@@ -5,7 +5,6 @@ import type { ProgressDB } from "./db.ts";
 export interface TeachingRow {
   user_id: number;
   username: string;
-  display_name: string;
   scenario_id: string;
   title: string;
   tier: string;
@@ -15,7 +14,7 @@ export interface TeachingRow {
 }
 
 export function teachingRows(
-  users: { id: number; username: string; display_name: string }[],
+  users: { id: number; username: string }[],
   scenarios: Scenario[],
   progress: ProgressDB,
 ): TeachingRow[] {
@@ -25,7 +24,6 @@ export function teachingRows(
     return scenarios.map((s) => ({
       user_id: user.id,
       username: user.username,
-      display_name: user.display_name,
       scenario_id: s.id,
       title: s.title,
       tier: s.tier,
@@ -56,10 +54,9 @@ export function csvDate(ts: number | null): string {
 
 export function teachingCsv(rows: TeachingRow[]): string {
   return csvTable([
-    ["账号", "姓名", "关卡", "课程", "首次通关时间 (UTC)", "最近复测时间 (UTC)", "复测结果"],
+    ["账号", "关卡", "课程", "首次通关时间 (UTC)", "最近复测时间 (UTC)", "复测结果"],
     ...rows.map((r) => [
       r.username,
-      r.display_name,
       r.tier,
       r.title,
       csvDate(r.captured_at),
@@ -67,6 +64,45 @@ export function teachingCsv(rows: TeachingRow[]): string {
       r.outcome ? RETEST_LABELS[r.outcome] : "未复测",
     ]),
   ]);
+}
+
+/**学习通关独立于排名活动；已完成的课程持续开放复盘。 */
+export function scenariosForLearner(
+  scenarios: Scenario[],
+  viewer: { id: number; isAdmin: boolean; answersVisible: boolean },
+  progress: ProgressDB,
+): Scenario[] {
+  const contest = progress.activeContest();
+  const captures = progress.captured(viewer.id);
+  const scores = contest ? progress.contestScoresOf(contest.id, viewer.id) : {};
+  return scenarios.map((scenario) => {
+    const score = scores[scenario.id];
+    const captured = Boolean(captures[scenario.id]) || score?.captured_at != null;
+    return scenarioForLearner(scenario, {
+      ...viewer,
+      captured,
+      hintsRevealed: !contest || captured ? undefined : (score?.hints ?? 0),
+    });
+  });
+}
+
+/**已通关课程的提示免费；只有活动中的未通关课程需要解锁并计时。 */
+export function revealScenarioHints(
+  scenario: Pick<Scenario, "id" | "hints">,
+  viewer: { id: number; isAdmin: boolean },
+  index: number,
+  progress: ProgressDB,
+): { hints: string[]; hints_locked: number } {
+  const contest = viewer.isAdmin ? null : progress.activeContest();
+  const captured =
+    Boolean(progress.captured(viewer.id)[scenario.id]) ||
+    (contest && progress.contestScoresOf(contest.id, viewer.id)[scenario.id]?.captured_at != null);
+  let revealed = scenario.hints.length;
+  if (contest && !captured) {
+    progress.startContestAttempt(viewer.id);
+    revealed = progress.revealContestHint(contest.id, viewer.id, scenario.id, index, scenario.hints.length);
+  }
+  return { hints: scenario.hints.slice(0, revealed), hints_locked: scenario.hints.length - revealed };
 }
 
 /**答案必须从序列化数据中移除，不能只在浏览器隐藏。管理员带课需要对照答案，不受开关影响。

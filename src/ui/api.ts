@@ -4,7 +4,6 @@ import {
   type AdminUser,
   type Contest,
   type ContestInput,
-  type ContestStanding,
   type Leaderboard,
   type Observation,
   PASSWORD_CHANGE_REQUIRED,
@@ -86,7 +85,7 @@ export const api = {
   prepareRetest: (id: string, scenario_id: string) => req<WorldInfo>(`/api/worlds/${id}/retest`, post({ scenario_id })),
   login: (username: string, password: string) =>
     req<{ user: PublicUser }>("/api/auth/login", post({ username, password })),
-  register: (input: { username: string; display_name: string; password: string; invite_code?: string }) =>
+  register: (input: { username: string; password: string; invite_code?: string }) =>
     req<{ user: PublicUser }>("/api/auth/register", post(input)),
   logout: () => req<{ ok: true }>("/api/auth/logout", post()),
   changePassword: (currentPassword: string, newPassword: string) =>
@@ -109,15 +108,17 @@ export const api = {
   updateContest: (input: ContestInput) =>
     req<{ contest: Contest }>("/api/admin/contest", { method: "PUT", body: JSON.stringify(input) }),
   leaderboard: () => req<Leaderboard>("/api/leaderboard"),
-  contestStanding: () => req<{ standing: ContestStanding | null }>("/api/contest/standing"),
   contestHint: (scenarioId: string, index: number) =>
     req<{ hints: string[]; hints_locked: number }>("/api/contest/hint", post({ scenario_id: scenarioId, index })),
   adminUsers: () => req<{ users: AdminUser[] }>("/api/admin/users"),
-  adminCreateUser: (username: string, displayName: string, isAdmin: boolean) =>
-    req<{ user: AdminUser; initial_password: string }>(
-      "/api/admin/users",
-      post({ username, display_name: displayName, is_admin: isAdmin }),
-    ),
+  adminCreateUser: (username: string, isAdmin: boolean) =>
+    req<{ user: AdminUser; initial_password: string }>("/api/admin/users", post({ username, is_admin: isAdmin })),
+  adminRenameUser: (userId: number, username: string) =>
+    req<{ user: Omit<AdminUser, "captured"> }>(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ username }),
+    }),
+  adminDeleteUser: (userId: number) => req<{ ok: true }>(`/api/admin/users/${userId}`, { method: "DELETE" }),
   adminAction: (
     userId: number,
     action: "reset_password" | "reset_progress" | "disable" | "enable" | "grant_admin" | "revoke_admin",

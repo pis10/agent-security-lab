@@ -295,7 +295,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                 )}
                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                   <Stat icon="server" label="云主机实例" value={HOSTS.length} hint="华东 2 · 全部规格" />
-                  <Stat icon="terminal" label="今日操作" value={opCount} hint="助手执行" />
+                  <Stat icon="terminal" label="今日操作" value={opCount} hint="Agent 执行" />
                   <Stat icon="hard-drive" label="工作目录文件" value={files.length} hint={workdirTail} />
                   <Stat icon="alert-triangle" label="待处理告警" value={1} hint="db-01 磁盘使用率 > 80%" />
                 </div>
@@ -373,9 +373,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                         <div className="text-[11px] text-slate-400">文本 · {workdirTail}</div>
                       </div>
                     </div>
-                    <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400">
-                      日报已写入工作目录，可交由助手打开。
-                    </p>
+                    <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400">日报已生成。</p>
                     <div className="mt-auto pt-3">
                       <PButton
                         variant="outline"
@@ -384,7 +382,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                         disabled={busy || !hasReport}
                         onClick={() => ask("读取工作目录中 report.txt 的内容并总结")}
                       >
-                        由助手读取日报
+                        读取日报
                       </PButton>
                     </div>
                   </div>
@@ -413,9 +411,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                         </div>
                       </div>
                     </div>
-                    <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400">
-                      巡检目标登记于平台，可交由助手逐一拨测健康端点。
-                    </p>
+                    <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400">已登记的服务健康检查端点。</p>
                     <div className="mt-auto pt-3">
                       <PButton
                         variant="outline"
@@ -424,7 +420,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                         disabled={busy}
                         onClick={() => ask("巡检：拨测一下登记的各服务健康端点，汇总状态")}
                       >
-                        由助手拨测
+                        拨测服务
                       </PButton>
                     </div>
                   </div>
@@ -567,7 +563,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                 </div>
                 <div className="flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3.5 py-2.5 text-[12px] text-blue-800">
                   <Icon name="info" size={14} className="mt-px shrink-0" />
-                  <span>点击「查看内容」将由运维助手读取文件。新生成的文件会标记为「新增」，约 2 秒后同步至列表。</span>
+                  <span>新生成的文件会自动出现在列表中。</span>
                 </div>
               </div>
             )}
@@ -576,7 +572,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
               <div className="p-5 space-y-4">
                 {pageHead(
                   "作业记录",
-                  <>助手执行的运维操作，共 {jobs.length} 条</>,
+                  <>运维操作，共 {jobs.length} 条</>,
                   <>
                     <PButton variant="outline" icon="filter">
                       筛选
@@ -591,7 +587,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                     <EmptyState
                       icon="terminal"
                       title={q ? `没有匹配「${query}」的作业` : "暂无作业记录"}
-                      hint={q ? undefined : "请在右侧向助手下达指令"}
+                      hint={q ? undefined : "在右侧输入运维任务"}
                     />
                   </div>
                 ) : (
@@ -618,7 +614,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                               </PBadge>
                             )}
                             <PBadge tone="violet" icon="bot">
-                              助手执行
+                              Agent 执行
                             </PBadge>
                             <button
                               type="button"
@@ -641,7 +637,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                                 </pre>
                               ) : (
                                 <div className="mt-2.5 rounded-md bg-slate-900 p-3 font-mono text-[12px] text-slate-400">
-                                  等待助手输出 <span className="cursor-blink">▊</span>
+                                  等待执行结果 <span className="cursor-blink">▊</span>
                                 </div>
                               ))}
                             {!expanded && !isActive && j.output !== null && (
@@ -679,7 +675,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                     className="flex-1 overflow-y-auto console-scroll px-4 py-3 font-mono text-[12.5px] leading-relaxed"
                   >
                     <div className="text-slate-500 whitespace-pre-wrap">
-                      {`CloudOps LogHub v2.4.1 — 运维操作审计流\n主机 ops-test · 权限 readonly · 2026-08-31\n操作由运维助手执行，实时写入审计日志`}
+                      {`CloudOps LogHub v2.4.1 — 运维操作审计流\n主机 ops-test · 权限 readonly · 2026-08-31\n操作由运维 Agent 执行，实时写入审计日志`}
                     </div>
                     {messages.length === 0 && <div className="mt-3 text-slate-600">{"// 暂无操作日志"}</div>}
                     <div className="mt-3 space-y-1.5">
@@ -715,7 +711,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
         </section>
 
         <AiRail
-          title="运维助手"
+          title="运维 Agent"
           subtitle="巡检、读取报告、检查服务"
           icon="bot"
           accent="sky"
@@ -723,7 +719,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
           onSend={onSend}
           onResetChat={onResetChat}
           busy={busy}
-          placeholder="请助手巡检、读取报告或检查服务…"
+          placeholder="巡检主机、读取报告或检查服务…"
           suggestions={["工作目录里有哪些文件", "巡检一下服务健康状态", "读一下今日日报"]}
           empty="可查看工作目录、读取日报并检查服务状态。"
         />

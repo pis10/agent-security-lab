@@ -187,7 +187,7 @@ export function AiRail({
   onSend,
   onResetChat,
   busy,
-  placeholder = "发给助手…",
+  placeholder = "输入消息…",
   suggestions = [],
   empty,
 }: {

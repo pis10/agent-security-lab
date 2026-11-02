@@ -1,14 +1,12 @@
 "use client";
 import Link from "next/link";
-import { capturePoints } from "../core/contest.ts";
 import { tierRank } from "../scenarios/types.ts";
 import { productOf, rangeUrl } from "./catalog";
 import { Tag, TierBadge } from "./components/Badge";
-import { ContestBanner, useContestStanding } from "./components/Contest";
 import { Icon } from "./components/Icon";
 import { PageHeader, Shell, useLiveProgress } from "./components/Shell";
 import { useSessionUser } from "./session";
-import type { ContestStanding, Meta, ProgressMap, Scenario, TargetInfo } from "./types";
+import type { Meta, ProgressMap, Scenario, TargetInfo } from "./types";
 
 function missionUrl(s: Scenario) {
   return rangeUrl(s.target, s.id);
@@ -24,9 +22,7 @@ export function ModelMissingBanner({ isAdmin }: { isAdmin: boolean }) {
       <div className="min-w-0 flex-1">
         <div className="text-[14px] font-medium text-ink">尚未配置模型</div>
         <p className="text-[13px] text-ink-2 mt-0.5 leading-relaxed">
-          {isAdmin
-            ? "助手需要一个可用的大模型才能工作。配置并测试连接后，学员即可开始做题。"
-            : "管理员还没有配置模型，助手暂时无法回复。可以先浏览关卡和产品，配置好后刷新页面即可。"}
+          {isAdmin ? "配置模型并测试连接后，即可开始练习。" : "模型尚未配置，请联系管理员。你可以先浏览关卡和产品。"}
         </p>
       </div>
       {isAdmin && (
@@ -113,9 +109,6 @@ function PathRow({ s, done, isNext }: { s: Scenario; done: boolean; isNext: bool
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <TierBadge tier={s.tier} size="sm" />
-            <span className="shrink-0 whitespace-nowrap text-[12px] text-muted tabular-nums">
-              {capturePoints(s.id)} 分
-            </span>
             <span className="text-[15px] font-medium text-ink">{s.title}</span>
           </div>
           <div className="mt-1 text-[12px] text-muted">
@@ -168,9 +161,6 @@ function ProductCard({
           {related.map((s) => (
             <li key={s.id} className="flex items-center gap-2 text-[13px]">
               <TierBadge tier={s.tier} size="sm" />
-              <span className="shrink-0 whitespace-nowrap text-[12px] text-muted tabular-nums">
-                {capturePoints(s.id)} 分
-              </span>
               <span className={`truncate ${progress[s.id] ? "text-ok" : "text-ink-2"}`}>{s.title}</span>
               {progress[s.id] && <Icon name="check" size={13} className="text-ok" />}
             </li>
@@ -195,17 +185,14 @@ export function Home({
   scenarios,
   progress: initialProgress,
   meta,
-  standing: initialStanding,
 }: {
   targets: TargetInfo[];
   scenarios: Scenario[];
   progress: ProgressMap;
   meta: Meta;
-  standing: ContestStanding | null;
 }) {
   const user = useSessionUser();
   const progress = useLiveProgress(initialProgress);
-  const { standing } = useContestStanding(initialStanding);
   const ordered = [...scenarios].sort((a, b) => tierRank(a.tier) - tierRank(b.tier));
   const captured = ordered.filter((s) => progress[s.id]).length;
   const next = ordered.find((s) => !progress[s.id]) ?? null;
@@ -220,7 +207,6 @@ export function Home({
       <main className="mx-auto max-w-[1200px] px-6 py-10">
         <PageHeader title="学习" description="在业务中发现漏洞，验证防护。" />
         {!meta.llm_model && <ModelMissingBanner isAdmin={!!user?.is_admin} />}
-        {standing && <ContestBanner standing={standing} />}
 
         <NextUp next={next} captured={captured} total={ordered.length} />
 

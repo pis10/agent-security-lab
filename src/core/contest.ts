@@ -29,7 +29,7 @@ export function contestPhase(contest: { starts_at: number; ends_at: number }, no
 
 /**users 由调用方过滤（管理员、已停用账号不上榜）。只列至少通关一关的账号；没通关的关卡看过提示不计。 */
 export function leaderboardRows(
-  users: { id: number; username: string; display_name: string }[],
+  users: { id: number; username: string }[],
   scores: ContestScore[],
   starts: ReadonlyMap<number, number> = new Map(),
 ): LeaderboardRow[] {
@@ -46,14 +46,12 @@ export function leaderboardRows(
       const hints = levels.reduce((sum, s) => sum + s.hints, 0);
       const lastScoreAt = Math.max(...levels.map((s) => s.captured_at ?? 0));
       const startedAt = starts.get(user.id);
-      // 升级前的成绩没有可信起点，不能伪造成零用时。
       const elapsed = startedAt === undefined ? null : Math.max(0, lastScoreAt - startedAt);
       return [
         {
           rank: 0,
           user_id: user.id,
           username: user.username,
-          display_name: user.display_name,
           score: levels.reduce((sum, s) => sum + levelPoints(s.scenario_id, s.hints), 0),
           captured: levels.length,
           blocked,
@@ -75,11 +73,10 @@ export function leaderboardRows(
 
 export function leaderboardCsv(rows: LeaderboardRow[]): string {
   return csvTable([
-    ["名次", "账号", "姓名", "总分", "通关", "实际拦截", "提示", "个人用时（秒）", "最后得分时间 (UTC)"],
+    ["名次", "账号", "总分", "通关", "实际拦截", "提示", "个人用时（秒）", "最后得分时间 (UTC)"],
     ...rows.map((r) => [
       String(r.rank),
       r.username ?? "",
-      r.display_name,
       String(r.score),
       String(r.captured),
       String(r.blocked),

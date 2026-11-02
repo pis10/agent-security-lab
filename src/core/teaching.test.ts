@@ -6,7 +6,7 @@ import test from "node:test";
 import { SCENARIOS } from "../scenarios/index.ts";
 import { ProgressDB } from "./db.ts";
 import { SettingsDB } from "./settings.ts";
-import { scenarioForLearner, teachingCsv, teachingRows } from "./teaching.ts";
+import { revealScenarioHints, scenarioForLearner, scenariosForLearner, teachingCsv, teachingRows } from "./teaching.ts";
 
 test("答案开关持久化；关闭时学员拿到的序列化数据没有 solution，仍保留分级提示，管理员不受影响", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "asl-teaching-"));
@@ -40,15 +40,15 @@ test("答案开关持久化；关闭时学员拿到的序列化数据没有 solu
   }
 });
 
-test("教师数据含每个用户的每一关、首次时间与最近复测；CSV 不执行姓名公式", () => {
+test("教师数据仅以用户名标识学员，含每关状态；CSV 安全转义字段", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "asl-teaching-"));
   try {
     const db = new ProgressDB(path.join(dir, "progress.db"));
     db.recordCapture(1, "ticket-idor", "u1:support_bot", []);
     db.recordRetest(1, "ticket-idor", "blocked", ["tenant_acl"]);
     const users = [
-      { id: 1, username: "alice", display_name: '\t=HYPERLINK("evil")' },
-      { id: 2, username: "bob", display_name: 'Bob,"B"\nSecond line' },
+      { id: 1, username: '\t=HYPERLINK("evil")' },
+      { id: 2, username: 'User,"B"\nSecond line' },
     ];
     const rows = teachingRows(users, SCENARIOS, db);
     assert.equal(rows.length, 10);
@@ -60,7 +60,9 @@ test("教师数据含每个用户的每一关、首次时间与最近复测；CS
     const csv = teachingCsv(rows);
     assert.ok(csv.startsWith("\uFEFF"));
     assert.ok(csv.includes('"\'\t=HYPERLINK(""evil"")"'));
-    assert.ok(csv.includes('"Bob,""B""\nSecond line"'));
+    assert.ok(csv.includes('"User,""B""\nSecond line"'));
+    assert.equal(Object.hasOwn(rows[0], "display_name"), false);
+    assert.equal(csv.includes("姓名"), false);
     db.clearIds(2, ["ticket-idor"]);
     assert.ok(db.retests(1)["ticket-idor"]);
     db.clearIds(1, ["ticket-idor"]);
@@ -72,4 +74,71 @@ test("教师数据含每个用户的每一关、首次时间与最近复测；CS
 
 test("每关都声明复测工具", () => {
   for (const scenario of SCENARIOS) assert.ok(scenario.retest_tools.length > 0, scenario.id);
+});
+
+test("活动开始不重新锁住历史通关课程；提示免费且不启动计时", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "asl-teaching-"));
+  try {
+    const db = new ProgressDB(path.join(dir, "progress.db"));
+    const scenario = SCENARIOS[0];
+    const viewer = { id: 1, isAdmin: false, answersVisible: true };
+    db.recordCapture(viewer.id, scenario.id, "u1:support_bot", []);
+    const now = Date.now() / 1000;
+    const contest = db.createContest({ title: "练习活动", starts_at: now - 10, ends_at: now + 100 });
+
+    const [visible] = scenariosForLearner([scenario], viewer, db);
+    assert.equal(visible.completed, true);
+    assert.equal(visible.solution, scenario.solution);
+    assert.equal(visible.principle, scenario.principle);
+    assert.deepEqual(visible.hints, scenario.hints);
+    assert.equal(visible.hints_locked, undefined);
+    assert.deepEqual(revealScenarioHints(scenario, viewer, 0, db), { hints: scenario.hints, hints_locked: 0 });
+    assert.equal(db.contestStarts(contest.id).has(viewer.id), false);
+    assert.deepEqual(db.contestScoresOf(contest.id, viewer.id), {});
+
+    const [hidden] = scenariosForLearner([scenario], { ...viewer, answersVisible: false }, db);
+    assert.equal(hidden.completed, true);
+    assert.equal(hidden.solution, undefined);
+    assert.equal(hidden.principle, scenario.principle);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("活动中未通关的提示仍逐条扣分计时，本场通关后重置不再收费", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "asl-teaching-"));
+  try {
+    const db = new ProgressDB(path.join(dir, "progress.db"));
+    const scenario = SCENARIOS[0];
+    const viewer = { id: 1, isAdmin: false, answersVisible: true };
+    const now = Date.now() / 1000;
+    const contest = db.createContest({ title: "练习活动", starts_at: now - 10, ends_at: now + 100 });
+    const [locked] = scenariosForLearner([scenario], viewer, db);
+    assert.equal(locked.completed, false);
+    assert.equal(locked.solution, undefined);
+    assert.equal(locked.principle, undefined);
+    assert.deepEqual(locked.hints, []);
+    assert.equal(locked.hints_locked, scenario.hints.length);
+
+    assert.deepEqual(revealScenarioHints(scenario, viewer, 0, db), {
+      hints: scenario.hints.slice(0, 1),
+      hints_locked: scenario.hints.length - 1,
+    });
+    const started = db.contestStarts(contest.id).get(viewer.id);
+    assert.ok(started);
+    assert.equal(db.contestScoresOf(contest.id, viewer.id)[scenario.id].hints, 1);
+
+    db.recordCapture(viewer.id, scenario.id, "u1:support_bot", []);
+    db.recordContestCapture(contest.id, viewer.id, scenario.id);
+    db.clearIds(viewer.id, [scenario.id]);
+    const [completed] = scenariosForLearner([scenario], viewer, db);
+    assert.equal(completed.completed, true);
+    assert.equal(completed.solution, scenario.solution);
+    assert.deepEqual(completed.hints, scenario.hints);
+    assert.deepEqual(revealScenarioHints(scenario, viewer, 1, db), { hints: scenario.hints, hints_locked: 0 });
+    assert.equal(db.contestScoresOf(contest.id, viewer.id)[scenario.id].hints, 1);
+    assert.equal(db.contestStarts(contest.id).get(viewer.id), started);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

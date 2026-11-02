@@ -118,7 +118,6 @@ export const SESSION_COOKIE = "asl_session";
 export interface PublicUser {
   id: number;
   username: string;
-  display_name: string;
   is_admin: boolean;
   must_change_password: boolean;
 }
@@ -151,9 +150,7 @@ export interface ContestInput {
 export interface LeaderboardRow {
   rank: number;
   user_id: number;
-  /**账号只下发给管理员。 */
-  username?: string;
-  display_name: string;
+  username: string;
   score: number;
   captured: number;
   blocked: number;
@@ -165,23 +162,6 @@ export interface LeaderboardRow {
 export interface Leaderboard {
   contest: Contest | null;
   rows: LeaderboardRow[];
-}
-
-export interface ContestLevelScore {
-  captured: boolean;
-  blocked: boolean;
-  hints: number;
-}
-
-/**登录者在当前活动里的成绩。rank 为 null 表示还没上榜。 */
-export interface ContestStanding {
-  contest: Contest;
-  players: number;
-  rank: number | null;
-  score: number;
-  started_at: number | null;
-  elapsed_seconds: number | null;
-  levels: Record<string, ContestLevelScore>;
 }
 
 /**新密码最短长度，前后端共用。 */

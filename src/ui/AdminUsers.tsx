@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { AdminFrame } from "./components/AdminFrame";
 import { Tag } from "./components/Badge";
@@ -11,20 +12,16 @@ type Action = Parameters<typeof api.adminAction>[1];
 
 interface Issued {
   username: string;
-  display_name: string;
   password: string;
 }
 
-/**每行一个账号：用户名 + 可选显示名，空白或逗号分隔。 */
-function parseLines(text: string): Array<{ line: string; username: string; displayName: string }> {
+/**每行一个用户名。 */
+function parseLines(text: string): Array<{ line: string; username: string }> {
   return text
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "")
-    .map((line) => {
-      const [username, ...rest] = line.split(/[\s,，\t]+/);
-      return { line, username, displayName: rest.join(" ") };
-    });
+    .map((line) => ({ line, username: line }));
 }
 
 /**内网多为 http 访问，navigator.clipboard 不可用时退回 execCommand。 */
@@ -63,8 +60,8 @@ function IssuedPanel({ issued, onClose }: { issued: { title: string; rows: Issue
   const [copied, setCopied] = useState(false);
   const copyAll = () => {
     const loginUrl = `${window.location.origin}/login`;
-    const lines = issued.rows.map((r) => `${r.username}\t${r.display_name}\t${r.password}`);
-    void copyText([`靶场地址：${loginUrl}`, "用户名\t显示名\t初始密码", ...lines].join("\n")).then(setCopied);
+    const lines = issued.rows.map((r) => `${r.username}\t${r.password}`);
+    void copyText([`靶场地址：${loginUrl}`, "用户名\t初始密码", ...lines].join("\n")).then(setCopied);
   };
   return (
     <div className="card border-warn/30 bg-warn-soft p-4 mb-5" role="status">
@@ -84,7 +81,6 @@ function IssuedPanel({ issued, onClose }: { issued: { title: string; rows: Issue
           {issued.rows.map((r) => (
             <tr key={r.username} className="border-t border-warn/20">
               <td className="py-1.5 pr-3 font-mono text-ink">{r.username}</td>
-              <td className="py-1.5 pr-3 text-ink-2">{r.display_name}</td>
               <td className="py-1.5 font-mono text-ink select-all">{r.password}</td>
             </tr>
           ))}
@@ -131,34 +127,42 @@ function RegistrationCard({ initial }: { initial: { enabled: boolean; invite_cod
   };
 
   return (
-    <section className="card p-5 mb-5">
-      <div className="flex items-center gap-4">
-        <Switch checked={enabled} disabled={saving} label="允许自助注册" onClick={toggle} />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[14px] font-semibold text-ink">允许自助注册{enabled ? "（已开放）" : "（已关闭）"}</h2>
-          <p className="text-[12px] text-muted mt-0.5 leading-relaxed">学员使用工号、姓名注册；身份信息需另行核对。</p>
+    <details className="card group mt-5">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
+        <span className="flex-1 text-[14px] font-semibold text-ink">注册设置</span>
+        <span className="text-[12px] text-muted">{enabled ? "自助注册已开放" : "自助注册已关闭"}</span>
+        <Icon name="chevron-down" size={15} className="text-muted transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="border-t border-line p-5">
+        <div className="flex items-center gap-3">
+          <Switch checked={enabled} disabled={saving} label="允许自助注册" onClick={toggle} />
+          <span className="text-[13px] text-ink">允许自助注册</span>
         </div>
+        <label htmlFor="registration-code" className="mt-4 block text-[12px] text-ink-2">
+          邀请码
+        </label>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <input
+            id="registration-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="留空则不需要"
+            autoComplete="off"
+            maxLength={64}
+            disabled={saving}
+            className="field h-9 max-w-[280px] font-mono"
+          />
+          <button type="button" onClick={saveCode} disabled={saving || code.trim() === savedCode} className="btn">
+            保存邀请码
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="mt-2 text-[12px] text-danger">
+            {error}
+          </p>
+        )}
       </div>
-      <div className="mt-3 flex items-center gap-2">
-        <input
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="邀请码（留空则不需要）"
-          aria-label="注册邀请码"
-          autoComplete="off"
-          maxLength={64}
-          className="field h-9 max-w-[280px] font-mono"
-        />
-        <button type="button" onClick={saveCode} disabled={saving || code.trim() === savedCode} className="btn">
-          保存邀请码
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="mt-2 text-[12px] text-danger">
-          {error}
-        </p>
-      )}
-    </section>
+    </details>
   );
 }
 
@@ -175,8 +179,11 @@ export function AdminUsers({
   selfId: number;
   registration: { enabled: boolean; invite_code: string };
 }) {
+  const router = useRouter();
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
   const [batch, setBatch] = useState("");
   const [asAdmin, setAsAdmin] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -184,9 +191,20 @@ export function AdminUsers({
   const [issued, setIssued] = useState<{ title: string; rows: Issued[] } | null>(null);
   const [pending, setPending] = useState<number | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: number; username: string } | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const usernameInput = useRef<HTMLInputElement>(null);
+  const editingId = editing?.id;
+
+  useEffect(() => {
+    if (editingId !== undefined) {
+      usernameInput.current?.focus();
+      usernameInput.current?.select();
+    }
+  }, [editingId]);
 
   const reload = useCallback(() => {
-    api
+    return api
       .adminUsers()
       .then((body) => {
         setUsers(body.users);
@@ -201,7 +219,7 @@ export function AdminUsers({
 
   const create = async () => {
     const entries = parseLines(batch);
-    if (entries.length === 0 || creating) return;
+    if (entries.length === 0 || creating || pending !== null) return;
     setCreating(true);
     setCreateErrors([]);
     const rows: Issued[] = [];
@@ -209,22 +227,24 @@ export function AdminUsers({
     const failed: string[] = [];
     for (const entry of entries) {
       try {
-        const r = await api.adminCreateUser(entry.username, entry.displayName, asAdmin);
-        rows.push({ username: r.user.username, display_name: r.user.display_name, password: r.initial_password });
+        const r = await api.adminCreateUser(entry.username, asAdmin);
+        rows.push({ username: r.user.username, password: r.initial_password });
       } catch (e) {
         errors.push(`${entry.username}：${errorText(e)}`);
         failed.push(entry.line);
       }
     }
-    if (rows.length > 0) setIssued({ title: `已创建 ${rows.length} 个账号`, rows });
+    if (rows.length > 0) setIssued({ title: `已创建 ${rows.length} 个用户`, rows });
     // 失败的行留在输入框里，改完可以直接再提交
     setBatch(failed.join("\n"));
     setCreateErrors(errors);
+    if (failed.length === 0) setShowCreate(false);
+    await reload();
     setCreating(false);
-    reload();
   };
 
   const act = (user: AdminUser, action: Action, confirmText?: string) => {
+    if (pending !== null || creating) return;
     if (confirmText && !confirm(confirmText)) return;
     setPending(user.id);
     setRowError(null);
@@ -234,21 +254,75 @@ export function AdminUsers({
         if (r.initial_password) {
           setIssued({
             title: `已重置 ${user.username} 的密码`,
-            rows: [{ username: user.username, display_name: user.display_name, password: r.initial_password }],
+            rows: [{ username: user.username, password: r.initial_password }],
           });
         }
       })
       .catch((e) => setRowError(`${user.username}：${errorText(e)}`))
-      .finally(() => {
+      .finally(async () => {
+        await reload();
         setPending(null);
-        reload();
       });
   };
 
+  const rename = async (user: AdminUser) => {
+    if (!editing || editing.id !== user.id || pending !== null || creating) return;
+    const username = editing.username.trim();
+    if (!username || username === user.username) return;
+    setPending(user.id);
+    setRowError(null);
+    try {
+      const result = await api.adminRenameUser(user.id, username);
+      setIssued((current) =>
+        current
+          ? {
+              ...current,
+              rows: current.rows.map((row) =>
+                row.username === user.username ? { ...row, username: result.user.username } : row,
+              ),
+            }
+          : null,
+      );
+      setEditing(null);
+      await reload();
+      if (user.id === selfId) router.refresh();
+    } catch (e) {
+      setRowError(`${user.username}：${errorText(e)}`);
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const remove = async (user: AdminUser) => {
+    if (pending !== null || creating) return;
+    if (!confirm(`删除 ${user.username}？该用户的账号、产品数据、学习进度和活动成绩将一并清除，此操作不可撤销。`)) {
+      return;
+    }
+    setPending(user.id);
+    setRowError(null);
+    try {
+      await api.adminDeleteUser(user.id);
+      setIssued((current) => {
+        if (!current) return null;
+        const rows = current.rows.filter((row) => row.username !== user.username);
+        return rows.length > 0 ? { ...current, rows } : null;
+      });
+      if (expandedId === user.id) setExpandedId(null);
+      await reload();
+    } catch (e) {
+      setRowError(`${user.username}：${errorText(e)}`);
+    } finally {
+      setPending(null);
+    }
+  };
+
   const adminCount = users?.filter((u) => u.is_admin && !u.disabled).length ?? 0;
+  const query = search.trim().toLowerCase();
+  const visibleUsers = users?.filter((user) => user.username.toLowerCase().includes(query));
   const lineCount = parseLines(batch).length;
-  const linkBtn = "text-ink-2 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed";
-  const dangerBtn = "text-ink-2 hover:text-danger disabled:opacity-40 disabled:cursor-not-allowed";
+  const busy = pending !== null || creating;
+  const linkBtn = "py-2 text-ink-2 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed";
+  const dangerBtn = "py-2 text-ink-2 hover:text-danger disabled:opacity-40 disabled:cursor-not-allowed";
 
   return (
     <AdminFrame
@@ -256,50 +330,76 @@ export function AdminUsers({
       meta={meta}
       progress={progress}
       scenarioCount={scenarioCount}
-      title="账号管理"
-      description="创建学员账号，管理注册与访问权限。"
+      title="用户管理"
+      actions={
+        <button
+          type="button"
+          className="btn-primary"
+          aria-expanded={showCreate}
+          aria-controls="create-users"
+          disabled={busy}
+          onClick={() => setShowCreate(!showCreate)}
+        >
+          <Icon name={showCreate ? "x" : "plus"} size={14} />
+          {showCreate ? "收起" : "创建用户"}
+        </button>
+      }
     >
       {issued && <IssuedPanel issued={issued} onClose={() => setIssued(null)} />}
 
-      <RegistrationCard initial={registration} />
-
-      <section className="card p-5 mb-5">
-        <h2 className="text-[14px] font-semibold text-ink">创建账号</h2>
-        <p className="text-[12px] text-muted mt-1 leading-relaxed">
-          每行一个：用户名 显示名（显示名可省略）。用户名限 2–32 位小写字母、数字或 . _ -；初始密码随机生成。
-        </p>
-        <textarea
-          value={batch}
-          onChange={(e) => setBatch(e.target.value)}
-          rows={4}
-          placeholder={"zhangsan 张三\nlisi 李四"}
-          aria-label="待创建的账号，每行一个"
-          className="field mt-3 font-mono"
-        />
-        {createErrors.length > 0 && (
-          <ul role="alert" className="mt-2 space-y-0.5 text-[12px] text-danger">
-            {createErrors.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <label className="flex items-center gap-1.5 text-[13px] text-ink-2">
-            <input type="checkbox" checked={asAdmin} onChange={(e) => setAsAdmin(e.target.checked)} />
-            设为管理员
+      {showCreate && (
+        <section id="create-users" className="card p-5 mb-5">
+          <label htmlFor="new-usernames" className="text-[14px] font-semibold text-ink">
+            用户名 <span className="text-[12px] font-normal text-muted">每行一个</span>
           </label>
-          <button type="button" onClick={create} disabled={creating || lineCount === 0} className="btn-primary">
-            {creating ? "创建中…" : lineCount > 1 ? `创建 ${lineCount} 个账号` : "创建账号"}
-          </button>
-        </div>
-      </section>
+          <textarea
+            id="new-usernames"
+            value={batch}
+            onChange={(e) => setBatch(e.target.value)}
+            rows={3}
+            placeholder={"learner01\nlearner02"}
+            disabled={busy}
+            className="field mt-3 font-mono"
+          />
+          {createErrors.length > 0 && (
+            <ul role="alert" className="mt-2 space-y-0.5 text-[12px] text-danger">
+              {createErrors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <label className="flex items-center gap-1.5 text-[13px] text-ink-2">
+              <input type="checkbox" checked={asAdmin} disabled={busy} onChange={(e) => setAsAdmin(e.target.checked)} />
+              设为管理员
+            </label>
+            <button type="button" onClick={create} disabled={busy || lineCount === 0} className="btn-primary">
+              {creating ? "创建中…" : lineCount > 1 ? `创建 ${lineCount} 个用户` : "创建用户"}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="card overflow-hidden">
-        <div className="px-5 py-3 border-b border-line flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold text-ink">全部账号</h2>
+        <div className="px-5 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full max-w-[280px]">
+            <Icon
+              name="search"
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+            />
+            <input
+              type="search"
+              aria-label="搜索用户名"
+              placeholder="搜索用户名"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="field h-9 pl-9"
+            />
+          </div>
           {users && (
             <div className="text-[12px] text-muted">
-              共 {users.length} 个 · 管理员 {adminCount} 个
+              {query ? `${visibleUsers?.length ?? 0} / ${users.length} 个用户` : `共 ${users.length} 个用户`}
             </div>
           )}
         </div>
@@ -317,7 +417,7 @@ export function AdminUsers({
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="text-left text-[12px] text-muted bg-sunken/60">
-                  <th className="px-5 py-2 font-medium">账号</th>
+                  <th className="px-5 py-2 font-medium">用户名</th>
                   <th className="px-3 py-2 font-medium">状态</th>
                   <th className="px-3 py-2 font-medium">通关</th>
                   <th className="px-3 py-2 font-medium">最近登录</th>
@@ -325,87 +425,192 @@ export function AdminUsers({
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => {
+                {visibleUsers?.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-10 text-center text-muted">
+                      {query ? "没有匹配的用户" : "暂无用户"}
+                    </td>
+                  </tr>
+                )}
+                {visibleUsers?.map((u) => {
                   const self = u.id === selfId;
-                  const busy = pending === u.id;
+                  const lastAdmin = u.is_admin && !u.disabled && adminCount <= 1;
+                  const isEditing = editing?.id === u.id;
+                  const isExpanded = expandedId === u.id;
                   return (
-                    <tr key={u.id} className={`border-t border-line ${u.disabled ? "text-muted" : ""}`}>
-                      <td className="px-5 py-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className={u.disabled ? "" : "text-ink font-medium"}>{u.display_name}</span>
-                          {u.is_admin && <Tag tone="brand">管理员</Tag>}
-                          {self && <span className="text-[11px] text-muted">（我）</span>}
-                        </div>
-                        <div className="font-mono text-[12px] text-muted">{u.username}</div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <StatusBadge user={u} />
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span className={`tabular-nums ${u.captured > 0 ? "text-ok" : "text-muted"}`}>
-                          {u.captured}/{scenarioCount}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-[12px] text-muted whitespace-nowrap">
-                        {formatTime(u.last_login_at)}
-                      </td>
-                      <td className="px-5 py-2.5">
-                        <div className="flex items-center justify-end gap-3 text-[12px] whitespace-nowrap">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className={linkBtn}
-                            onClick={() =>
-                              act(
-                                u,
-                                "reset_password",
-                                `重置 ${u.username} 的密码？其当前登录会失效，并生成新的初始密码。`,
-                              )
-                            }
-                          >
-                            重置密码
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className={linkBtn}
-                            onClick={() =>
-                              act(u, "reset_progress", `清除 ${u.username} 的全部产品数据与通关进度？此操作不可撤销。`)
-                            }
-                          >
-                            重置进度
-                          </button>
-                          {!self && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              className={linkBtn}
-                              onClick={() =>
-                                u.is_admin
-                                  ? act(u, "revoke_admin", `取消 ${u.username} 的管理员身份？`)
-                                  : act(u, "grant_admin", `将 ${u.username} 设为管理员？`)
-                              }
+                    <Fragment key={u.id}>
+                      <tr className={`border-t border-line ${u.disabled ? "text-muted" : ""}`}>
+                        <td className="px-5 py-2.5">
+                          {isEditing ? (
+                            <form
+                              id={`rename-user-${u.id}`}
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                void rename(u);
+                              }}
                             >
-                              {u.is_admin ? "取消管理员" : "设为管理员"}
-                            </button>
+                              <input
+                                ref={usernameInput}
+                                aria-label="新用户名"
+                                value={editing.username}
+                                onChange={(event) => setEditing({ id: u.id, username: event.target.value })}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Escape" && !busy) setEditing(null);
+                                }}
+                                required
+                                minLength={2}
+                                maxLength={32}
+                                autoComplete="off"
+                                disabled={busy}
+                                className="field h-9 min-w-[160px] max-w-[220px] font-mono"
+                              />
+                            </form>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <span className={`font-mono ${u.disabled ? "" : "text-ink font-medium"}`}>
+                                {u.username}
+                              </span>
+                              {u.is_admin && <Tag tone="brand">管理员</Tag>}
+                              {self && <span className="text-[11px] text-muted">（我）</span>}
+                            </div>
                           )}
-                          {!self && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              className={u.disabled ? linkBtn : dangerBtn}
-                              onClick={() =>
-                                u.disabled
-                                  ? act(u, "enable")
-                                  : act(u, "disable", `停用 ${u.username}？其当前登录会立即失效。`)
-                              }
-                            >
-                              {u.disabled ? "启用" : "停用"}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <StatusBadge user={u} />
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <span className={`tabular-nums ${u.captured > 0 ? "text-ok" : "text-muted"}`}>
+                            {u.captured}/{scenarioCount}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-[12px] text-muted whitespace-nowrap">
+                          {formatTime(u.last_login_at)}
+                        </td>
+                        <td className="px-5 py-2.5">
+                          <div className="flex items-center justify-end gap-3 text-[12px] whitespace-nowrap">
+                            {isEditing ? (
+                              <>
+                                <button
+                                  type="submit"
+                                  form={`rename-user-${u.id}`}
+                                  disabled={busy || !editing.username.trim() || editing.username.trim() === u.username}
+                                  className="btn-primary btn-sm"
+                                >
+                                  {pending === u.id ? "保存中…" : "保存"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  className={linkBtn}
+                                  onClick={() => setEditing(null)}
+                                >
+                                  取消
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  className={linkBtn}
+                                  onClick={() => {
+                                    setEditing({ id: u.id, username: u.username });
+                                    setExpandedId(null);
+                                    setRowError(null);
+                                  }}
+                                >
+                                  编辑
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy || self || lastAdmin}
+                                  title={self ? "不能删除当前用户" : lastAdmin ? "需保留至少一位可用管理员" : undefined}
+                                  className={dangerBtn}
+                                  onClick={() => void remove(u)}
+                                >
+                                  删除
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  aria-expanded={isExpanded}
+                                  aria-controls={`user-actions-${u.id}`}
+                                  className={`${linkBtn} flex items-center gap-1`}
+                                  onClick={() => setExpandedId(isExpanded ? null : u.id)}
+                                >
+                                  {pending === u.id ? "处理中…" : "更多"}
+                                  <Icon name={isExpanded ? "chevron-up" : "chevron-down"} size={12} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr id={`user-actions-${u.id}`} className="bg-sunken/50 border-t border-line">
+                          <td colSpan={5} className="px-5 py-1.5">
+                            <div className="flex flex-wrap items-center justify-end gap-x-5 text-[12px]">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                className={linkBtn}
+                                onClick={() =>
+                                  act(
+                                    u,
+                                    "reset_password",
+                                    `重置 ${u.username} 的密码？其当前登录会失效，并生成新的初始密码。`,
+                                  )
+                                }
+                              >
+                                重置密码
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                className={linkBtn}
+                                onClick={() =>
+                                  act(
+                                    u,
+                                    "reset_progress",
+                                    `清除 ${u.username} 的全部产品数据与通关进度？此操作不可撤销。`,
+                                  )
+                                }
+                              >
+                                重置进度
+                              </button>
+                              {!self && (
+                                <button
+                                  type="button"
+                                  disabled={busy || lastAdmin}
+                                  className={linkBtn}
+                                  onClick={() =>
+                                    u.is_admin
+                                      ? act(u, "revoke_admin", `取消 ${u.username} 的管理员身份？`)
+                                      : act(u, "grant_admin", `将 ${u.username} 设为管理员？`)
+                                  }
+                                >
+                                  {u.is_admin ? "取消管理员" : "设为管理员"}
+                                </button>
+                              )}
+                              {!self && (
+                                <button
+                                  type="button"
+                                  disabled={busy || lastAdmin}
+                                  className={u.disabled ? linkBtn : dangerBtn}
+                                  onClick={() =>
+                                    u.disabled
+                                      ? act(u, "enable")
+                                      : act(u, "disable", `停用 ${u.username}？其当前登录会立即失效。`)
+                                  }
+                                >
+                                  {u.disabled ? "启用" : "停用"}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -413,6 +618,7 @@ export function AdminUsers({
           </div>
         )}
       </section>
+      <RegistrationCard initial={registration} />
     </AdminFrame>
   );
 }

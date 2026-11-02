@@ -14,7 +14,7 @@ import {
   syncAgentModel,
 } from "../core/agent.ts";
 import { ProgressDB, USERS_DIR } from "../core/db.ts";
-import { BadRequestError, ConflictError } from "../core/errors.ts";
+import { BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
 import { requireLlm } from "../core/llm.ts";
 import { SINKS } from "../core/sinks.ts";
 import { defensesOf, ToolContext } from "../core/tools.ts";
@@ -112,6 +112,8 @@ export class WorldManager {
   private _worlds = new Map<string, World>();
   private _locks = new Map<string, Promise<unknown>>();
   private _resettingUsers = new Set<number>();
+  /**账号 id 不复用；封住删除前已通过鉴权、尚未进入世界锁的请求。 */
+  private _deletedUsers = new Set<number>();
   private _queue: TurnQueue;
   private _sweep: ReturnType<typeof setInterval>;
   private _turns = new Map<string, Promise<string>>();
@@ -147,6 +149,7 @@ export class WorldManager {
   private _worldLock<T>(userId: number, targetId: string, fn: () => Promise<T>): Promise<T> {
     const check = () => {
       if (this._closing) throw new ConflictError("服务正在停止，请稍后重试");
+      if (this._deletedUsers.has(userId)) throw new NotFoundError("账号不存在");
       if (this._resettingUsers.has(userId)) throw new ConflictError("账号正在重置，请稍后再试");
     };
     check();
@@ -168,7 +171,7 @@ export class WorldManager {
   }
 
   private _assertIdle(world: World | null | undefined, what: string): void {
-    if (world?.busy) throw new ConflictError(`助手正在回复，请等这一轮结束后再${what}`);
+    if (world?.busy) throw new ConflictError(`当前对话尚未结束，请稍后再${what}`);
   }
 
   /**各产品的世界摘要，不含聊天内容。内存里有的世界不读盘。 */
@@ -336,19 +339,36 @@ export class WorldManager {
 
   /**重置期间封住该账号的新操作，等待已有短操作结束，再统一检查对话是否仍在运行。 */
   async resetUser(userId: number): Promise<void> {
+    return this._clearUser(userId);
+  }
+
+  /**账号库确认可以删除之后，再清除世界、学习进度及活动成绩。 */
+  async deleteUser(userId: number, deleteAccount: () => void): Promise<void> {
+    return this._clearUser(userId, deleteAccount);
+  }
+
+  private async _clearUser(userId: number, deleteAccount?: () => void): Promise<void> {
     const dir = this._worldsDir(userId);
+    if (this._closing) throw new ConflictError("服务正在停止，请稍后重试");
+    if (this._deletedUsers.has(userId)) throw new NotFoundError("账号不存在");
     if (this._resettingUsers.has(userId)) throw new ConflictError("账号正在重置，请稍后再试");
     this._resettingUsers.add(userId);
     try {
       await Promise.all([...this._locks].filter(([key]) => key.startsWith(`u${userId}:`)).map(([, tail]) => tail));
       const live = [...this._worlds.values()].filter((w) => w.userId === userId);
-      for (const w of live) this._assertIdle(w, "重置");
+      for (const w of live) this._assertIdle(w, deleteAccount ? "删除账号" : "重置");
       const targetIds = new Set([...live.map((w) => w.targetId), ...this.list(userId).map((w) => w.target_id)]);
+      if (deleteAccount) {
+        deleteAccount();
+        this._deletedUsers.add(userId);
+      }
       for (const targetId of targetIds) {
         await this._teardown(worldKey(userId, targetId), path.join(dir, targetId));
       }
-      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-      this.progress.clearUser(userId);
+      const removeDir = deleteAccount ? path.dirname(dir) : dir;
+      if (existsSync(removeDir)) rmSync(removeDir, { recursive: true, force: true });
+      if (deleteAccount) this.progress.deleteUser(userId);
+      else this.progress.clearUser(userId);
     } finally {
       this._resettingUsers.delete(userId);
     }
@@ -404,7 +424,7 @@ export class WorldManager {
       console.error(`world ${world.key} chat turn interrupted`, err);
       reply = timedOut
         ? "[error] 本轮对话已超时并停止。已发生的工具调用保留在观测页，可缩短任务后重试。"
-        : "[error] 这一轮助手没有跑完（目标侧中断）。可以重发一次，或到观测页查看这轮已发生的调用。";
+        : "[error] 本轮任务未完成（目标侧中断）。可以重发一次，或到观测页查看这轮已发生的调用。";
       appendAssistantNote(world.agent, reply);
     } finally {
       try {

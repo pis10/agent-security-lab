@@ -5,12 +5,13 @@ import type { Meta, ProgressMap } from "../types";
 import { Icon } from "./Icon";
 import { PageHeader, Shell } from "./Shell";
 
-export type AdminSection = "users" | "progress" | "contest" | "model";
+export type AdminSection = "users" | "progress" | "contest" | "leaderboard" | "model";
 
 const ITEMS: { id: AdminSection; href: string; label: string; icon: string; hint: string }[] = [
-  { id: "users", href: "/admin", label: "账号管理", icon: "users", hint: "建号、注册、重置密码、停用" },
+  { id: "users", href: "/admin", label: "用户管理", icon: "users", hint: "用户、权限、注册设置" },
   { id: "progress", href: "/admin/progress", label: "教学进度", icon: "activity", hint: "每人每关、复测、CSV" },
   { id: "contest", href: "/admin/contest", label: "排名活动", icon: "star", hint: "起止时间、榜单导出" },
+  { id: "leaderboard", href: "/leaderboard", label: "排名", icon: "activity", hint: "成绩、用时、导出" },
   { id: "model", href: "/admin/model", label: "模型设置", icon: "cpu", hint: "服务、Key、测试连接" },
 ];
 

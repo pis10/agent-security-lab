@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requirePageUser } from "@/lib/auth.ts";
-import { contestStanding, learnerScenarios, llmMeta } from "@/lib/page-data.ts";
+import { learnerScenarios, llmMeta } from "@/lib/page-data.ts";
 import { getScenario, SCENARIOS } from "@/scenarios/index.ts";
 import { findTarget, toTargetInfo } from "@/targets/registry.ts";
 import { productOf } from "@/ui/catalog.ts";
@@ -44,7 +44,6 @@ export default async function Page({ params, searchParams }: Props) {
       missionId={missionId}
       scenario={missions.find((s) => s.id === missionId) ?? null}
       meta={llmMeta()}
-      standing={await contestStanding(user)}
     />
   );
 }

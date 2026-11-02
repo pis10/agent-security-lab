@@ -156,8 +156,7 @@ export function TeachingProgress({
             {users.map((u) => (
               <tr key={u.user_id} className="border-t border-line">
                 <th scope="row" className="px-4 py-3 align-top">
-                  <div className="text-[13px] font-medium text-ink">{u.display_name}</div>
-                  <div className="text-[12px] font-mono font-normal text-muted mt-0.5">{u.username}</div>
+                  <div className="text-[13px] font-medium text-ink">{u.username}</div>
                 </th>
                 {rows
                   .filter((r) => r.user_id === u.user_id)
