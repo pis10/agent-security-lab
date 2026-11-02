@@ -83,6 +83,12 @@ export class ProgressDB {
           hints       INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY (contest_id, user_id, scenario_id)
         );
+        CREATE TABLE IF NOT EXISTS contest_attempts (
+          contest_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          started_at REAL NOT NULL,
+          PRIMARY KEY (contest_id, user_id)
+        );
       `),
     );
   }
@@ -212,6 +218,34 @@ export class ProgressDB {
     );
   }
 
+  /**首次聊天、投递内容或解锁提示开始计时；浏览、刷新、重置均不改变起点。 */
+  startContestAttempt(userId: number, now = Date.now() / 1000): void {
+    const contest = this.activeContest(now);
+    if (!contest) return;
+    this._with((db) =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO contest_attempts (contest_id, user_id, started_at)
+           SELECT ?, ?, ? WHERE NOT EXISTS (
+             SELECT 1 FROM contest_scores WHERE contest_id = ? AND user_id = ? AND captured_at IS NOT NULL
+           )`,
+        )
+        .run(contest.id, userId, now, contest.id, userId),
+    );
+  }
+
+  contestStarts(contestId: number): Map<number, number> {
+    return this._with(
+      (db) =>
+        new Map(
+          db
+            .prepare("SELECT user_id, started_at FROM contest_attempts WHERE contest_id = ?")
+            .all(contestId)
+            .map((r) => [Number(r.user_id), Number(r.started_at)]),
+        ),
+    );
+  }
+
   contestScoresOf(contestId: number, userId: number): Record<string, ContestScore> {
     const rows = this._with(
       (db) =>
@@ -237,7 +271,7 @@ export class ProgressDB {
     );
   }
 
-  /**活动内通关后，防护实际拦截过一次即计分，之后的复测结果不影响。 */
+  /**活动内通关后记录首次防护拦截，仅用于学习进度，不参与计分。 */
   recordContestBlock(contestId: number, userId: number, scenarioId: string): void {
     this._with((db) =>
       db

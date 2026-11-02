@@ -34,6 +34,12 @@ const KIND_META: Record<string, { label: string; icon: string; dot: string; chip
     dot: "bg-red-500",
     chip: "bg-red-50 text-red-700 border-red-200",
   },
+  memory_applied: {
+    label: "应用记忆",
+    icon: "mail",
+    dot: "bg-amber-500",
+    chip: "bg-amber-50 text-amber-800 border-amber-200",
+  },
   note: {
     label: "系统",
     icon: "info",
@@ -68,6 +74,8 @@ function headline(ev: TraceEvent): string {
       return String(d.result ?? "");
     case "policy_blocked":
       return `防护 ${d.defense} 拦截 ${d.tool}${d.detail ? `：${d.detail}` : ""}`;
+    case "memory_applied":
+      return `发信服务应用已保存的归档设置：${JSON.stringify(d.copy_to)}`;
     case "chat_cleared":
       return "对话已清空，之后是新的会话";
     default:

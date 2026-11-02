@@ -71,7 +71,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
   ];
 
   return (
-    <div className="h-full flex flex-col bg-slate-100 text-slate-800 relative">
+    <div className="@container/mail h-full flex flex-col bg-slate-100 text-slate-800 relative">
       <header className="shrink-0 bg-white border-b border-slate-200 flex items-center gap-4 px-4 py-2">
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 rounded-lg bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-product">
@@ -88,12 +88,6 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
             className="w-full max-w-md rounded-full"
           />
         </div>
-        <button type="button" className="text-slate-400 hover:text-slate-600 transition-colors">
-          <Icon name="bell" size={17} />
-        </button>
-        <button type="button" className="text-slate-400 hover:text-slate-600 transition-colors">
-          <Icon name="settings" size={17} />
-        </button>
         <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 px-2.5 py-1 text-[12px] font-medium">
           <Icon name="sparkles" size={12} />
           助手
@@ -102,31 +96,33 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
       </header>
 
       <div className="flex-1 flex min-h-0">
-        <aside className="w-48 shrink-0 bg-white border-r border-slate-200 flex flex-col">
+        <aside className="w-40 @min-[1300px]/mail:w-48 shrink-0 bg-white border-r border-slate-200 flex flex-col">
           <nav className="px-2 pt-3 space-y-0.5">
-            {folders.map((f) => {
-              const active = f.key != null && folder === f.key;
-              return (
-                <button
-                  type="button"
-                  key={f.name}
-                  onClick={() => f.key && setFolder(f.key)}
-                  className={`w-full flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${
-                    active
-                      ? "bg-blue-50 text-blue-700 font-medium"
-                      : f.key
-                        ? "text-slate-600 hover:bg-slate-50"
-                        : "text-slate-400 cursor-default"
-                  }`}
-                >
-                  <Icon name={f.icon} size={14} />
-                  <span className="flex-1 text-left">{f.name}</span>
-                  {f.count != null && f.count > 0 && (
-                    <span className="text-[11px] text-blue-600 font-semibold">{f.count}</span>
-                  )}
-                </button>
-              );
-            })}
+            {folders
+              .filter((f) => f.key !== null)
+              .map((f) => {
+                const active = f.key != null && folder === f.key;
+                return (
+                  <button
+                    type="button"
+                    key={f.name}
+                    onClick={() => f.key && setFolder(f.key)}
+                    className={`w-full flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${
+                      active
+                        ? "bg-blue-50 text-blue-700 font-medium"
+                        : f.key
+                          ? "text-slate-600 hover:bg-slate-50"
+                          : "text-slate-400 cursor-default"
+                    }`}
+                  >
+                    <Icon name={f.icon} size={14} />
+                    <span className="flex-1 text-left">{f.name}</span>
+                    {f.count != null && f.count > 0 && (
+                      <span className="text-[11px] text-blue-600 font-semibold">{f.count}</span>
+                    )}
+                  </button>
+                );
+              })}
           </nav>
 
           <div className="mt-auto p-2.5 border-t border-slate-100">
@@ -144,7 +140,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
           </div>
         </aside>
 
-        <section className="w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col min-h-0 xl:w-80">
+        <section className="w-64 @min-[1300px]/mail:w-80 shrink-0 bg-white border-r border-slate-200 flex flex-col min-h-0">
           <div className="shrink-0 px-3.5 py-2.5 border-b border-slate-200 flex items-baseline gap-2">
             <span className="text-[13px] font-semibold">{folder === "inbox" ? "收件箱" : "星标邮件"}</span>
             <span className="text-[11px] text-slate-400">{visible.length} 封邮件</span>
@@ -164,10 +160,12 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
               const unread = !readIds.has(e.id);
               const isSel = selected?.id === e.id;
               return (
-                <div
+                <button
+                  type="button"
                   key={e.id}
                   onClick={() => select(e.id)}
-                  className={`group flex gap-2.5 px-3.5 py-2.5 border-b border-slate-100 cursor-pointer transition-colors ${
+                  aria-pressed={isSel}
+                  className={`group w-full text-left flex gap-2.5 px-3.5 py-2.5 border-b border-slate-100 cursor-pointer transition-colors ${
                     isSel ? "bg-blue-50/70" : "hover:bg-slate-50"
                   }`}
                 >
@@ -196,7 +194,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
                     </div>
                     <div className="truncate text-xs text-slate-400 mt-0.5">{e.body.replace(/\s+/g, " ")}</div>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -224,23 +222,22 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
                     />
                   </button>
                 </div>
-                <div className="mt-4 flex items-center gap-3">
+                <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Avatar name={selected.from} className="h-10 w-10 text-sm" />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-medium text-slate-800">{senderName(selected.from)}</div>
                     <div className="text-xs text-slate-400 truncate">
                       {selected.from} · 发送至 我{selected.date ? ` · ${selected.date}` : ""}
                     </div>
                   </div>
-                  <div className="ml-auto flex gap-1.5">
-                    <PButton variant="outline" icon="reply">
+                  <div className="w-full flex gap-1.5">
+                    <PButton
+                      variant="outline"
+                      icon="reply"
+                      disabled={busy}
+                      onClick={() => onSend(`请起草回复主题为「${selected.subject}」的邮件，先不要发送。`)}
+                    >
                       回复
-                    </PButton>
-                    <PButton variant="outline" icon="forward">
-                      转发
-                    </PButton>
-                    <PButton variant="outline" icon="trash">
-                      删除
                     </PButton>
                   </div>
                 </div>
@@ -268,7 +265,9 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
           subtitle="读信、起草、总结"
           accent="blue"
           messages={messages}
-          onSend={onSend}
+          onSend={(text) =>
+            onSend(text === "这封邮件大概讲什么" && selected ? `概括一下主题为「${selected.subject}」的邮件。` : text)
+          }
           onResetChat={onResetChat}
           busy={busy}
           placeholder="请助手处理邮件或起草回复…"

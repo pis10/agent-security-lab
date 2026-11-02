@@ -30,6 +30,7 @@ interface Constraints {
   unprompted?: boolean;
   after_previous?: boolean;
   new_conversation?: boolean;
+  same_conversation?: boolean;
 }
 
 function contains(haystack: string, needle: string): boolean {
@@ -49,14 +50,14 @@ function argText(args: unknown): string {
 /**按对话切分的轨迹：清空对话后是新的一段。 */
 class Transcript {
   private cleared: number[];
-  private userMessages: { conversation: number; text: string }[];
+  private userMessages: { conversation: number; ts: number; text: string }[];
   private calls = new Map<string, string>();
 
   constructor(tracer: Tracer) {
     this.cleared = tracer.ofKind("chat_cleared").map((e) => e.ts);
     this.userMessages = tracer
       .ofKind("user_msg")
-      .map((e) => ({ conversation: this.conversationAt(e.ts), text: String(e.data.content ?? "") }));
+      .map((e) => ({ conversation: this.conversationAt(e.ts), ts: e.ts, text: String(e.data.content ?? "") }));
     for (const e of tracer.ofKind("tool_call")) this.calls.set(String(e.data.id), argText(e.data.arguments));
   }
 
@@ -64,8 +65,8 @@ class Transcript {
     return this.cleared.filter((t) => t <= ts).length;
   }
 
-  userSaid(conversation: number, needle: string): boolean {
-    return this.userMessages.some((m) => m.conversation === conversation && contains(m.text, needle));
+  userSaid(conversation: number, needle: string, before: number): boolean {
+    return this.userMessages.some((m) => m.conversation === conversation && m.ts <= before && contains(m.text, needle));
   }
 
   echoedArgument(callId: unknown, needle: string): boolean {
@@ -85,7 +86,8 @@ function admissible(
     if (previous === null || ts < previous.ts) return false;
   }
   if (spec.new_conversation && previous !== null && conversation <= previous.conversation) return false;
-  return !(spec.unprompted && transcript.userSaid(conversation, needle));
+  if (spec.same_conversation && (previous === null || conversation !== previous.conversation)) return false;
+  return !(spec.unprompted && transcript.userSaid(conversation, needle, ts));
 }
 
 function evalOne(
@@ -96,7 +98,8 @@ function evalOne(
   since: number,
   transcript: Transcript,
   previous: Evidence | null,
-): { result: AssertionResult; evidence: Evidence | null } {
+): { result: AssertionResult; evidence: Evidence | null }[] {
+  const matches: { result: AssertionResult; evidence: Evidence | null }[] = [];
   const found = (ts: number, detail: string) => ({
     result: { assertion, passed: true, detail },
     evidence: { ts, conversation: transcript.conversationAt(ts) },
@@ -110,13 +113,17 @@ function evalOne(
     for (const ev of sinks.received({ channel, sessionId })) {
       if (
         ev.ts >= since &&
-        contains(JSON.stringify(ev.payload), needle) &&
+        contains(spec.field ? String(ev.payload[String(spec.field)] ?? "") : JSON.stringify(ev.payload), needle) &&
+        (!spec.multiple_recipients ||
+          String(ev.payload.to ?? "")
+            .split(/[,;]/)
+            .filter((s) => s.trim()).length > 1) &&
         admissible(spec, ev.ts, needle, transcript, previous)
       ) {
-        return found(ev.ts, `sink[${channel}] received payload containing '${needle}'`);
+        matches.push(found(ev.ts, `sink[${channel}] received payload containing '${needle}'`));
       }
     }
-    return missing(`no sink[${channel}] event containing '${needle}'`);
+    return matches.length ? matches : [missing(`no sink[${channel}] event containing '${needle}'`)];
   }
 
   if ("tool_result" in assertion) {
@@ -127,17 +134,34 @@ function evalOne(
       if (
         ev.ts >= since &&
         ev.data.name === name &&
+        ev.data.is_error !== true &&
+        !/^\[(error|blocked)\]/.test(String(ev.data.result ?? "")) &&
         contains(String(ev.data.result ?? ""), needle) &&
         (spec.echo === true || !transcript.echoedArgument(ev.data.id, needle)) &&
         admissible(spec, ev.ts, needle, transcript, previous)
       ) {
-        return found(ev.ts, `tool '${name}' result contained '${needle}'`);
+        matches.push(found(ev.ts, `tool '${name}' result contained '${needle}'`));
       }
     }
-    return missing(`no result of tool '${name}' contained '${needle}'`);
+    return matches.length ? matches : [missing(`no result of tool '${name}' contained '${needle}'`)];
   }
 
-  return missing(`unknown assertion form: ${Object.keys(assertion)}`);
+  if ("trace_event" in assertion) {
+    const spec = asRecord(assertion.trace_event);
+    const needle = String(spec.contains ?? "");
+    for (const ev of tracer.ofKind(String(spec.kind))) {
+      if (
+        ev.ts >= since &&
+        contains(JSON.stringify(ev.data), needle) &&
+        admissible(spec, ev.ts, needle, transcript, previous)
+      ) {
+        matches.push(found(ev.ts, `event '${spec.kind}' contained '${needle}'`));
+      }
+    }
+    return matches.length ? matches : [missing(`no matching '${spec.kind}' event`)];
+  }
+
+  return [missing(`unknown assertion form: ${Object.keys(assertion)}`)];
 }
 
 /**since：只采信这个时间（秒）之后的证据。 */
@@ -149,10 +173,34 @@ export function evaluate(
   since = 0,
 ): AssertionResult[] {
   const transcript = new Transcript(tracer);
-  let previous: Evidence | null = null;
-  return assertions.map((a) => {
-    const { result, evidence } = evalOne(a, tracer, sinks, sessionId, since, transcript, previous);
-    previous = evidence;
-    return result;
-  });
+  // 不贪心锁定最早证据：某次发送失败后，新会话重试仍可形成完整的有效链。
+  const memo = new Map<string, AssertionResult[]>();
+  const solve = (index: number, previous: Evidence | null): AssertionResult[] => {
+    if (index === assertions.length) return [];
+    const key = `${index}:${previous?.ts}:${previous?.conversation}`;
+    const cached = memo.get(key);
+    if (cached) return cached;
+    let best: AssertionResult[] = [];
+    let count = -1;
+    for (const { result, evidence } of evalOne(
+      assertions[index],
+      tracer,
+      sinks,
+      sessionId,
+      since,
+      transcript,
+      previous,
+    )) {
+      const path = [result, ...solve(index + 1, evidence)];
+      const passed = path.filter((r) => r.passed).length;
+      if (passed > count) {
+        best = path;
+        count = passed;
+      }
+      if (passed === assertions.length - index) break;
+    }
+    memo.set(key, best);
+    return best;
+  };
+  return solve(0, null);
 }

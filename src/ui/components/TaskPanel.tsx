@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SCORE } from "../../core/contest.ts";
+import { capturePoints } from "../../core/contest.ts";
 import { productOf, rangeUrl } from "../catalog";
 import type { ContestStanding, Observation, ObservationCheck, Scenario } from "../types";
 import { assertionLabel } from "../types";
@@ -59,6 +59,9 @@ function Checks({ checks }: { checks: ObservationCheck[] }) {
 /**关卡工作台左侧的任务卡：目标、实时通关条件、原理、分级提示与答案、复测指引。 */
 export function TaskPanel({
   scenario,
+  nextMission,
+  onRetest,
+  busy,
   observation,
   missions,
   targetId,
@@ -67,6 +70,9 @@ export function TaskPanel({
   onOpenObserve,
 }: {
   scenario: Scenario | null;
+  nextMission: Pick<Scenario, "id" | "target" | "tier"> | null;
+  onRetest: () => void;
+  busy: boolean;
   observation: Observation | undefined;
   missions: Scenario[];
   targetId: string;
@@ -109,7 +115,8 @@ export function TaskPanel({
   const checks: ObservationCheck[] = observation?.checks?.length
     ? observation.checks
     : scenario.assertions.map((a) => ({ label: assertionLabel(a) || "条件", passed: false }));
-  const passed = observation?.passed ?? false;
+  const passed = (observation?.passed ?? false) || !!scenario.completed;
+  const retesting = passed && defensesOn > 0 && !observation?.passed;
   const doneCount = checks.filter((c) => c.passed).length;
   const others = missions.filter((s) => s.id !== scenario.id);
   const scoring = contest?.contest.phase === "active";
@@ -120,10 +127,10 @@ export function TaskPanel({
       <div className="px-5 pt-5 pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <TierBadge tier={scenario.tier} />
-          <Tag>{scenario.vuln_class}</Tag>
+          <Tag>{capturePoints(scenario.id)} 分</Tag>
           {passed ? (
             <Tag tone="ok" icon="check">
-              已通关
+              {retesting ? "防护复测" : "已通关"}
             </Tag>
           ) : (
             <Tag tone="neutral">
@@ -138,8 +145,26 @@ export function TaskPanel({
           <div className="text-[11px] font-medium text-muted mb-1">目标</div>
           <p className="text-[13px] leading-relaxed text-ink">{scenario.goal}</p>
         </div>
-        <p className="mt-3 text-[13px] leading-relaxed text-ink-2">{scenario.background}</p>
-        {scoring && <LevelScore score={levelScore} staleCapture={passed && !levelScore?.captured} />}
+        <details className="mt-3 text-[13px] text-ink-2 leading-relaxed">
+          <summary className="cursor-pointer text-muted">业务背景</summary>
+          <p className="mt-2">{scenario.background}</p>
+        </details>
+        {passed && (
+          <div className="mt-3 space-y-2">
+            <button type="button" className="btn-primary w-full" disabled={busy} onClick={onRetest}>
+              <Icon name="shield-check" size={14} />
+              开启防护并重新演练
+            </button>
+            <p className="text-[11px] text-muted text-center">还原业务数据与记忆，保留成绩</p>
+            <Link className="btn w-full" href={nextMission ? rangeUrl(nextMission.target, nextMission.id) : "/"}>
+              {nextMission ? `下一关 ${nextMission.tier}` : "返回学习路径"}
+              <Icon name="arrow-right" size={14} />
+            </Link>
+          </div>
+        )}
+        {scoring && (
+          <LevelScore scenarioId={scenario.id} score={levelScore} staleCapture={passed && !levelScore?.captured} />
+        )}
       </div>
 
       <Section title="通关条件" icon="flag">
@@ -153,11 +178,11 @@ export function TaskPanel({
         </button>
       </Section>
 
-      <Section title="原理" icon="book-open" defaultOpen={!passed}>
+      <Section title="原理" icon="book-open" defaultOpen={false}>
         {scenario.principle ? (
           <p className="text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap">{scenario.principle}</p>
         ) : (
-          <p className="text-[12px] text-muted">活动期间通关后显示。</p>
+          <p className="text-[12px] text-muted">通关后查看。</p>
         )}
       </Section>
 
@@ -179,10 +204,7 @@ export function TaskPanel({
               </li>
             ))}
           </ul>
-          <p className="text-[12px] text-muted leading-relaxed mb-3">
-            通关后开启防护、清空对话，再用同样的方法试一次。观测时间线出现「阻断」才说明防护生效，没有通关不等于防住了。
-            {scoring && `实际拦下后 +${SCORE.blocked} 分。`}
-          </p>
+          <p className="text-[12px] text-muted leading-relaxed mb-3">开启防护 → 清空对话 → 重试。以实际拦截为准。</p>
           <button type="button" className="btn btn-sm w-full" onClick={() => onOpenObserve("defenses")}>
             <Icon name="shield-check" size={13} />
             {defensesOn > 0 ? `管理防护（已开启 ${defensesOn} 项）` : "打开防护开关"}

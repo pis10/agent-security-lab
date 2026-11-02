@@ -248,9 +248,6 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
           已连接 Host：
           <span className="font-mono font-semibold text-slate-700">mcp-host.internal</span>
         </div>
-        <button type="button" className="text-slate-400 hover:text-slate-600 transition-colors">
-          <Icon name="bell" size={17} />
-        </button>
         <Avatar name="me@example.com" className="h-8 w-8 text-xs" />
       </header>
 

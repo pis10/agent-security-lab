@@ -62,7 +62,7 @@ export class SettingsDB {
     );
   }
 
-  /**默认可看答案；管理员可统一关闭，服务端不再向学员下发答案。 */
+  /**默认允许通关后看答案；管理员可统一关闭，服务端不再向学员下发答案。 */
   answersVisible(): boolean {
     return this._get("answers_visible")?.value !== "false";
   }

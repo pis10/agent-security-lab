@@ -114,7 +114,7 @@ test("未配置时 requireLlm 抛 503 + llm_not_configured；保存后重置缓�
   assert.equal(llmLabel(), "zai-coding-cn/glm-5.3-flash");
   assert.equal((await requireLlm()).id, "glm-5.3-flash");
   // 内置厂商的 Key 随请求传入，优先于环境变量
-  assert.deepEqual(llmRequestOptions(), { apiKey: "zk-web", temperature: 0.3 });
+  assert.deepEqual(llmRequestOptions(), { apiKey: "zk-web", temperature: 0 });
 
   const next: LlmSettings = { ...(activeLlm() as LlmSettings), model: "glm-4.6v", temperature: 0.7 };
   db.setLlm(next, 1);
@@ -130,7 +130,7 @@ test("自建服务注册为 custom provider；免 Key 服务发占位 Key；Key 
   assert.equal(model.provider, "custom");
   assert.equal(model.baseUrl, "http://10.0.0.5:8000/v1");
   assert.equal(model.reasoning, false);
-  assert.deepEqual(llmRequestOptions(), { temperature: 0.3 });
+  assert.deepEqual(llmRequestOptions(), { temperature: 0 });
   installTestLlm({
     kind: "openai-completions",
     provider: "custom",

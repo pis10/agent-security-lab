@@ -9,7 +9,7 @@ export const TEST_LLM_DEFAULTS: Omit<LlmSettings, "kind" | "provider" | "model">
   base_url: "",
   api_key: "",
   thinking: "off",
-  temperature: 0.3,
+  temperature: 0,
   context_window: 128_000,
   max_tokens: 8192,
   compat: {},

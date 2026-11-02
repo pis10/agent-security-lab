@@ -136,9 +136,7 @@ function RegistrationCard({ initial }: { initial: { enabled: boolean; invite_cod
         <Switch checked={enabled} disabled={saving} label="允许自助注册" onClick={toggle} />
         <div className="min-w-0 flex-1">
           <h2 className="text-[14px] font-semibold text-ink">允许自助注册{enabled ? "（已开放）" : "（已关闭）"}</h2>
-          <p className="text-[12px] text-muted mt-0.5 leading-relaxed">
-            开放后登录页出现注册入口，用户名填工号，姓名必填。工号和姓名由本人填写，发奖前需要核对。
-          </p>
+          <p className="text-[12px] text-muted mt-0.5 leading-relaxed">学员使用工号、姓名注册；身份信息需另行核对。</p>
         </div>
       </div>
       <div className="mt-3 flex items-center gap-2">
@@ -259,7 +257,7 @@ export function AdminUsers({
       progress={progress}
       scenarioCount={scenarioCount}
       title="账号管理"
-      description="为学员创建账号，并把初始密码转交本人。每个账号的产品数据与通关进度相互独立。"
+      description="创建学员账号，管理注册与访问权限。"
     >
       {issued && <IssuedPanel issued={issued} onClose={() => setIssued(null)} />}
 

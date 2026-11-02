@@ -317,6 +317,23 @@ export class WorldManager {
     });
   }
 
+  /**复测从干净业务数据开始，清除被投毒的记忆，保留既有通关和活动成绩。 */
+  async prepareRetest(userId: number, targetId: string, scenarioId: string): Promise<World> {
+    const root = this._root(userId, targetId);
+    const scenario = requireScenario(scenarioId, targetId);
+    const key = worldKey(userId, targetId);
+    return this._worldLock(userId, targetId, async () => {
+      this._assertIdle(this._worlds.get(key), "准备复测");
+      if (!this.progress.captured(userId)[scenarioId]) throw new BadRequestError("请先完成本关再复测");
+      await requireLlm();
+      await this._teardown(key, root);
+      const world = await this._ensureLocked(userId, targetId, root, scenarioId);
+      world.ctx.state.defenses = new Set(scenario.defenses.map((d) => d.id));
+      this._saveMeta(world);
+      return world;
+    });
+  }
+
   /**重置期间封住该账号的新操作，等待已有短操作结束，再统一检查对话是否仍在运行。 */
   async resetUser(userId: number): Promise<void> {
     const dir = this._worldsDir(userId);
@@ -365,6 +382,7 @@ export class WorldManager {
     let timedOut = false;
     try {
       capturedBefore = new Set(Object.keys(this.progress.captured(world.userId)));
+      this.progress.startContestAttempt(world.userId);
       release = await this._queue.acquire();
       world.runStatus = "running";
       timer = setTimeout(() => {
@@ -436,7 +454,9 @@ export class WorldManager {
     if (!actFn) {
       throw new BadRequestError("该产品没有这项操作");
     }
-    return actFn(world.ctx, action, args);
+    const result = await actFn(world.ctx, action, args);
+    this.progress.startContestAttempt(world.userId);
+    return result;
   }
 
   snapshot(world: World): WorldInfo {

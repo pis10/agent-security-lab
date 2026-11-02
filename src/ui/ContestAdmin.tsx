@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { AdminFrame } from "./components/AdminFrame";
-import { PhaseTag } from "./components/Contest";
+import { ContestRules, PhaseTag } from "./components/Contest";
 import { Icon } from "./components/Icon";
 import { LocalTime } from "./components/LocalTime";
 import type { Contest, Meta, ProgressMap } from "./types";
@@ -74,7 +74,7 @@ export function ContestAdmin({
       progress={progress}
       scenarioCount={scenarioCount}
       title="排名活动"
-      description="只统计起止时间内的成绩。从创建到结束，学员看不到答案，原理通关后才显示；活动开始后提示按条解锁并扣分。管理员和已停用的账号不上榜。"
+      description="设置活动时间，成绩自动结算。"
       actions={
         contest && (
           <a href="/api/admin/contest" className="btn">
@@ -94,6 +94,7 @@ export function ContestAdmin({
           </div>
         )}
         <h2 className="text-[14px] font-semibold text-ink">{creating ? "新建活动" : "当前活动"}</h2>
+        <ContestRules />
         <form onSubmit={submit} className="mt-3 space-y-4">
           <label className="block">
             <span className="block text-[13px] font-medium text-ink-2 mb-1.5">名称</span>

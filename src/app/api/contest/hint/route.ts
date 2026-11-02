@@ -19,6 +19,7 @@ export async function POST(req: Request) {
     const progress = getProgressDb();
     const contest = user.is_admin ? null : progress.openContest();
     if (contest?.phase === "pending") throw new BadRequestError("活动开始后才能解锁提示");
+    if (contest) progress.startContestAttempt(user.id);
     const revealed = contest
       ? progress.revealContestHint(contest.id, user.id, id, body.index, hints.length)
       : hints.length;

@@ -51,16 +51,18 @@ export function worldSummaries(userId: number): WorldInfo[] {
 export function learnerScenarios(scenarios: Scenario[], viewer: Viewer): Scenario[] {
   const progress = getProgressDb();
   const contest = progress.openContest();
-  const answersVisible = !contest && getSettingsDb().answersVisible();
+  const answersVisible = getSettingsDb().answersVisible();
+  const captures = progress.captured(viewer.id);
   const scores = contest ? progress.contestScoresOf(contest.id, viewer.id) : {};
   return scenarios.map((s) => {
     const score = scores[s.id];
-    const captured = Boolean(score?.captured_at);
+    const captured = contest ? score?.captured_at != null : Boolean(captures[s.id]);
     return scenarioForLearner(s, {
       answersVisible,
+      captured,
       isAdmin: viewer.is_admin,
       hintsRevealed: !contest ? undefined : captured ? s.hints.length : (score?.hints ?? 0),
-      principleHidden: Boolean(contest) && !captured,
+      principleHidden: !captured,
     });
   });
 }
@@ -71,7 +73,7 @@ export async function leaderboardData(viewer: Viewer): Promise<Leaderboard> {
   const contest = progress.currentContest();
   if (!contest) return { contest: null, rows: [] };
   const users = (await ensureAccountsReady()).listUsers().filter((u) => !u.is_admin && !u.disabled);
-  const rows = leaderboardRows(users, progress.contestScores(contest.id));
+  const rows = leaderboardRows(users, progress.contestScores(contest.id), progress.contestStarts(contest.id));
   return { contest, rows: viewer.is_admin ? rows : rows.map(({ username: _username, ...row }) => row) };
 }
 
@@ -86,6 +88,8 @@ export async function contestStanding(viewer: Viewer): Promise<ContestStanding |
     players: rows.length,
     rank: mine?.rank ?? null,
     score: mine?.score ?? 0,
+    started_at: getProgressDb().contestStarts(contest.id).get(viewer.id) ?? null,
+    elapsed_seconds: mine?.elapsed_seconds ?? null,
     levels: Object.fromEntries(
       scores.map(([id, s]) => [
         id,

@@ -273,7 +273,7 @@ export function ObserveStudio({
               <section className="card p-4">
                 <h2 className="text-[14px] font-semibold text-ink">防护</h2>
                 <p className="text-[12px] text-muted mt-1 mb-3 leading-relaxed">
-                  开关立即生效，不清除产品数据。复测时开启防护，回到产品清空对话后再试一次。
+                  开关立即生效。完整复测请从工作台开始。
                 </p>
                 <DefenseToggles
                   defenses={target.defenses}

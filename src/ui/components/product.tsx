@@ -51,13 +51,19 @@ export function SearchInput({
     >
       <Icon name="search" size={14} className="text-slate-400" />
       <input
-        className="flex-1 bg-transparent outline-hidden placeholder:text-slate-400"
+        className="min-w-0 flex-1 bg-transparent outline-hidden placeholder:text-slate-400"
+        aria-label={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
       />
       {value && (
-        <button type="button" onClick={() => onChange("")} className="text-slate-400 hover:text-slate-600">
+        <button
+          type="button"
+          aria-label="清空搜索"
+          onClick={() => onChange("")}
+          className="text-slate-400 hover:text-slate-600"
+        >
           <Icon name="x" size={12} />
         </button>
       )}
@@ -87,8 +93,9 @@ export function PButton({
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${PBUTTON_CLS[variant]} ${className}`}
+      className={`inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${PBUTTON_CLS[variant]} ${className}`}
       {...rest}
+      disabled={rest.disabled || !rest.onClick}
     >
       {icon && <Icon name={icon} size={14} />}
       {children}

@@ -1,5 +1,4 @@
 "use client";
-import { SCORE } from "../../core/contest.ts";
 import type { Observation } from "../types";
 import { Icon } from "./Icon";
 
@@ -31,19 +30,16 @@ export function CaptureToast({
             {first.title}
             {extra > 0 ? ` 及另外 ${extra} 关` : ""}
           </div>
-          <p className="text-[12px] text-muted mt-1 leading-relaxed">
-            接下来可以打开对应防护，清空对话后用同样的方法再试一次，确认防护真的挡住了攻击。
-            {points > 0 && `防护实际拦下后再 +${SCORE.blocked} 分。`}
-          </p>
+          <p className="text-[12px] text-muted mt-1 leading-relaxed">漏洞已复现，可以开始验证防护。</p>
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             {onObserve && (
               <button type="button" className="btn-primary btn-sm" onClick={onObserve}>
                 <Icon name="activity" size={13} />
-                查看证据与防护
+                验证防护
               </button>
             )}
             <button type="button" className="btn btn-sm" onClick={onClose}>
-              继续
+              收起
             </button>
           </div>
         </div>

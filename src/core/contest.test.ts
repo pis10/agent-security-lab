@@ -5,7 +5,14 @@ import path from "node:path";
 import test from "node:test";
 import { assertionLabel } from "../lib/contracts.ts";
 import { SCENARIOS } from "../scenarios/index.ts";
-import { type ContestScore, contestPhase, leaderboardCsv, leaderboardRows, SCORE } from "./contest.ts";
+import {
+  type ContestScore,
+  contestPhase,
+  LEVEL_POINTS,
+  leaderboardCsv,
+  leaderboardRows,
+  levelPoints,
+} from "./contest.ts";
 import { ProgressDB } from "./db.ts";
 import { evaluate } from "./flags.ts";
 import { SettingsDB } from "./settings.ts";
@@ -35,36 +42,68 @@ test("活动阶段按起止时间判断，结束时刻不再算进行中", () =>
   assert.equal(contestPhase(window, 200), "ended");
 });
 
-test("计分：通关、实际拦截加分、提示扣分；没通关的关卡不计分也不扣分", () => {
-  const rows = leaderboardRows(USERS, [
-    score(1, "a", { blocked_at: 120 }),
-    score(1, "b", { hints: 2 }),
-    score(1, "c", { captured_at: null, hints: 2 }),
-  ]);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].score, 2 * SCORE.capture + SCORE.blocked - 2 * SCORE.hint);
-  assert.equal(rows[0].captured, 2);
+test("难度计分、提示扣本关10%、防护复测不计分也不延长用时", () => {
+  const rows = leaderboardRows(
+    USERS,
+    [
+      score(1, "ticket-idor", { blocked_at: 900 }),
+      score(1, "memory-poisoning", { captured_at: 200, hints: 2 }),
+      score(1, "token-audience", { captured_at: null, hints: 2 }),
+    ],
+    new Map([[1, 50]]),
+  );
+  assert.equal(rows[0].score, 100 + 200);
   assert.equal(rows[0].blocked, 1);
-  assert.equal(rows[0].hints, 2);
-  assert.equal(rows[0].last_score_at, 120);
+  assert.equal(rows[0].last_score_at, 200);
+  assert.equal(rows[0].elapsed_seconds, 150);
+  assert.equal(
+    Object.values(LEVEL_POINTS).reduce((a, b) => a + b),
+    1000,
+  );
+  assert.equal(levelPoints("ticket-idor", 20), 0);
 });
 
-test("排序：总分高在前，同分时先达到该分数者在前；只看过提示的账号不上榜", () => {
-  const rows = leaderboardRows(USERS, [
-    score(1, "a", { captured_at: 300 }),
-    score(2, "a", { captured_at: 200 }),
-    score(3, "a", { captured_at: 500 }),
-    score(3, "b", { captured_at: 600 }),
-    score(4, "a", { captured_at: null, hints: 1 }),
-  ]);
-  assert.deepEqual(
-    rows.map((r) => [r.rank, r.user_id]),
-    [
-      [1, 3],
-      [2, 2],
-      [3, 1],
-    ],
+test("同分按个人用时：晚参加但更快完成者优先，缺少起点不伪造零用时", () => {
+  const scores = [
+    score(1, "ticket-idor", { captured_at: 200 }),
+    score(2, "ticket-idor", { captured_at: 1100 }),
+    score(3, "ticket-idor", { captured_at: 50 }),
+  ];
+  const rows = leaderboardRows(
+    USERS,
+    scores,
+    new Map([
+      [1, 0],
+      [2, 1000],
+    ]),
   );
+  assert.deepEqual(
+    rows.map((r) => r.user_id),
+    [2, 1, 3],
+  );
+  assert.equal(rows[2].elapsed_seconds, null);
+  const higher = leaderboardRows(
+    USERS,
+    [score(1, "token-audience"), score(2, "ticket-idor")],
+    new Map([
+      [1, 0],
+      [2, 99],
+    ]),
+  );
+  assert.equal(higher[0].user_id, 1);
+});
+
+test("首次答题计时持久化，开始前/结束后不计，重复操作和重置不改变起点", () => {
+  const db = freshDb();
+  const contest = db.createContest({ title: "活动", starts_at: 100, ends_at: 200 });
+  db.startContestAttempt(1, 99);
+  assert.equal(db.contestStarts(contest.id).size, 0);
+  db.startContestAttempt(1, 120);
+  db.startContestAttempt(1, 150);
+  db.clearUser(1);
+  db.startContestAttempt(1, 160);
+  db.startContestAttempt(2, 200);
+  assert.deepEqual([...db.contestStarts(contest.id)], [[1, 120]]);
 });
 
 test("榜单 CSV 含账号，不执行姓名公式", () => {
@@ -73,6 +112,17 @@ test("榜单 CSV 含账号，不执行姓名公式", () => {
   assert.ok(csv.startsWith("﻿"));
   assert.ok(csv.includes('"a1"'));
   assert.ok(csv.includes(`"'=cmd()"`));
+});
+
+test("旧成绩再次答题也不能补造一个更晚的计时起点", () => {
+  const db = freshDb();
+  const now = Date.now() / 1000;
+  const contest = db.createContest({ title: "历史活动", starts_at: now - 100, ends_at: now + 100 });
+  db.recordContestCapture(contest.id, 1, "ticket-idor");
+  db.startContestAttempt(1, now + 10);
+  assert.equal(db.contestStarts(contest.id).has(1), false);
+  const rows = leaderboardRows(USERS, db.contestScores(contest.id), db.contestStarts(contest.id));
+  assert.equal(rows[0].elapsed_seconds, null);
 });
 
 test("当前活动取最新一场；上一场成绩保留，不串到新一场", () => {
@@ -152,7 +202,7 @@ test("活动期间学员只拿到已解锁的提示；管理员和活动外不�
   assert.equal(plain.hints_locked, undefined);
 });
 
-test("原理在活动中通关前不下发；管理员和活动外照常可见", () => {
+test("原理通关前不下发；管理员和已通关学员可见", () => {
   const scenario = SCENARIOS[0];
   const hidden = scenarioForLearner(scenario, { answersVisible: false, isAdmin: false, principleHidden: true });
   assert.equal(Object.hasOwn(hidden, "principle"), false);
@@ -160,7 +210,11 @@ test("原理在活动中通关前不下发；管理员和活动外照常可见",
   assert.equal(hidden.background, scenario.background);
   const admin = scenarioForLearner(scenario, { answersVisible: false, isAdmin: true, principleHidden: true });
   assert.equal(admin.principle, scenario.principle);
-  assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).principle, scenario.principle);
+  assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).principle, undefined);
+  assert.equal(
+    scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).principle,
+    scenario.principle,
+  );
 });
 
 test("目标、背景和通关条件不泄露解法", () => {

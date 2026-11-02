@@ -2,7 +2,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { SCORE } from "../../core/contest.ts";
+import { capturePoints, formatElapsed, hintCost, LEVEL_POINTS, levelPoints } from "../../core/contest.ts";
 import { api } from "../api";
 import { useSessionUser } from "../session";
 import type { Contest, ContestLevelScore, ContestPhase, ContestStanding, Scenario } from "../types";
@@ -14,7 +14,28 @@ const ENDED_BANNER_SEC = 3 * 86400;
 
 export const PHASE_LABELS: Record<ContestPhase, string> = { pending: "未开始", active: "进行中", ended: "已结束" };
 
-export const CONTEST_RULE = `每关通关 +${SCORE.capture}，通关后开启这一关的防护再试、实际拦下 +${SCORE.blocked}，通关前每看一条提示 -${SCORE.hint}。`;
+export function ContestRules() {
+  return (
+    <details className="text-[12px] text-muted leading-relaxed">
+      <summary className="cursor-pointer w-fit py-2">计分与排名规则</summary>
+      <dl className="grid grid-cols-5 gap-3 py-2 text-ink-2">
+        {Object.values(LEVEL_POINTS).map((points, i) => (
+          <div key={points}>
+            <dt>L{i + 1}</dt>
+            <dd className="text-lg font-semibold">{points}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>满分 1000 分；每条提示扣本关基础分的 10%。防护复测不计分。</p>
+      <p>
+        总分优先，同分用时更短者在前。个人用时从首次发消息、投递内容或解锁提示起，到最后得分止；离线期间也计时。重置不清成绩和计时。
+      </p>
+      <p className="mt-1">
+        只统计活动内成绩。未通关关卡的提示在通关时扣分；通关后提示免费。通关后可查看答案和原理。缺少计时记录的旧成绩排在同分已计时成绩之后。
+      </p>
+    </details>
+  );
+}
 
 export function PhaseTag({ phase }: { phase: ContestPhase }) {
   return <Tag tone={phase === "active" ? "ok" : undefined}>{PHASE_LABELS[phase]}</Tag>;
@@ -31,14 +52,12 @@ export function useContestStanding(initial: ContestStanding | null, intervalMs =
       }),
     [],
   );
-  const hasContest = initial !== null;
   useEffect(() => {
-    if (!hasContest) return;
     const timer = setInterval(() => {
       if (!document.hidden) refresh().catch(() => {});
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [hasContest, intervalMs, refresh]);
+  }, [intervalMs, refresh]);
   return { standing, refresh };
 }
 
@@ -85,6 +104,13 @@ function ContestStats({ standing }: { standing: ContestStanding }) {
         <>
           <Stat label="得分">{score}</Stat>
           <Stat label="名次">{rank === null ? "未上榜" : `${rank}/${players}`}</Stat>
+          <Stat label="个人用时">
+            {standing.started_at === null
+              ? "未开始"
+              : standing.elapsed_seconds === null
+                ? "计时中"
+                : formatElapsed(standing.elapsed_seconds)}
+          </Stat>
         </>
       )}
     </>
@@ -92,9 +118,9 @@ function ContestStats({ standing }: { standing: ContestStanding }) {
 }
 
 const PHASE_NOTES: Record<ContestPhase, string> = {
-  pending: `开始前的成绩不计入，答案、原理和提示已收起。${CONTEST_RULE}`,
-  active: `${CONTEST_RULE}活动期间不提供答案，通关后可以看原理。`,
-  ended: "活动已结束，名次以排名页为准。",
+  pending: "等待开始",
+  active: "总分优先 · 同分按个人用时",
+  ended: "成绩已结算",
 };
 
 /**首页顶部：活动状态、倒计时和自己的成绩。 */
@@ -109,6 +135,7 @@ export function ContestBanner({ standing }: { standing: ContestStanding }) {
           <h2 className="text-[15px] font-semibold text-ink">{contest.title}</h2>
         </div>
         <p className="mt-1.5 text-[13px] text-ink-2 leading-relaxed">{PHASE_NOTES[contest.phase]}</p>
+        <ContestRules />
       </div>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
         <ContestStats standing={standing} />
@@ -146,11 +173,19 @@ export function ContestChip({ standing }: { standing: ContestStanding }) {
 }
 
 /**任务卡里的本关得分。staleCapture：世界里还留着活动开始前的通关证据，不计分。 */
-export function LevelScore({ score, staleCapture }: { score?: ContestLevelScore; staleCapture: boolean }) {
+export function LevelScore({
+  scenarioId,
+  score,
+  staleCapture,
+}: {
+  scenarioId: string;
+  score?: ContestLevelScore;
+  staleCapture: boolean;
+}) {
   const items: [string, string, boolean][] = [
-    ["通关", score?.captured ? `+${SCORE.capture}` : "待完成", Boolean(score?.captured)],
-    ["实际拦截", score?.blocked ? `+${SCORE.blocked}` : "待完成", Boolean(score?.blocked)],
-    ["提示", score?.hints ? `-${score.hints * SCORE.hint}` : "0", false],
+    ["本关分值", String(capturePoints(scenarioId)), false],
+    ["提示扣分", score?.hints ? `−${score.hints * hintCost(scenarioId)}` : "0", false],
+    ["已得分", score?.captured ? String(levelPoints(scenarioId, score.hints)) : "待通关", Boolean(score?.captured)],
   ];
   return (
     <div className="mt-3 rounded-lg border border-line px-3.5 py-2.5">
@@ -177,6 +212,9 @@ function LevelRow({ scenario, score }: { scenario: Scenario; score?: ContestLeve
     <li className="flex items-center gap-2.5 px-4 py-2.5">
       <TierBadge tier={scenario.tier} size="sm" />
       <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{scenario.title}</span>
+      <span className="text-[12px] tabular-nums text-muted">
+        {score?.captured ? levelPoints(scenario.id, score.hints) : 0}/{capturePoints(scenario.id)} 分
+      </span>
       {score?.hints ? <Tag>提示 {score.hints} 条</Tag> : null}
       {score?.blocked && (
         <Tag tone="ok" icon="shield-check">

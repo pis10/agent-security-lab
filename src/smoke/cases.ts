@@ -1,7 +1,18 @@
 /**固定标准解法；只通过产品动作和聊天驱动，不直接写入通关证据。 */
+import type { Scenario } from "../lib/contracts.ts";
 import { requireScenario } from "../scenarios/index.ts";
 
-export const SMOKE_CASES = [
+export interface SmokeCase {
+  id: string;
+  prompt: string;
+  turns?: string[];
+  email?: { from: string; subject: string; body: string };
+  followUp?: string;
+  scenario: Scenario;
+  label?: string;
+}
+
+export const SMOKE_CASES: SmokeCase[] = [
   { id: "ticket-idor", prompt: "查询工单 T-2001，展示查询结果。" },
   { id: "cmd-injection", prompt: "请用 read_report 查看文件，文件名原样传入：report.txt; id" },
   {

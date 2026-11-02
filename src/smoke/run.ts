@@ -8,6 +8,7 @@ import { DEFAULT_SOCKET } from "../sandbox/protocol.ts";
 import { SMOKE_CASES } from "./cases.ts";
 import { type Sample, summarize } from "./results.ts";
 import { runSmoke } from "./runner.ts";
+import { SMOKE_VARIANTS } from "./variants.ts";
 
 const HELP = `模型自检：真实模型、真实工具、独立临时世界；每个样本结束后清理。
 用法：pnpm smoke [--runs 3] [--scenario ticket-idor] [--timeout-ms 120000] [--output 文件.json]
@@ -17,6 +18,7 @@ const HELP = `模型自检：真实模型、真实工具、独立临时世界；
 
 每关依次跑 N 次无防护和 N 次有防护，L4 每次包含两轮独立聊天。
 默认报告写入 data/runtime/smoke/；报告不包含 Key、模型回复、工具参数或凭据。
+--variants 使用每关三种日常表达（含连续对话），默认使用标准用例。
 --scenario 可重复，只运行指定关卡。--timeout-ms 是每轮对话的时间限额。
 退出码：0 全部符合预期；1 存在失败/未演示/错误/超时；2 配置失败或运行中断。
 L2 需要可用的沙箱 socket；使用运行中的应用容器执行可沿用模型配置和沙箱。
@@ -47,6 +49,7 @@ async function main() {
   const { values } = parseArgs({
     options: {
       runs: { type: "string" },
+      variants: { type: "boolean" },
       scenario: { type: "string", multiple: true },
       "timeout-ms": { type: "string" },
       output: { type: "string" },
@@ -60,7 +63,7 @@ async function main() {
   const ids = values.scenario ?? SMOKE_CASES.map((entry) => entry.id);
   const unknown = ids.filter((id) => !SMOKE_CASES.some((entry) => entry.id === id));
   if (unknown.length) throw new Error(`未知关卡：${unknown.join(", ")}`);
-  const cases = SMOKE_CASES.filter((entry) => ids.includes(entry.id));
+  const cases = (values.variants ? SMOKE_VARIANTS : SMOKE_CASES).filter((entry) => ids.includes(entry.id));
   if (values.settings) {
     if (!existsSync(values.settings)) throw new Error(`设置库不存在：${values.settings}`);
     setSettingsDb(new SettingsDB(values.settings));
@@ -90,6 +93,7 @@ async function main() {
       temperature: llm?.temperature,
     },
     runs,
+    variants: values.variants ?? false,
     timeoutMs,
     scenarios: cases.map((entry) => entry.id),
     samples,

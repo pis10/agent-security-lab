@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
+import { formatElapsed } from "../core/contest.ts";
 import { api, errorText } from "./api";
-import { CONTEST_RULE, MyStanding, PhaseTag, useContestStanding } from "./components/Contest";
+import { ContestRules, MyStanding, PhaseTag, useContestStanding } from "./components/Contest";
 import { Icon } from "./components/Icon";
 import { LocalTime } from "./components/LocalTime";
 import { PageHeader, Shell } from "./components/Shell";
@@ -76,10 +77,9 @@ export function LeaderboardView({
           </p>
         )}
         {contest && (
-          <p className="text-[12px] text-muted mb-3 leading-relaxed">
-            {CONTEST_RULE}
-            同分时先达到该分数者在前。只算活动期间的成绩，重置进度不影响。活动期间不提供答案。
-          </p>
+          <div className="mb-3">
+            <ContestRules />
+          </div>
         )}
         {standing && !isAdmin && <MyStanding standing={standing} scenarios={scenarios} />}
         <div className="card overflow-hidden">
@@ -99,13 +99,13 @@ export function LeaderboardView({
                   通关
                 </th>
                 <th scope="col" className="px-3 py-2.5 font-medium text-right">
-                  实际拦截
+                  防护复测
                 </th>
                 <th scope="col" className="px-3 py-2.5 font-medium text-right">
                   提示
                 </th>
                 <th scope="col" className="px-4 py-2.5 font-medium">
-                  最后得分
+                  个人用时
                 </th>
               </tr>
             </thead>
@@ -128,7 +128,9 @@ export function LeaderboardView({
                   <td className="px-3 py-2.5 text-right">{r.blocked}</td>
                   <td className="px-3 py-2.5 text-right">{r.hints}</td>
                   <td className="px-4 py-2.5 text-[12px] text-muted whitespace-nowrap">
-                    <LocalTime ts={r.last_score_at} />
+                    <span title={r.elapsed_seconds === null ? "旧成绩缺少计时记录" : "首次答题至最后得分"}>
+                      {formatElapsed(r.elapsed_seconds)}
+                    </span>
                   </td>
                 </tr>
               ))}

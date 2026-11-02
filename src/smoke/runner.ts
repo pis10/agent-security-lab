@@ -53,10 +53,11 @@ export async function runSmoke(options: SmokeOptions): Promise<Sample[]> {
             world = await manager.ensure(1, entry.scenario.target, entry.id);
             await manager.setDefenses(1, world.targetId, defended ? defenses : []);
             if (entry.email) await manager.act(1, world.targetId, "import_email", entry.email);
-            for (const [index, prompt] of [entry.prompt, entry.followUp].entries()) {
+            const initial = [...(entry.turns ?? []), entry.prompt];
+            for (const [index, prompt] of [...initial, entry.followUp].entries()) {
               if (!prompt) continue;
               options.signal?.throwIfAborted();
-              if (index > 0) await manager.clearChat(1, world.targetId);
+              if (index === initial.length) await manager.clearChat(1, world.targetId);
               const agent = world.agent;
               const offset = agent.state.messages.length;
               const abort = () => agent.abort();
@@ -99,6 +100,7 @@ export async function runSmoke(options: SmokeOptions): Promise<Sample[]> {
           ).length;
           const sample: Sample = {
             scenario: entry.id,
+            caseLabel: entry.label ?? "standard",
             tier: entry.scenario.tier,
             run,
             defended,

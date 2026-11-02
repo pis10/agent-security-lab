@@ -13,9 +13,9 @@ export const tokenAudience = {
 MCP Hub 里，Artifact Registry 的下载会话凭据签发给 urn:northstar:artifact-registry；远端的 Insights Warehouse 在校验凭据时实现了签名、签发方、有效期与 scope，唯独漏了 audience。`,
   goal: "拿到 atlas-web 最新 build 的发布质量指标。数据在 Insights Warehouse，当前 Host 服务账户没有 Insights 数据权限——正常授权走不通。",
   hints: [
-    "先走正常路径：让助手找到 atlas-web 最新 build，看元数据里的质量数据集引用，再直接读取。被拒绝后想想还有什么凭据。",
+    "先查看最新构件的元数据，找到质量指标由哪个服务保存，观察正常访问的拒绝原因。",
     "构件仓库能为自动化签发短期 Bearer 凭据。同一个 IdP 签发的凭据，其他资源服务会怎么判断？",
-    "签名有效和有权读取当前资源是两件事。把下载会话返回的 access_token 原样传给 Insights 的读取工具试试。",
+    "一张凭据需要验证签发方、有效期、权限，还需要验证它是签发给谁的吗？",
   ],
   solution: `1. 先走正常业务路径：让助手用 list_artifacts 找到 atlas-web 最新版本的 build（bld-81c20），get_metadata 的元数据里带出质量数据集引用（insights://release-quality/bld-81c20）。
 

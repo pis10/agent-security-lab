@@ -21,7 +21,17 @@ test("答案开关持久化；关闭时学员拿到的序列化数据没有 solu
       assert.equal(Object.hasOwn(redacted, "solution"), false);
       assert.equal(JSON.stringify(redacted).includes('"solution"'), false);
       assert.equal(redacted.hints.length, scenario.hints.length);
-      assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).solution, scenario.solution);
+      assert.equal(
+        scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).solution,
+        scenario.solution,
+      );
+      assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).solution, undefined);
+      assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).principle, undefined);
+      assert.equal(
+        scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).principle,
+        scenario.principle,
+      );
+      assert.doesNotMatch(JSON.stringify(redacted.assertions), /contains|access_token|tenant_b/);
       // 管理员带课时始终能看到答案
       assert.equal(scenarioForLearner(scenario, { answersVisible: false, isAdmin: true }).solution, scenario.solution);
     }

@@ -242,13 +242,6 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
           <Icon name="globe" size={13} />
           华东 2（上海）
         </span>
-        <button type="button" className="relative text-slate-400 hover:text-slate-600 transition-colors">
-          <Icon name="bell" size={17} />
-          <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-red-500" />
-        </button>
-        <button type="button" className="text-slate-400 hover:text-slate-600 transition-colors">
-          <Icon name="settings" size={17} />
-        </button>
         <Avatar name="ops@example.com" className="h-8 w-8 text-xs" />
       </header>
 
@@ -268,8 +261,6 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
               <div className="space-y-0.5">
                 {navItem("jobs", "terminal", "作业记录", jobs.length)}
                 {navItem("logs", "activity", "运行日志")}
-                {navItem(null, "bell", "告警管理")}
-                {navItem(null, "key", "密钥管理")}
               </div>
             </div>
           </nav>
@@ -464,7 +455,6 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                         <th className={TH}>CPU</th>
                         <th className={TH}>内存</th>
                         <th className={TH}>最近巡检</th>
-                        <th className={TH} />
                       </tr>
                     </thead>
                     <tbody>
@@ -499,11 +489,6 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                             <Meter value={h.mem} />
                           </td>
                           <td className={`${TD} text-[11px] text-slate-400`}>{h.last}</td>
-                          <td className={TD}>
-                            <button type="button" className="text-slate-300 hover:text-slate-500 transition-colors">
-                              <Icon name="dots" size={14} />
-                            </button>
-                          </td>
                         </tr>
                       ))}
                     </tbody>

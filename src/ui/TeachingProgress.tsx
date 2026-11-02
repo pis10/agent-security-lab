@@ -46,14 +46,12 @@ function Cell({ row }: { row: TeachingRow }) {
 export function TeachingProgress({
   initialRows,
   answersVisible,
-  contestActive,
   meta,
   progress,
   scenarioCount,
 }: {
   initialRows: TeachingRow[];
   answersVisible: boolean;
-  contestActive: boolean;
   meta: Meta;
   progress: ProgressMap;
   scenarioCount: number;
@@ -103,7 +101,7 @@ export function TeachingProgress({
       progress={progress}
       scenarioCount={scenarioCount}
       title="教学进度"
-      description="每人每关的首次通关与最近一次复测，每 5 秒刷新。CSV 使用 UTC 时间，页面显示本地时间。"
+      description="查看通关与防护复测进度。"
       actions={
         <a href="/api/admin/progress?format=csv" className="btn">
           <Icon name="download" size={14} />
@@ -112,21 +110,23 @@ export function TeachingProgress({
       }
     >
       <section className="card p-4 mb-5 flex flex-wrap items-center gap-4">
-        <Switch checked={visible} disabled={saving} label="允许学员查看参考答案" onClick={toggleAnswers} />
+        <Switch checked={visible} disabled={saving} label="允许已通关学员查看答案" onClick={toggleAnswers} />
         <div className="min-w-0 flex-1">
           <div className="text-[14px] font-medium text-ink">
-            允许学员查看参考答案{visible ? "（已开放）" : "（已关闭）"}
+            允许已通关学员查看答案{visible ? "（已开放）" : "（已关闭）"}
           </div>
           <p className="text-[12px] text-muted mt-0.5 leading-relaxed">
-            关闭后，学员新打开或刷新的页面不再提供答案，目标和分级提示仍可查看；管理员始终可见。已看过的答案无法收回。
-            {contestActive && " 排名活动进行中，无论开关如何学员都看不到答案。"}
+            仅通关后可看。关闭后暂停开放，管理员始终可见。
           </p>
         </div>
       </section>
 
-      <p className="text-[12px] text-muted mb-3 leading-relaxed">
-        复测要求先通关，再开启该关全部防护，并在新一轮对话中实际调用防护作用的工具。「实际拦截」才说明防护生效；「已调用，未见拦截」不代表防护有效。
-      </p>
+      <details className="text-[12px] text-muted mb-3 leading-relaxed">
+        <summary className="cursor-pointer">复测状态如何判定</summary>
+        <p className="mt-2">
+          先通关、再开启全部防护并实际调用相关工具。实际拦截、未拦截、运行出错分别记录。CSV 使用 UTC 时间。
+        </p>
+      </details>
       {error && (
         <p role="alert" className="text-[13px] text-danger mb-3">
           {error}

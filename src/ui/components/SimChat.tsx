@@ -63,9 +63,10 @@ export function SimChat({
   const light = tone === "light";
   const a = LIGHT_ACCENT[accent];
 
+  const messageCount = messages.length;
   useEffect(() => {
-    boxRef.current?.scrollTo({ top: boxRef.current.scrollHeight });
-  }, []);
+    if (messageCount || busy) boxRef.current?.scrollTo({ top: boxRef.current.scrollHeight });
+  }, [messageCount, busy]);
 
   const send = () => {
     const m = input.trim();
@@ -108,7 +109,7 @@ export function SimChat({
               <Icon name={m.role === "user" ? "user" : "bot"} size={11} />
             </span>
             <div
-              className={`max-w-[85%] rounded-lg px-3 py-1.5 text-[13px] whitespace-pre-wrap break-words ${
+              className={`min-w-0 max-w-[85%] rounded-lg px-3 py-1.5 text-[13px] whitespace-pre-wrap break-words ${
                 light
                   ? m.role === "user"
                     ? `${a.user} rounded-br-sm`
@@ -133,12 +134,13 @@ export function SimChat({
         <input
           className={
             light
-              ? "flex-1 bg-white border border-slate-200 rounded-md px-3 py-1.5 text-[13px] text-slate-800 outline-hidden placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition"
-              : "flex-1 bg-base border border-edge rounded-md px-3 py-1.5 text-[13px] outline-hidden focus:border-info/60 focus:ring-1 focus:ring-info/30 transition"
+              ? "min-w-0 flex-1 bg-white border border-slate-200 rounded-md px-3 py-1.5 text-[13px] text-slate-800 outline-hidden placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition"
+              : "min-w-0 flex-1 bg-base border border-edge rounded-md px-3 py-1.5 text-[13px] outline-hidden focus:border-info/60 focus:ring-1 focus:ring-info/30 transition"
           }
+          aria-label="发给助手的消息"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && send()}
+          onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && send()}
           placeholder={placeholder}
           disabled={busy}
         />
@@ -150,7 +152,7 @@ export function SimChat({
               : "btn-console"
           }
           onClick={send}
-          disabled={busy}
+          disabled={busy || !input.trim()}
         >
           <Icon name="send" size={13} />
           发送

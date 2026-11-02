@@ -37,6 +37,8 @@ export interface Scenario {
   hints: string[];
   /**活动期间提示按条下发：还没解锁的条数。未定义表示 hints 已是全部提示。 */
   hints_locked?: number;
+  /**当前学习或活动中的通关状态，用于展示复盘入口。 */
+  completed?: boolean;
   assertions: Assertion[];
   /**防护实际作用的工具：开启全部防护后本轮调用过其中之一，才记一次复测。 */
   retest_tools: string[];
@@ -157,6 +159,7 @@ export interface LeaderboardRow {
   blocked: number;
   hints: number;
   last_score_at: number;
+  elapsed_seconds: number | null;
 }
 
 export interface Leaderboard {
@@ -176,6 +179,8 @@ export interface ContestStanding {
   players: number;
   rank: number | null;
   score: number;
+  started_at: number | null;
+  elapsed_seconds: number | null;
   levels: Record<string, ContestLevelScore>;
 }
 

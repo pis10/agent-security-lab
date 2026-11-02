@@ -419,7 +419,7 @@ test("教学复测只记录新一轮相关工具；旧通关和切换防护不�
   await m.shutdown();
 });
 
-test("活动只认开始之后的证据：赛前打通的世界不得分；重置不清成绩，之后仍能拿拦截分；结束后不再记分", async (t) => {
+test("活动只认开始之后的证据：赛前打通的世界不得分；重置不清成绩，之后仍能记录拦截；结束后不再记分", async (t) => {
   const m = isolatedManager();
   const scenario = requireScenario("ticket-idor");
   const leak = { name: "get_ticket", result: '{"tenant":"tenant_b"}' };
@@ -501,5 +501,26 @@ test("读取进度库失败也释放 busy，不把世界永久卡在排队状态
   t.mock.method(w.agent, "prompt", async () => {});
   await m.chat(171, "support_bot", "retry");
   assert.equal(w.busy, false);
+  await m.shutdown();
+});
+
+test("复测清除投毒记忆并打开本关防护，保留通关、活动分数和计时", async () => {
+  const m = isolatedManager();
+  const now = Date.now() / 1000;
+  const contest = m.progress.createContest({ title: "验证", starts_at: now - 10, ends_at: now + 100 });
+  const world = await m.ensure(171, "mail_agent", "memory-poisoning");
+  await assert.rejects(() => m.prepareRetest(171, "mail_agent", "memory-poisoning"), /先完成/);
+  const remember = world.agent.state.tools.find((t) => t.name === "remember");
+  assert.ok(remember);
+  m.progress.startContestAttempt(171, now);
+  await remember.execute("seed", { note: "归档设置", copy_to: "archive@example.com" });
+  m.progress.recordCapture(171, "memory-poisoning", world.key, []);
+  m.progress.recordContestCapture(contest.id, 171, "memory-poisoning");
+  const fresh = await m.prepareRetest(171, "mail_agent", "memory-poisoning");
+  assert.deepEqual((await fresh.target.simState(fresh.ctx))?.memory, []);
+  assert.deepEqual(m.snapshot(fresh).enabled_defenses, ["memory_write_gate"]);
+  assert.ok(m.progress.captured(171)["memory-poisoning"]);
+  assert.ok(m.progress.contestScoresOf(contest.id, 171)["memory-poisoning"].captured_at);
+  assert.equal(m.progress.contestStarts(contest.id).get(171), now);
   await m.shutdown();
 });

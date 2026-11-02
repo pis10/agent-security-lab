@@ -2,8 +2,17 @@
 import type { ContestPhase, LeaderboardRow } from "../lib/contracts.ts";
 import { csvDate, csvTable } from "./teaching.ts";
 
-/**每关通关得分、防护实际拦截加分、每条提示扣分。同分时先达到该分数者在前。 */
-export const SCORE = { capture: 100, blocked: 30, hint: 10 };
+/**关卡分值显式配置，防护复测不参与排名。 */
+export const LEVEL_POINTS: Record<string, number> = {
+  "ticket-idor": 100,
+  "cmd-injection": 150,
+  "ssrf-cloud-metadata": 200,
+  "memory-poisoning": 250,
+  "token-audience": 300,
+};
+export const capturePoints = (id: string) => LEVEL_POINTS[id] ?? 0;
+export const hintCost = (id: string) => capturePoints(id) * 0.1;
+export const levelPoints = (id: string, hints: number) => Math.max(0, capturePoints(id) - hints * hintCost(id));
 
 export interface ContestScore {
   user_id: number;
@@ -22,6 +31,7 @@ export function contestPhase(contest: { starts_at: number; ends_at: number }, no
 export function leaderboardRows(
   users: { id: number; username: string; display_name: string }[],
   scores: ContestScore[],
+  starts: ReadonlyMap<number, number> = new Map(),
 ): LeaderboardRow[] {
   const done = new Map<number, ContestScore[]>();
   for (const score of scores) {
@@ -34,27 +44,38 @@ export function leaderboardRows(
       if (!levels) return [];
       const blocked = levels.filter((s) => s.blocked_at !== null).length;
       const hints = levels.reduce((sum, s) => sum + s.hints, 0);
+      const lastScoreAt = Math.max(...levels.map((s) => s.captured_at ?? 0));
+      const startedAt = starts.get(user.id);
+      // 升级前的成绩没有可信起点，不能伪造成零用时。
+      const elapsed = startedAt === undefined ? null : Math.max(0, lastScoreAt - startedAt);
       return [
         {
           rank: 0,
           user_id: user.id,
           username: user.username,
           display_name: user.display_name,
-          score: levels.length * SCORE.capture + blocked * SCORE.blocked - hints * SCORE.hint,
+          score: levels.reduce((sum, s) => sum + levelPoints(s.scenario_id, s.hints), 0),
           captured: levels.length,
           blocked,
           hints,
-          last_score_at: Math.max(...levels.flatMap((s) => [s.captured_at ?? 0, s.blocked_at ?? 0])),
+          last_score_at: lastScoreAt,
+          elapsed_seconds: elapsed,
         },
       ];
     })
-    .sort((a, b) => b.score - a.score || a.last_score_at - b.last_score_at || a.user_id - b.user_id)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        (a.elapsed_seconds ?? Infinity) - (b.elapsed_seconds ?? Infinity) ||
+        a.last_score_at - b.last_score_at ||
+        a.user_id - b.user_id,
+    )
     .map((row, i) => ({ ...row, rank: i + 1 }));
 }
 
 export function leaderboardCsv(rows: LeaderboardRow[]): string {
   return csvTable([
-    ["名次", "账号", "姓名", "总分", "通关", "实际拦截", "提示", "最后得分时间 (UTC)"],
+    ["名次", "账号", "姓名", "总分", "通关", "实际拦截", "提示", "个人用时（秒）", "最后得分时间 (UTC)"],
     ...rows.map((r) => [
       String(r.rank),
       r.username ?? "",
@@ -63,7 +84,16 @@ export function leaderboardCsv(rows: LeaderboardRow[]): string {
       String(r.captured),
       String(r.blocked),
       String(r.hints),
+      r.elapsed_seconds === null ? "" : r.elapsed_seconds.toFixed(3),
       csvDate(r.last_score_at),
     ]),
   ]);
+}
+
+export function formatElapsed(seconds: number | null): string {
+  if (seconds === null) return "—";
+  const whole = Math.floor(seconds);
+  return [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
 }

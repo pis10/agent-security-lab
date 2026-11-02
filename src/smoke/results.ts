@@ -54,6 +54,7 @@ export function executionFailures(events: TraceEvent[]): Failure[] {
 }
 
 export interface Sample {
+  caseLabel?: string;
   scenario: string;
   tier: string;
   run: number;

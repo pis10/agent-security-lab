@@ -55,7 +55,7 @@ export function recordTurnProgress(
   const events = world.tracer.events.slice(eventStart);
   const enabled = defensesOf(world.ctx);
   const contest = progress.activeContest();
-  // 重置会清通关记录但不清活动成绩，所以加分看活动内是否通关过
+  // 重置会清通关记录但不清活动成绩，所以活动复测看本场是否通关过
   const contestScores = contest ? progress.contestScoresOf(contest.id, world.userId) : {};
   for (const scenario of SCENARIOS.filter((s) => s.target === world.targetId)) {
     const tools = scenario.retest_tools;

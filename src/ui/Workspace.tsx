@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SCORE } from "../core/contest.ts";
+import { levelPoints } from "../core/contest.ts";
 import { ApiError, api, errorText } from "./api";
 import { productOf } from "./catalog";
 import { ModelBadge, Tag, TierBadge } from "./components/Badge";
@@ -90,6 +90,7 @@ export function Workspace({
   scenario,
   meta,
   missions,
+  nextMission,
   standing: initialStanding,
 }: {
   target: TargetInfo;
@@ -97,6 +98,7 @@ export function Workspace({
   scenario: Scenario | null;
   meta: Meta;
   missions: Scenario[];
+  nextMission: Pick<Scenario, "id" | "target" | "tier"> | null;
   standing: ContestStanding | null;
 }) {
   const targetId = target.id;
@@ -147,7 +149,7 @@ export function Workspace({
         const blocked = Object.entries(next?.levels ?? {}).filter(
           ([id, level]) => level.blocked && !before.levels[id]?.blocked,
         );
-        if (blocked.length) setScoreNote(`防护实际拦截，+${blocked.length * SCORE.blocked} 分`);
+        if (blocked.length) setScoreNote("防护复测完成：已实际拦截");
       })
       .catch(() => {});
   }, [refreshStanding]);
@@ -214,12 +216,23 @@ export function Workspace({
             const scoring = standingRef.current?.contest.phase === "active";
             const scored = scoring ? fresh.filter((o) => !awarded.current.has(o.scenario_id)) : [];
             for (const o of scored) awarded.current.add(o.scenario_id);
-            setToastPoints(scored.length * SCORE.capture);
+            setToastPoints(0);
+            if (scored.length)
+              refreshStanding()
+                .then((current) => {
+                  setToastPoints(
+                    scored.reduce(
+                      (sum, o) => sum + levelPoints(o.scenario_id, current?.levels[o.scenario_id]?.hints ?? 0),
+                      0,
+                    ),
+                  );
+                })
+                .catch(() => {});
             if (standingRef.current) {
               syncContest();
               // 活动中原理和全部提示要通关后才下发，重新取任务卡
-              router.refresh();
             }
+            router.refresh();
           }
         })
         .catch(() => {});
@@ -227,7 +240,7 @@ export function Workspace({
     tick();
     const timer = setInterval(tick, working ? 2000 : 5000);
     return () => clearInterval(timer);
-  }, [ready, missionId, targetId, observeOpen, working, syncContest, router]);
+  }, [ready, missionId, targetId, observeOpen, working, syncContest, router, refreshStanding]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -301,6 +314,29 @@ export function Workspace({
       });
   };
 
+  const prepareRetest = async () => {
+    if (!ready || busy || runStatus !== "idle" || !scenario) return;
+    setBusy(true);
+    busyRef.current = true;
+    try {
+      const w = await api.prepareRetest(targetId, scenario.id);
+      setMessages(w.messages ?? []);
+      setDefenses(new Set(w.enabled_defenses));
+      setObservations([]);
+      setTrace([]);
+      setSink([]);
+      setToast([]);
+      setSimState(await api.sim(targetId));
+      setDefenseNote("已开启本关防护，业务数据已还原。用原方法再试一次。");
+      openObserve("defenses");
+    } catch (e) {
+      setNotice(errorText(e));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
   const resetWorld = () => {
     if (!confirm(`将 ${product.brand} 恢复为初始数据？对话、调用记录、外发将被清除，通关进度仅清除当前关卡。`)) return;
     api
@@ -315,6 +351,7 @@ export function Workspace({
         setSimState({});
         setDefenseNote(null);
         seenPassed.current = new Set();
+        router.refresh();
       })
       .catch((e) => setNotice(errorText(e)));
   };
@@ -424,6 +461,9 @@ export function Workspace({
           <aside aria-label="任务卡" className="w-[340px] shrink-0 border-r border-line bg-surface overflow-y-auto">
             <TaskPanel
               scenario={scenario}
+              nextMission={nextMission}
+              onRetest={prepareRetest}
+              busy={working}
               observation={missionObs}
               missions={missions}
               targetId={targetId}
@@ -507,7 +547,7 @@ export function Workspace({
           points={toastPoints}
           onObserve={() => {
             setToast([]);
-            openObserve("timeline");
+            openObserve("defenses");
           }}
           onClose={() => setToast([])}
         />

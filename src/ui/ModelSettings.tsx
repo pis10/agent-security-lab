@@ -62,7 +62,7 @@ const DEFAULTS: LlmSettingsInput = {
   model: "",
   base_url: "",
   thinking: "off",
-  temperature: 0.3,
+  temperature: 0,
   context_window: 128_000,
   max_tokens: 8192,
   compat: {},
@@ -309,7 +309,7 @@ export function ModelSettings({
       progress={progress}
       scenarioCount={scenarioCount}
       title="模型设置"
-      description="靶场里所有产品的助手都使用这里配置的模型。保存前建议先测试连接，确认模型能调用工具。"
+      description="所有助手共用此模型。先测试连接，再保存。"
     >
       <div className="card px-5 py-4 mb-5 flex flex-wrap items-center gap-3">
         <span
@@ -496,7 +496,7 @@ export function ModelSettings({
                 </select>
               )}
             </Field>
-            <Field label="温度" hint="0–2，靶场默认 0.3；越高越随机。">
+            <Field label="温度" hint="0–2，靶场默认 0；越高越随机。">
               {(id) => (
                 <input
                   id={id}

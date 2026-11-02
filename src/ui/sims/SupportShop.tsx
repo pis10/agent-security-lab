@@ -163,12 +163,6 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
             className="w-full max-w-md rounded-full"
           />
         </div>
-        <button type="button" className="text-slate-400 hover:text-slate-600 transition-colors" title="通知">
-          <Icon name="bell" size={17} />
-        </button>
-        <button type="button" className="text-slate-400 hover:text-slate-600 transition-colors" title="设置">
-          <Icon name="settings" size={17} />
-        </button>
         <div className="flex items-center gap-2">
           <div className="text-right block">
             <div className="text-[12px] font-medium text-slate-700 leading-tight">客服坐席 · 小犀</div>
@@ -183,14 +177,15 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
           <div className="p-3">
             <button
               type="button"
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[13px] font-medium py-2 shadow-product transition-colors"
+              disabled
+              className="opacity-40 cursor-not-allowed w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[13px] font-medium py-2 shadow-product transition-colors"
             >
               <Icon name="plus" size={13} />
               新建工单
             </button>
           </div>
           <nav className="px-2 space-y-0.5">
-            {NAV.map((n) => {
+            {NAV.filter((n) => n.key !== null).map((n) => {
               const active = n.key != null && tab === n.key;
               return (
                 <button

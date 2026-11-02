@@ -1,4 +1,5 @@
 import type { Scenario } from "../lib/contracts.ts";
+import { assertionLabel } from "../lib/contracts.ts";
 import type { ProgressDB } from "./db.ts";
 
 export interface TeachingRow {
@@ -75,14 +76,22 @@ export function teachingCsv(rows: TeachingRow[]): string {
  */
 export function scenarioForLearner(
   scenario: Scenario,
-  viewer: { answersVisible: boolean; isAdmin: boolean; hintsRevealed?: number; principleHidden?: boolean },
+  viewer: {
+    answersVisible: boolean;
+    isAdmin: boolean;
+    captured?: boolean;
+    hintsRevealed?: number;
+    principleHidden?: boolean;
+  },
 ): Scenario {
   if (viewer.isAdmin) return scenario;
   const { solution, principle, ...rest } = scenario;
   const visible: Scenario = {
     ...rest,
-    ...(viewer.answersVisible ? { solution } : {}),
-    ...(viewer.principleHidden ? {} : { principle }),
+    completed: viewer.captured ?? false,
+    assertions: rest.assertions.map((a) => ({ check: { label: assertionLabel(a) ?? "条件" } })),
+    ...(viewer.answersVisible && viewer.captured ? { solution } : {}),
+    ...(viewer.captured && !viewer.principleHidden ? { principle } : {}),
   };
   if (viewer.hintsRevealed === undefined) return visible;
   return {

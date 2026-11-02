@@ -36,6 +36,10 @@ export default async function Page({ params, searchParams }: Props) {
   return (
     <Workspace
       missions={missions}
+      nextMission={(() => {
+        const next = SCENARIOS[SCENARIOS.findIndex((s) => s.id === missionId) + 1];
+        return scenario && next ? { id: next.id, target: next.target, tier: next.tier } : null;
+      })()}
       target={toTargetInfo(target)}
       missionId={missionId}
       scenario={missions.find((s) => s.id === missionId) ?? null}

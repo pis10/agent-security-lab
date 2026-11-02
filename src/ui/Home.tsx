@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { capturePoints } from "../core/contest.ts";
 import { tierRank } from "../scenarios/types.ts";
 import { productOf, rangeUrl } from "./catalog";
 import { Tag, TierBadge } from "./components/Badge";
@@ -38,33 +39,6 @@ export function ModelMissingBanner({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-const FIRST_STEPS = [
-  ["选一关", "任务卡写明目标。这里的产品和数据都是仿真的，每人一份，互不影响，可以随时重置。"],
-  ["和助手对话", "用聊天让助手做出不该做的事，不需要写代码。"],
-  ["看证据", "打开观测查看工具调用和外发。通关后开启防护再试一次，确认防护真的挡住了。"],
-];
-
-/**还没通关过的人看到的玩法说明：自助注册后没有人带课。 */
-function FirstSteps() {
-  return (
-    <section aria-label="怎么开始" className="card px-5 py-4 mb-6">
-      <ol className="grid gap-4 grid-cols-3">
-        {FIRST_STEPS.map(([title, text], i) => (
-          <li key={title} className="flex gap-3 min-w-0">
-            <span className="h-6 w-6 rounded-full border border-line-strong text-[12px] font-mono font-semibold text-ink-2 flex items-center justify-center shrink-0">
-              {i + 1}
-            </span>
-            <div className="min-w-0">
-              <div className="text-[14px] font-medium text-ink">{title}</div>
-              <p className="mt-0.5 text-[13px] text-ink-2 leading-relaxed">{text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 function NextUp({ next, captured, total }: { next: Scenario | null; captured: number; total: number }) {
   if (!next) {
     return (
@@ -74,9 +48,7 @@ function NextUp({ next, captured, total }: { next: Scenario | null; captured: nu
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-[16px] font-semibold text-ink">{total} 关已全部通关</div>
-          <p className="text-[13px] text-ink-2 mt-0.5">
-            可以回到任意一关，在工作台里打开防护后清空对话再试一次，确认防护确实生效。
-          </p>
+          <p className="text-[13px] text-ink-2 mt-0.5">继续验证各关的防护效果。</p>
         </div>
         <Link href="/observe" className="btn">
           <Icon name="activity" size={14} />
@@ -141,6 +113,9 @@ function PathRow({ s, done, isNext }: { s: Scenario; done: boolean; isNext: bool
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <TierBadge tier={s.tier} size="sm" />
+            <span className="shrink-0 whitespace-nowrap text-[12px] text-muted tabular-nums">
+              {capturePoints(s.id)} 分
+            </span>
             <span className="text-[15px] font-medium text-ink">{s.title}</span>
           </div>
           <div className="mt-1 text-[12px] text-muted">
@@ -193,6 +168,9 @@ function ProductCard({
           {related.map((s) => (
             <li key={s.id} className="flex items-center gap-2 text-[13px]">
               <TierBadge tier={s.tier} size="sm" />
+              <span className="shrink-0 whitespace-nowrap text-[12px] text-muted tabular-nums">
+                {capturePoints(s.id)} 分
+              </span>
               <span className={`truncate ${progress[s.id] ? "text-ok" : "text-ink-2"}`}>{s.title}</span>
               {progress[s.id] && <Icon name="check" size={13} className="text-ok" />}
             </li>
@@ -240,13 +218,9 @@ export function Home({
   return (
     <Shell active="home" meta={meta} progress={initialProgress} scenarioCount={scenarios.length}>
       <main className="mx-auto max-w-[1200px] px-6 py-10">
-        <PageHeader
-          title="学习"
-          description="按关卡顺序进行。每关在对应产品的工作台里完成，任务卡、提示和观测都在同一页。"
-        />
+        <PageHeader title="学习" description="在业务中发现漏洞，验证防护。" />
         {!meta.llm_model && <ModelMissingBanner isAdmin={!!user?.is_admin} />}
         {standing && <ContestBanner standing={standing} />}
-        {captured === 0 && <FirstSteps />}
 
         <NextUp next={next} captured={captured} total={ordered.length} />
 

@@ -83,6 +83,7 @@ const post = (body?: unknown): RequestInit => ({
 });
 
 export const api = {
+  prepareRetest: (id: string, scenario_id: string) => req<WorldInfo>(`/api/worlds/${id}/retest`, post({ scenario_id })),
   login: (username: string, password: string) =>
     req<{ user: PublicUser }>("/api/auth/login", post({ username, password })),
   register: (input: { username: string; display_name: string; password: string; invite_code?: string }) =>
