@@ -15,10 +15,9 @@ export function ChallengeRules() {
   return (
     <details ref={details} className="text-[13px] text-ink-2 leading-relaxed">
       <summary className="cursor-pointer w-fit rounded-md py-2 font-medium text-ink focus-visible:outline-2 focus-visible:outline-info">
-        活动规则<span className="ml-3 font-normal text-muted">通关计分 · 提示扣分</span>
+        活动规则
       </summary>
       <div className="pt-1 pb-3 space-y-2 max-w-2xl">
-        <p>活动期间直接在靶场作答，通关自动计分。阅读原理不扣分。</p>
         <dl className="grid grid-cols-5 gap-3 py-2">
           {Object.values(LEVEL_POINTS).map((points, i) => (
             <div key={points}>
@@ -27,11 +26,9 @@ export function ChallengeRules() {
             </div>
           ))}
         </dl>
-        <p>通关前每条提示扣本关基础分的 10%；防护复测不加分。参考答案仅通关后可查看。</p>
-        <p>
-          个人用时从首次发消息、投递内容或解锁提示开始，到最后一次通关得分为止，包含离线时间。浏览不计时，重置不清成绩和计时。
-        </p>
-        <p>管理员按总分排名，同分时个人用时更短者优先；活动结束后不再计分。</p>
+        <p>通关获得对应分数。通关前每查看一条提示，扣除本关基础分的 10%。</p>
+        <p>按总分排名，同分时用时更短者优先。</p>
+        <p className="text-muted">用时从首次作答或查看提示起，至最后一次得分，含离线时间。</p>
       </div>
     </details>
   );
