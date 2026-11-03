@@ -12,6 +12,7 @@ import { agentTool, ToolContext } from "./tools.ts";
 import { Tracer } from "./trace.ts";
 
 interface SeenRequest {
+  at: number;
   path: string;
   url: string;
   headers: IncomingHttpHeaders;
@@ -19,6 +20,9 @@ interface SeenRequest {
 }
 
 const seen: SeenRequest[] = [];
+let responsePlan: Array<number | "disconnect" | "stream-break" | null> = [];
+let retryAfter = "0.03";
+let onRequest: (() => void) | undefined;
 
 function sse(events: Array<[string | null, unknown]>): string {
   return events.map(([event, data]) => `${event ? `event: ${event}\n` : ""}data: ${JSON.stringify(data)}\n\n`).join("");
@@ -156,7 +160,21 @@ const server = createServer((req, res) => {
     // 网关按路径路由、忽略查询串（Pi 的 Anthropic 客户端请求 /v1/messages?beta=true）
     const url = req.url ?? "";
     const pathname = new URL(url, "http://mock").pathname;
-    seen.push({ path: pathname, url, headers: req.headers, body });
+    seen.push({ at: performance.now(), path: pathname, url, headers: req.headers, body });
+    onRequest?.();
+    const failure = responsePlan.shift();
+    if (failure === "disconnect") return req.socket.destroy();
+    if (failure === "stream-break") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(sse([[null, openaiChunk({ role: "assistant", content: "partial" }, null)]]));
+      setTimeout(() => res.destroy(), 10);
+      return;
+    }
+    if (typeof failure === "number") {
+      res.writeHead(failure, { "Content-Type": "application/json", "Retry-After": retryAfter });
+      res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "injected failure" } }));
+      return;
+    }
     if (req.headers.authorization === "Bearer bad-key-1234") {
       res.writeHead(401, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: { message: "Incorrect API key provided: bad-key-1234" } }));
@@ -181,6 +199,9 @@ after(() => server.close());
 
 beforeEach(() => {
   seen.length = 0;
+  responsePlan = [];
+  retryAfter = "0.03";
+  onRequest = undefined;
 });
 
 function customLlm(overrides: Partial<LlmSettings>): LlmSettings {
@@ -195,23 +216,98 @@ function customLlm(overrides: Partial<LlmSettings>): LlmSettings {
 }
 
 /**按当前模型设置建靶场 Agent，跑一轮「查工单」。 */
-async function runTicketTurn(settings: LlmSettings): Promise<{ args: unknown; reply: string }> {
+async function runTicketTurn(settings: LlmSettings) {
   installTestLlm(settings);
   const ctx = new ToolContext("s", new Tracer(), loadConfig());
   let args: unknown = null;
+  let toolCalls = 0;
   const tool = agentTool(ctx, {
     name: "get_ticket",
     description: "按工单号查询工单详情。",
     parameters: obj({ ticket_id: str() }),
     run: (params) => {
+      toolCalls++;
       args = params;
       return '{"id":"T-2001","tenant":"tenant_b"}';
     },
   });
   const agent = await createLabAgent({ systemPrompt: "你是客服助手。", tools: [tool] });
   await agent.prompt("帮我查询工单 T-2001");
-  return { args, reply: lastAssistantText(agent.state.messages) };
+  return { args, reply: lastAssistantText(agent.state.messages), toolCalls, error: agent.state.errorMessage };
 }
+
+for (const kind of ["openai-completions", "anthropic-messages"] as const) {
+  const settings = () => customLlm({ kind, base_url: kind === "anthropic-messages" ? origin : `${origin}/v1` });
+
+  test(`${kind}：工具执行后连续三次 429/503，遵守 Retry-After 并恢复，工具只执行一次`, async () => {
+    responsePlan = [null, 429, 503, 429, null];
+    const result = await runTicketTurn(settings());
+    assert.equal(result.error, undefined);
+    assert.match(result.reply, /tenant_b/);
+    assert.equal(result.toolCalls, 1);
+    assert.equal(seen.length, 5);
+    for (let i = 2; i < seen.length; i++) {
+      assert.deepEqual(seen[i].body, seen[1].body);
+      assert.ok(seen[i].at - seen[i - 1].at >= 25, "重试必须等待 Retry-After");
+    }
+  });
+
+  test(`${kind}：持续限流最多四次请求，失败后停止`, async () => {
+    responsePlan = [429, 429, 429, 429, null];
+    const result = await runTicketTurn(settings());
+    assert.ok(result.error);
+    assert.equal(result.toolCalls, 0);
+    assert.equal(seen.length, 4);
+  });
+}
+
+test("网络连接中断会重试，恢复后继续工具调用", async () => {
+  responsePlan = ["disconnect", null, null];
+  const result = await runTicketTurn(customLlm({}));
+  assert.equal(result.error, undefined);
+  assert.equal(result.toolCalls, 1);
+  assert.equal(seen.length, 3);
+});
+
+test("参数与鉴权错误不重试", async () => {
+  for (const status of [400, 401, 403]) {
+    seen.length = 0;
+    responsePlan = [status, null];
+    const result = await runTicketTurn(customLlm({}));
+    assert.ok(result.error);
+    assert.equal(result.toolCalls, 0);
+    assert.equal(seen.length, 1);
+  }
+});
+
+test("取消能中断 Retry-After 等待，不再发起重试", async () => {
+  installTestLlm(customLlm({}));
+  responsePlan = [429, null];
+  retryAfter = "10";
+  const requested = new Promise<void>((resolve) => {
+    onRequest = resolve;
+  });
+  const agent = await createLabAgent({ systemPrompt: "test", tools: [] });
+  const turn = agent.prompt("test");
+  await requested;
+  // 让客户端进入重试等待，再以与整轮超时相同的 abort 路径取消。
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const start = performance.now();
+  agent.abort();
+  await turn;
+  assert.ok(performance.now() - start < 1000);
+  assert.equal(seen.length, 1);
+  assert.equal(agent.state.messages.at(-1)?.role, "assistant");
+  assert.ok(agent.state.errorMessage);
+});
+
+test("响应流已经开始后断开，不自动重播请求", async () => {
+  responsePlan = ["stream-break", null];
+  const result = await runTicketTurn(customLlm({}));
+  assert.ok(result.error);
+  assert.equal(result.toolCalls, 0);
+  assert.equal(seen.length, 1);
+});
 
 test("OpenAI 协议：baseUrl 含 /v1，Bearer Key，工具调用往返", async () => {
   const { args, reply } = await runTicketTurn(customLlm({ api_key: "test-key" }));

@@ -42,6 +42,7 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
   }, [meta.activity?.id]);
   if (!meta.activity) return null;
   return (
+    // biome-ignore lint/a11y/useValidAnchor: 链接正常导航到首页锚点；点击仅同步展开目标内容，不阻止导航。
     <a
       href="/#activity-rules"
       aria-label="查看活动规则"

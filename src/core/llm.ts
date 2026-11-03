@@ -36,6 +36,9 @@ export const CUSTOM_PROVIDER = "custom";
 /**不校验 Key 的服务（如未开 --api-key 的 vLLM）。Pi 要求有凭据，用占位值，服务端忽略。 */
 export const KEYLESS_API_KEY = "EMPTY";
 
+/**首次请求失败后由 Pi 在请求层最多重试三次，不重跑 Agent 或已完成的工具。 */
+const MODEL_MAX_RETRIES = 3;
+
 const CUSTOM_APIS = {
   "openai-completions": openAICompletionsApi(),
   "anthropic-messages": anthropicMessagesApi(),
@@ -265,7 +268,7 @@ export interface LlmSnapshot {
   models: MutableModels;
   model: Model<Api>;
   thinkingLevel: ModelThinkingLevel;
-  requestOptions: { apiKey?: string; temperature: number };
+  requestOptions: { apiKey?: string; temperature: number; maxRetries: number };
 }
 
 /**一次读取配置与目录；异步校验认证期间也不混入管理员的新设置。 */
@@ -286,7 +289,7 @@ export async function snapshotLlm(signal?: AbortSignal): Promise<LlmSnapshot> {
     models: current.models,
     model,
     thinkingLevel: settings.thinking,
-    requestOptions: { ...(apiKey ? { apiKey } : {}), temperature: settings.temperature },
+    requestOptions: { ...(apiKey ? { apiKey } : {}), temperature: settings.temperature, maxRetries: MODEL_MAX_RETRIES },
   };
 }
 
@@ -358,6 +361,7 @@ export async function testLlm(settings: LlmSettings, timeoutMs = 30_000): Promis
       {
         ...(apiKey ? { apiKey } : {}),
         temperature: settings.temperature,
+        maxRetries: MODEL_MAX_RETRIES,
         reasoning: settings.thinking === "off" ? undefined : settings.thinking,
         signal: AbortSignal.timeout(timeoutMs),
       },
