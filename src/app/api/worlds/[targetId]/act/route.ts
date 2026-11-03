@@ -16,7 +16,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ targetId: stri
     const user = await requireUser();
     const { targetId } = await ctx.params;
     const body = await parseBody(req, ActBody);
-    const result = await requestWorldManager(req, user.id).act(user.id, targetId, body.action, body.args);
+    const result = await requestWorldManager(req).act(user.id, targetId, body.action, body.args);
     return Response.json(result);
   });
 }

@@ -1,15 +1,12 @@
 import { ActivityBody } from "@/activities/http.ts";
 import { getActivityStore } from "@/activities/store.ts";
-import { assertSameOrigin, requireAdmin, requireUser } from "@/lib/auth.ts";
+import { assertSameOrigin, requireAdmin } from "@/lib/auth.ts";
 import { handleRoute, parseBody } from "@/lib/http.ts";
 export const dynamic = "force-dynamic";
 export async function GET() {
   return handleRoute(async () => {
-    const user = await requireUser();
-    return Response.json(
-      { activities: getActivityStore().entries(user.id) },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    await requireAdmin();
+    return Response.json({ activities: getActivityStore().list() }, { headers: { "Cache-Control": "no-store" } });
   });
 }
 export async function POST(req: Request) {

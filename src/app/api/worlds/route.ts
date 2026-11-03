@@ -7,6 +7,6 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   return handleRoute(async () => {
     const user = await requireUser();
-    return Response.json(requestWorldManager(req, user.id).list(user.id));
+    return Response.json(requestWorldManager(req).list(user.id));
   });
 }

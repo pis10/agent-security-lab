@@ -8,10 +8,10 @@ import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
 import { PageHeader, Shell } from "../components/Shell";
 import { useSessionUser } from "../session";
-import type { ActivityEntry, Meta } from "../types";
+import type { Activity, Meta } from "../types";
 import { ActivityForm } from "./ActivityForm";
 import { useActivityRefresh } from "./useActivityRefresh";
-export function Activities({ initial, meta }: { initial: ActivityEntry[]; meta: Meta }) {
+export function Activities({ initial, meta }: { initial: Activity[]; meta: Meta }) {
   useActivityRefresh();
   const user = useSessionUser();
   const router = useRouter();
@@ -72,7 +72,7 @@ export function Activities({ initial, meta }: { initial: ActivityEntry[]; meta: 
                 <LocalTime ts={a.ends_at} />
               </div>
               <div className="mt-5 flex justify-between items-center text-[13px]">
-                <span className="text-muted">{a.joined ? "已参加" : ""}</span>
+                <span />
                 <span className="flex gap-1 items-center text-brand">
                   查看活动
                   <Icon name="arrow-right" size={14} />

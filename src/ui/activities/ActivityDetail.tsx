@@ -7,13 +7,13 @@ import { PhaseTag } from "../components/Activity";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
 import { PageHeader, Shell } from "../components/Shell";
-import type { ActivityEntry, Meta, Scenario } from "../types";
+import type { Activity, Meta, Scenario } from "../types";
 import { ActivityForm } from "./ActivityForm";
 import { ChallengeView } from "./ChallengeView";
 import { useActivityRefresh } from "./useActivityRefresh";
 
 /**各活动类型提供自己的场内界面，活动列表与管理外壳保持通用。 */
-const VIEWS: Record<string, ComponentType<{ activity: ActivityEntry; scenarios: Scenario[]; isAdmin: boolean }>> = {
+const VIEWS: Record<string, ComponentType<{ activity: Activity; scenarios: Scenario[]; isAdmin: boolean }>> = {
   challenge: ChallengeView,
 };
 export function ActivityDetail({
@@ -23,7 +23,7 @@ export function ActivityDetail({
   hasParticipants,
   meta,
 }: {
-  activity: ActivityEntry;
+  activity: Activity;
   scenarios: Scenario[];
   isAdmin: boolean;
   hasParticipants: boolean;

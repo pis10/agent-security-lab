@@ -37,9 +37,9 @@ export const PRODUCTS: Record<string, ProductMeta> = {
   },
 };
 
-export function rangeUrl(targetId: string, missionId?: string, activityId?: number) {
+export function rangeUrl(targetId: string, missionId?: string) {
   const q = missionId ? `?mission=${encodeURIComponent(missionId)}` : "";
-  return `/range/${targetId}${q}${activityId ? `${q ? "&" : "?"}activity=${activityId}` : ""}`;
+  return `/range/${targetId}${q}`;
 }
 
 export function observeUrl(targetId: string) {

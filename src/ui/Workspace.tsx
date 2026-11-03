@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createWorldApi, errorText } from "./api";
 import { productOf } from "./catalog";
+import { ActivityStatus } from "./components/ActivityStatus";
 import { ModelBadge, Tag, TierBadge } from "./components/Badge";
 import { CaptureToast } from "./components/CaptureToast";
 import { ExternalMailDialog } from "./components/ExternalMailDialog";
@@ -326,7 +327,7 @@ export function Workspace({
       <header className="h-14 shrink-0 bg-surface border-b border-line px-4 flex items-center gap-3">
         <BrandMark compact />
         <nav aria-label="位置" className="flex items-center gap-1.5 min-w-0 text-[13px]">
-          <Link href={activity ? `/activities/${activity.id}` : "/"} className="text-muted hover:text-ink">
+          <Link href="/" className="text-muted hover:text-ink">
             {activity?.title ?? "学习"}
           </Link>
           <Icon name="chevron-right" size={13} className="text-line-strong shrink-0" />
@@ -340,6 +341,7 @@ export function Workspace({
           )}
         </nav>
         <span className="flex-1" />
+        <ActivityStatus meta={meta} />
         <RunChip status={runStatus} />
         {missionObs?.passed && (
           <Tag tone="ok" icon="flag">
@@ -401,7 +403,7 @@ export function Workspace({
           <Icon name="refresh" size={13} />
           <span className="inline">重置</span>
         </button>
-        <UserMenu />
+        <UserMenu inActivity={!!activity} />
       </header>
 
       <div className="flex-1 min-h-0 flex relative">

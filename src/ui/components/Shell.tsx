@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, onProgressChanged } from "../api";
 import { useSessionUser } from "../session";
 import type { Meta, ProgressMap } from "../types";
+import { ActivityStatus } from "./ActivityStatus";
 import { ModelBadge } from "./Badge";
 import { Icon } from "./Icon";
 import { UserMenu } from "./UserMenu";
@@ -30,9 +31,9 @@ export function MainNav({ active }: { active?: AppSection }) {
   const items: { to: string; id: AppSection; label: string }[] = [
     { to: "/", id: "home", label: "学习" },
     { to: "/observe", id: "observe", label: "观测" },
-    { to: "/activities", id: "activities", label: "活动" },
   ];
   if (user?.is_admin) {
+    items.push({ to: "/activities", id: "activities", label: "活动" });
     items.push({ to: "/admin", id: "admin", label: "管理" });
   }
   return (
@@ -57,7 +58,7 @@ export function MainNav({ active }: { active?: AppSection }) {
 }
 
 /**登录者的进度：首屏用服务端数据，之后随通关事件刷新。 */
-export function useLiveProgress(initial: ProgressMap): ProgressMap {
+export function useLiveProgress(initial: ProgressMap, activityId?: number): ProgressMap {
   const [progress, setProgress] = useState(initial);
   useEffect(() => {
     setProgress(initial);
@@ -65,11 +66,11 @@ export function useLiveProgress(initial: ProgressMap): ProgressMap {
   useEffect(() => {
     return onProgressChanged(() => {
       api
-        .progress()
+        .progress(activityId)
         .then(setProgress)
         .catch(() => {});
     });
-  }, []);
+  }, [activityId]);
   return progress;
 }
 
@@ -81,10 +82,11 @@ export function Shell({ children, active, meta }: { children: ReactNode; active?
           <BrandMark />
           <MainNav active={active} />
           <span className="flex-1" />
+          <ActivityStatus meta={meta} />
           <span className="inline-flex">
             <ModelBadge model={meta.llm_model} />
           </span>
-          <UserMenu />
+          <UserMenu inActivity={!!meta.activity} />
         </div>
       </header>
       {children}

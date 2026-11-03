@@ -19,7 +19,7 @@ function MenuLink({ href, icon, children }: { href: string; icon: string; childr
 }
 
 /**顶栏账号菜单：改密、重置本人进度、退出。管理入口在主导航。 */
-export function UserMenu() {
+export function UserMenu({ inActivity = false }: { inActivity?: boolean }) {
   const user = useSessionUser();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -86,10 +86,12 @@ export function UserMenu() {
           <MenuLink href="/account/password" icon="key">
             修改密码
           </MenuLink>
-          <button type="button" className={ITEM} onClick={resetMine}>
-            <Icon name="refresh" size={14} className="text-muted" />
-            重置日常练习
-          </button>
+          {!inActivity && (
+            <button type="button" className={ITEM} onClick={resetMine}>
+              <Icon name="refresh" size={14} className="text-muted" />
+              重置日常练习
+            </button>
+          )}
           <div className="border-t border-line my-1.5" />
           <button type="button" className={ITEM} onClick={logout}>
             <Icon name="log-out" size={14} className="text-muted" />

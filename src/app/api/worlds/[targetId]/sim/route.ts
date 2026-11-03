@@ -8,7 +8,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ targetId: strin
   return handleRoute(async () => {
     const user = await requireUser();
     const { targetId } = await ctx.params;
-    const world = await requestWorldManager(req, user.id).ensure(user.id, targetId);
+    const world = await requestWorldManager(req).ensure(user.id, targetId);
     return Response.json((await world.target.simState(world.ctx)) ?? {});
   });
 }

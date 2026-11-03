@@ -36,9 +36,12 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
   };
   return {
     hooks: {
-      guard: (userId) => activities.requireParticipant(id, userId),
+      guard: () => {
+        activities.requireOpen(id);
+      },
       onAttempt: (userId) => {
-        activities.requireParticipant(id, userId);
+        activities.requireOpen(id);
+        activities.recordParticipation(id, userId);
         scores.startAttempt(id, userId);
       },
       onCapture: (userId, scenarioId) => {
@@ -64,8 +67,11 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
       });
     },
     hint: (scenario, userId, index) => {
-      activities.requireParticipant(id, userId);
-      if (!scores.scoresOf(id, userId)[scenario.id]?.captured_at) scores.startAttempt(id, userId);
+      activities.requireOpen(id);
+      if (!scores.scoresOf(id, userId)[scenario.id]?.captured_at) {
+        activities.recordParticipation(id, userId);
+        scores.startAttempt(id, userId);
+      }
       const revealed = scores.revealHint(id, userId, scenario.id, index, scenario.hints.length);
       return { hints: scenario.hints.slice(0, revealed), hints_locked: scenario.hints.length - revealed };
     },

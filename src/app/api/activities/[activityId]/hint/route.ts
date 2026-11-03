@@ -10,7 +10,7 @@ export async function POST(req: Request, ctx: ActivityRouteContext) {
     assertSameOrigin(req);
     const user = await requireUser();
     const id = await routeActivityId(ctx);
-    getActivityStore().requireParticipant(id, user.id);
+    getActivityStore().requireOpen(id);
     const body = await parseBody(req, z.object({ scenario_id: z.string().max(64), index: z.number().int().min(0) }));
     return Response.json(activityRuntime(id).module.hint(requireScenario(body.scenario_id), user.id, body.index));
   });

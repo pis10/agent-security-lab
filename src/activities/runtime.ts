@@ -1,6 +1,6 @@
 import path from "node:path";
 import { ProgressDB } from "../core/db.ts";
-import { BadRequestError } from "../core/errors.ts";
+import { ActivityChangedError, BadRequestError } from "../core/errors.ts";
 import { getWorldManager, type WorldManager } from "../world/manager.ts";
 import type { ActivityModule } from "./module.ts";
 import { activityModule } from "./registry.ts";
@@ -32,13 +32,18 @@ export function activityRuntime(id: number): { manager: WorldManager; module: Ac
   }
   return runtime;
 }
-/**显式请求上下文，不使用 cookie 或全局选择，多个标签页不会串场。 */
-export function requestWorldManager(req: Request, userId: number): WorldManager {
-  const raw = new URL(req.url).searchParams.get("activity");
-  if (raw === null) return getWorldManager();
-  const id = parseActivityId(raw);
-  getActivityStore().requireParticipant(id, userId);
-  return activityRuntime(id).manager;
+/**全站只有一个作答上下文；URL 参数不能选择练习或其他场次。 */
+export function currentRuntime() {
+  const activity = getActivityStore().active();
+  return activity
+    ? { activity, ...activityRuntime(activity.id) }
+    : { activity: null, manager: getWorldManager(), module: null };
+}
+export function requestWorldManager(req: Request): WorldManager {
+  const runtime = currentRuntime();
+  const expected = req.headers.get("X-ASL-Activity");
+  if (expected !== null && expected !== String(runtime.activity?.id ?? "practice")) throw new ActivityChangedError();
+  return runtime.manager;
 }
 export async function deleteAccountEverywhere(userId: number, removeAccount: () => void) {
   const activities = getActivityStore();

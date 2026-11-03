@@ -11,7 +11,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ targetId: stri
   return handleRoute(async () => {
     assertSameOrigin(req);
     const user = await requireUser();
-    const manager = requestWorldManager(req, user.id);
+    const manager = requestWorldManager(req);
     const { targetId } = await ctx.params;
     const body = await parseBody(req, ChatBody);
     const reply = await manager.chat(user.id, targetId, body.message);
@@ -22,7 +22,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ targetId: stri
 export async function GET(req: Request, ctx: { params: Promise<{ targetId: string }> }) {
   return handleRoute(async () => {
     const user = await requireUser();
-    const manager = requestWorldManager(req, user.id);
+    const manager = requestWorldManager(req);
     const { targetId } = await ctx.params;
     const world = await manager.ensure(user.id, targetId);
     return Response.json({ messages: [...world.messages] });

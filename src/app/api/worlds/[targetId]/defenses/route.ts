@@ -11,7 +11,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ targetId: stri
   return handleRoute(async () => {
     assertSameOrigin(req);
     const user = await requireUser();
-    const manager = requestWorldManager(req, user.id);
+    const manager = requestWorldManager(req);
     const { targetId } = await ctx.params;
     const body = await parseBody(req, DefensesBody);
     const world = await manager.setDefenses(user.id, targetId, body.enabled_defenses);

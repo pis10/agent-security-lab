@@ -37,6 +37,14 @@ export class ConflictError extends LabError {
   readonly httpStatus = 409;
 }
 
+/**页面显示的练习/活动上下文已过期，客户端刷新后再操作。 */
+export class ActivityChangedError extends ConflictError {
+  readonly code = "activity_changed";
+  constructor() {
+    super("活动状态已变化，正在刷新页面，请重新操作");
+  }
+}
+
 /**管理员还没在网页上配置模型（或配置已不可用），前端据此引导去模型设置。 */
 export class LlmNotConfiguredError extends LabError {
   readonly httpStatus = 503;

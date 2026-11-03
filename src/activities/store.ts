@@ -1,8 +1,8 @@
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { connect, RUNTIME_DIR } from "../core/db.ts";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../core/errors.ts";
-import type { Activity, ActivityEntry, ActivityInput } from "../lib/contracts.ts";
+import { BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
+import type { Activity, ActivityInput } from "../lib/contracts.ts";
 import { ACTIVITY_TYPES, activityPhase } from "./catalog.ts";
 
 /**活动容器只管理类型、场次、时间和参与者，不包含玩法规则。 */
@@ -56,16 +56,20 @@ export class ActivityStore {
     if (!row) throw new NotFoundError("活动不存在");
     return this.parse(row, now);
   }
-  entries(userId: number): ActivityEntry[] {
-    const joined = new Set(
-      this.withDb((db) =>
-        db
-          .prepare("SELECT activity_id FROM participants WHERE user_id = ?")
-          .all(userId)
-          .map((r) => Number(r.activity_id)),
-      ),
-    );
-    return this.list().map((a) => ({ ...a, joined: joined.has(a.id) }));
+  active(now = Date.now() / 1000): Activity | null {
+    return this.list(now).find((a) => a.phase === "active") ?? null;
+  }
+  context(now = Date.now() / 1000) {
+    const list = this.list(now);
+    const activity = list.find((a) => a.phase === "active") ?? null;
+    const next_change_at = activity?.ends_at ?? list.find((a) => a.phase === "pending")?.starts_at ?? null;
+    return { activity, next_change_at };
+  }
+  private assertAvailable(db: DatabaseSync, input: ActivityInput, id = 0) {
+    const overlap = db
+      .prepare("SELECT title FROM activities WHERE id != ? AND starts_at < ? AND ends_at > ? LIMIT 1")
+      .get(id, input.ends_at, input.starts_at);
+    if (overlap) throw new ConflictError(`与活动「${String(overlap.title)}」时间重叠，请调整起止时间`);
   }
   private validate(input: ActivityInput) {
     if (!ACTIVITY_TYPES.some((t) => t.id === input.type)) throw new BadRequestError("请选择可用的活动类型");
@@ -80,11 +84,20 @@ export class ActivityStore {
   }
   create(input: ActivityInput): Activity {
     this.validate(input);
-    const result = this.withDb((db) =>
-      db
-        .prepare("INSERT INTO activities (type,title,starts_at,ends_at) VALUES (?,?,?,?)")
-        .run(input.type, input.title.trim(), input.starts_at, input.ends_at),
-    );
+    const result = this.withDb((db) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        this.assertAvailable(db, input);
+        const result = db
+          .prepare("INSERT INTO activities (type,title,starts_at,ends_at) VALUES (?,?,?,?)")
+          .run(input.type, input.title.trim(), input.starts_at, input.ends_at);
+        db.exec("COMMIT");
+        return result;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    });
     return this.get(Number(result.lastInsertRowid));
   }
   update(id: number, input: ActivityInput): Activity {
@@ -98,6 +111,7 @@ export class ActivityStore {
           throw new ConflictError("已有参与者，不能修改开始时间");
         if (old.phase === "ended" && input.ends_at > Date.now() / 1000)
           throw new ConflictError("活动已结束，请新建一场");
+        this.assertAvailable(db, input, id);
         db.prepare("UPDATE activities SET title=?, starts_at=?, ends_at=? WHERE id=?").run(
           input.title.trim(),
           input.starts_at,
@@ -128,17 +142,13 @@ export class ActivityStore {
       throw new ConflictError(activity.phase === "pending" ? "活动尚未开始" : "活动已结束");
     return activity;
   }
-  join(id: number, userId: number, now = Date.now() / 1000) {
+  recordParticipation(id: number, userId: number, now = Date.now() / 1000) {
     this.requireOpen(id, now);
     this.withDb((db) =>
       db
         .prepare("INSERT OR IGNORE INTO participants (activity_id,user_id,joined_at) VALUES (?,?,?)")
         .run(id, userId, now),
     );
-  }
-  requireParticipant(id: number, userId: number) {
-    this.requireOpen(id);
-    if (!this.joined(id, userId)) throw new ForbiddenError("请先从活动页进入本场活动");
   }
   deleteUser(userId: number) {
     this.withDb((db) => db.prepare("DELETE FROM participants WHERE user_id=?").run(userId));

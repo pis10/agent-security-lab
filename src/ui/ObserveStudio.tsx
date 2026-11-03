@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { tierRank } from "../scenarios/types.ts";
-import { ApiError, api, errorText } from "./api";
+import { ApiError, createWorldApi, errorText } from "./api";
 import { observeUrl, productOf, rangeUrl } from "./catalog";
 import { Tag, TierBadge } from "./components/Badge";
 import { DefenseToggles } from "./components/DefenseToggles";
@@ -65,6 +65,7 @@ export function ObserveStudio({
   meta: Meta;
   progress: ProgressMap;
 }) {
+  const api = useMemo(() => createWorldApi(meta.activity?.id), [meta.activity?.id]);
   const targetId = target.id;
   const product = productOf(targetId);
   const user = useSessionUser();
@@ -95,7 +96,7 @@ export function ObserveStudio({
     return () => {
       cancelled = true;
     };
-  }, [targetId]);
+  }, [targetId, api]);
 
   useEffect(() => {
     if (!ready) return;
@@ -114,7 +115,7 @@ export function ObserveStudio({
     tick();
     const timer = setInterval(tick, running ? 2000 : 5000);
     return () => clearInterval(timer);
-  }, [ready, targetId, running]);
+  }, [ready, targetId, running, api]);
 
   const toolCalls = useMemo(() => trace.filter((e) => e.kind === "tool_call").length, [trace]);
   const blocked = useMemo(() => trace.filter((e) => e.kind === "policy_blocked").length, [trace]);
@@ -135,7 +136,12 @@ export function ObserveStudio({
   };
 
   const resetWorld = () => {
-    if (!confirm(`将 ${product.brand} 恢复为初始数据？对话、调用记录、外发将被清除，通关进度仅清除当前关卡。`)) return;
+    if (
+      !confirm(
+        `将 ${product.brand} 恢复为初始数据？对话、调用记录、外发将被清除，${meta.activity ? "活动成绩与计时保留" : "通关进度仅清除当前关卡"}。`,
+      )
+    )
+      return;
     api
       .resetWorld(targetId, null)
       .then((w) => {

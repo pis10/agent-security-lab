@@ -192,7 +192,7 @@ export function Home({
   meta: Meta;
 }) {
   const user = useSessionUser();
-  const progress = useLiveProgress(initialProgress);
+  const progress = useLiveProgress(initialProgress, meta.activity?.id);
   const ordered = [...scenarios].sort((a, b) => tierRank(a.tier) - tierRank(b.tier));
   const captured = ordered.filter((s) => progress[s.id]).length;
   const next = ordered.find((s) => !progress[s.id]) ?? null;
@@ -205,7 +205,11 @@ export function Home({
   return (
     <Shell active="home" meta={meta}>
       <main className="mx-auto max-w-[1200px] px-6 py-10">
-        <PageHeader title="学习" description="在业务中发现漏洞，验证防护。" />
+        <PageHeader
+          eyebrow={meta.activity ? "闯关赛" : undefined}
+          title={meta.activity?.title ?? "学习"}
+          description={meta.activity ? undefined : "在业务中发现漏洞，验证防护。"}
+        />
         {!meta.llm_model && <ModelMissingBanner isAdmin={!!user?.is_admin} />}
 
         <NextUp next={next} captured={captured} total={ordered.length} />
@@ -214,7 +218,7 @@ export function Home({
           <section aria-labelledby="path-title" className="min-w-0">
             <div className="flex items-baseline justify-between mb-3">
               <h2 id="path-title" className="text-[16px] font-semibold text-ink">
-                学习路径
+                {meta.activity ? "挑战关卡" : "学习路径"}
               </h2>
               <span className="text-[13px] text-muted tabular-nums">
                 已通关 {captured}/{ordered.length}

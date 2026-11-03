@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ChallengeResults } from "../../activities/challenge/contracts.ts";
 import { capturePoints, formatElapsed } from "../../activities/challenge/scoring.ts";
@@ -9,22 +8,20 @@ import { rangeUrl } from "../catalog";
 import { TierBadge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
-import type { ActivityEntry, Scenario } from "../types";
+import type { Activity, Scenario } from "../types";
 import { ChallengeRules } from "./ChallengeRules";
 export function ChallengeView({
   activity,
   scenarios,
   isAdmin,
 }: {
-  activity: ActivityEntry;
+  activity: Activity;
   scenarios: Scenario[];
   isAdmin: boolean;
 }) {
-  const router = useRouter();
   const [tab, setTab] = useState("levels");
   const [data, setData] = useState<ChallengeResults | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!isAdmin || tab === "levels") return;
     let cancelled = false;
@@ -49,18 +46,6 @@ export function ChallengeView({
       clearInterval(timer);
     };
   }, [activity.id, isAdmin, tab]);
-  const join = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await api.joinActivity(activity.id);
-      router.refresh();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   const tabs = isAdmin
     ? [
         ["levels", "关卡"],
@@ -96,12 +81,6 @@ export function ChallengeView({
             <span className="text-[14px] text-ink-2">
               {scenarios.length} 个关卡 · {scenarios.reduce((sum, s) => sum + capturePoints(s.id), 0)} 分
             </span>
-            {!activity.joined && activity.phase === "active" && (
-              <button type="button" className="btn-primary" disabled={busy} onClick={join}>
-                {busy ? "进入中…" : "进入活动"}
-                <Icon name="arrow-right" size={14} />
-              </button>
-            )}
           </div>
           <div className="card divide-y divide-line">
             {scenarios.map((s) => (
@@ -113,8 +92,8 @@ export function ChallengeView({
                     {capturePoints(s.id)} 分{s.completed ? " · 已通关" : ""}
                   </p>
                 </div>
-                {activity.joined && activity.phase === "active" ? (
-                  <Link href={rangeUrl(s.target, s.id, activity.id)} className="btn btn-sm">
+                {activity.phase === "active" ? (
+                  <Link href={rangeUrl(s.target, s.id)} className="btn btn-sm">
                     {s.completed ? "再次演练" : "开始挑战"}
                     <Icon name="arrow-right" size={13} />
                   </Link>

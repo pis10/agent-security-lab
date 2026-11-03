@@ -55,6 +55,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
         window.location.href = "/account/password";
       }
     }
+    if (code === "activity_changed") window.location.reload();
     throw new ApiError(res.status, detail, code);
   }
   return res.json();
@@ -100,7 +101,6 @@ export const api = {
   createActivity: (input: ActivityInput) => req<{ activity: Activity }>("/api/activities", post(input)),
   updateActivity: (id: number, input: ActivityInput) =>
     req<{ activity: Activity }>(`/api/activities/${id}`, { method: "PUT", body: JSON.stringify(input) }),
-  joinActivity: (id: number) => req<{ ok: true }>(`/api/activities/${id}/join`, post()),
   activityResults: <T>(id: number) => req<T>(`/api/activities/${id}/results`),
   activityHint: (id: number, scenarioId: string, index: number) =>
     req<{ hints: string[]; hints_locked: number }>(
@@ -118,8 +118,9 @@ export const api = {
   adminDeleteUser: (userId: number) => req<{ ok: true }>(`/api/admin/users/${userId}`, { method: "DELETE" }),
   adminAction: (userId: number, action: "reset_password" | "disable" | "enable" | "grant_admin" | "revoke_admin") =>
     req<{ user: AdminUser; initial_password?: string }>(`/api/admin/users/${userId}`, post({ action })),
-  progress: () => req<ProgressMap>("/api/progress"),
-  ...createWorldApi(),
+  rangeContext: () => req<{ activity: Activity | null; next_change_at: number | null }>("/api/range-context"),
+  progress: (activityId?: number) =>
+    req<ProgressMap>("/api/progress", { headers: { "X-ASL-Activity": String(activityId ?? "practice") } }),
   resetAll: () =>
     req<{ ok: true }>("/api/reset", { method: "POST" }).then((body) => {
       notifyProgressChanged();
@@ -129,7 +130,10 @@ export const api = {
 
 export function createWorldApi(activityId?: number) {
   const worldReq = <T>(url: string, init?: RequestInit): Promise<T> =>
-    req<T>(activityId === undefined ? url : `${url}${url.includes("?") ? "&" : "?"}activity=${activityId}`, init);
+    req<T>(url, {
+      ...init,
+      headers: { "Content-Type": "application/json", "X-ASL-Activity": String(activityId ?? "practice") },
+    });
   return {
     prepareRetest: (id: string, scenario_id: string) =>
       worldReq<WorldInfo>(`/api/worlds/${id}/retest`, post({ scenario_id })),

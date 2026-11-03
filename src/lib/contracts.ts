@@ -3,6 +3,8 @@
 export interface Meta {
   /**当前模型 `provider/model`；null 表示管理员还没配置。 */
   llm_model: string | null;
+  activity?: Activity | null;
+  next_change_at?: number | null;
 }
 
 export interface DefenseInfo {
@@ -149,9 +151,6 @@ export interface ActivityInput {
   title: string;
   starts_at: number;
   ends_at: number;
-}
-export interface ActivityEntry extends Activity {
-  joined: boolean;
 }
 
 /**新密码最短长度，前后端共用。 */

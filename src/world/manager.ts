@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
+import { getActivityStore } from "../activities/store.ts";
 import {
   appendAssistantNote,
   attachTracer,
@@ -12,7 +13,7 @@ import {
   projectChat,
 } from "../core/agent.ts";
 import { ProgressDB, USERS_DIR } from "../core/db.ts";
-import { BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
+import { ActivityChangedError, BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
 import { requireLlm } from "../core/llm.ts";
 import { SINKS } from "../core/sinks.ts";
 import { defensesOf, ToolContext } from "../core/tools.ts";
@@ -427,7 +428,9 @@ export class WorldManager {
       return { world, turn };
     });
     try {
-      return await turn;
+      const reply = await turn;
+      this._options.hooks?.guard?.(userId);
+      return reply;
     } finally {
       this._turns.delete(world.key);
     }
@@ -520,6 +523,7 @@ export class WorldManager {
   }
 
   snapshot(world: World): WorldInfo {
+    this._options.hooks?.guard?.(world.userId);
     return this._snapshot(world);
   }
 
@@ -673,7 +677,13 @@ export class WorldManager {
 export function getWorldManager(): WorldManager {
   const g = globalThis as { __aslWorldManager?: WorldManager };
   if (!g.__aslWorldManager) {
-    g.__aslWorldManager = new WorldManager(loadConfig());
+    g.__aslWorldManager = new WorldManager(loadConfig(), {
+      hooks: {
+        guard: () => {
+          if (getActivityStore().active()) throw new ActivityChangedError();
+        },
+      },
+    });
   }
   return g.__aslWorldManager;
 }

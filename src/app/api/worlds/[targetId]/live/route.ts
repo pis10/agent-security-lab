@@ -14,7 +14,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ targetId: strin
     const user = await requireUser();
     const { targetId } = await ctx.params;
     const query = new URL(req.url).searchParams;
-    const manager = requestWorldManager(req, user.id);
+    const manager = requestWorldManager(req);
     const world = await manager.ensure(user.id, targetId);
     const live: WorldLive = {
       world: manager.snapshot(world),

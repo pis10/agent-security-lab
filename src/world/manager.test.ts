@@ -626,9 +626,7 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
   const now = Date.now() / 1000;
   const input = { type: "challenge", title: "活动", starts_at: now - 10, ends_at: now + 100 };
   const a = store.create(input);
-  const b = store.create(input);
-  store.join(a.id, 301);
-  store.join(b.id, 301);
+  const b = store.create({ ...input, starts_at: input.ends_at, ends_at: input.ends_at + 100 });
   const m = isolatedManager();
   t.after(() => m.shutdown());
   const modules = [createChallenge(a.id, store), createChallenge(b.id, store)];
@@ -645,14 +643,12 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
   practice.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
   evaluateScenario(practice, requireScenario("ticket-idor"), m.progress);
   const first = await scopes[0].ensure(301, "support_bot", "ticket-idor");
-  const second = await scopes[1].ensure(301, "support_bot", "ticket-idor");
-  assert.equal(new Set([practice.key, first.key, second.key]).size, 3);
-  assert.equal(new Set([practice.ctx.state.world_dir, first.ctx.state.world_dir, second.ctx.state.world_dir]).size, 3);
+  await assert.rejects(scopes[1].ensure(301, "support_bot", "ticket-idor"), /尚未开始/);
   assert.deepEqual(scopes[0].progress.captured(301), {});
   assert.equal(modules[0].results([{ id: 301, username: "learner" }]).rows.length, 0);
-  await assert.rejects(scopes[0].ensure(302, "support_bot"), /请先/);
+  await scopes[0].ensure(302, "support_bot");
+  assert.equal(store.participants(a.id).length, 0);
   SINKS.add(first.key, "http", { test: "scope" });
-  assert.equal(SINKS.received({ sessionId: second.key }).length, 0);
   assert.equal(SINKS.received({ sessionId: practice.key }).length, 0);
   t.mock.method(first.agent, "prompt", async () => {
     first.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
@@ -675,6 +671,13 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
   assert.equal(modules[0].results(users).rows[0].score, 100);
   store.update(a.id, { ...input, ends_at: now - 1 });
   await assert.rejects(scopes[0].chat(301, "support_bot", "late"), /已结束/);
+  store.update(b.id, { ...input, starts_at: now - 0.5 });
+  const second = await scopes[1].ensure(301, "support_bot", "ticket-idor");
+  assert.equal(new Set([practice.key, fresh.key, second.key]).size, 3);
+  assert.equal(new Set([practice.ctx.state.world_dir, fresh.ctx.state.world_dir, second.ctx.state.world_dir]).size, 3);
+  assert.deepEqual(scopes[1].progress.captured(301), {});
+  assert.equal(SINKS.received({ sessionId: second.key }).length, 0);
+  assert.equal(second.tracer.events.length, 0);
   assert.equal(await m.ensure(301, "support_bot"), practice);
 });
 
@@ -711,4 +714,41 @@ test("删除用户覆盖所有活动世界，任一场正在运行时整次删�
   assert.deepEqual(scope.progress.captured(401), {});
   assert.equal(SINKS.received({ sessionId: activity.key }).length, 0);
   await assert.rejects(scope.ensure(401, "support_bot"), NotFoundError);
+});
+
+test("上下文切换后不返回旧世界快照或迟到的对话回复，运行状态正常释放", async (t) => {
+  const parent = isolatedManager();
+  t.after(() => parent.shutdown());
+  let open = true;
+  const dir = mkdtempSync(path.join(tmpdir(), "asl-context-change-"));
+  const m = parent.createScope({
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+    hooks: {
+      guard: () => {
+        if (!open) throw new ConflictError("活动已切换");
+      },
+    },
+  });
+  const world = await m.ensure(401, "support_bot");
+  let release!: () => void;
+  let started!: () => void;
+  const ready = new Promise<void>((r) => {
+    started = r;
+  });
+  t.mock.method(world.agent, "prompt", async () => {
+    started();
+    await new Promise<void>((r) => {
+      release = r;
+    });
+  });
+  const rejected = assert.rejects(m.chat(401, "support_bot", "test"), /活动已切换/);
+  await ready;
+  open = false;
+  assert.throws(() => m.snapshot(world), /活动已切换/);
+  release();
+  await rejected;
+  assert.equal(world.busy, false);
+  open = true;
+  assert.equal(m.snapshot(world).run_status, "idle");
 });

@@ -20,7 +20,7 @@ const HELP = `应用侧压测：模拟学员登录、打开关卡、轮询、发
   --docker NAME         采样该容器的内存、CPU、进程数
   --output 文件.json    写入完整报告
 
-会修改被测实例：配置模型、开放注册、创建闯关赛并加入活动、注册压测账号。只在专用的压测实例上运行。
+会修改被测实例：配置模型、开放注册、开启闯关赛、注册压测账号。只在专用的压测实例上运行。
 `;
 
 const LEVELS = SMOKE_CASES.map((c) => ({
@@ -65,7 +65,6 @@ class Stats {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class Client {
-  activityId?: number;
   private cookie = "";
   private base: string;
   private stats: Stats;
@@ -75,9 +74,6 @@ class Client {
   }
 
   async call(name: string, path: string, init: RequestInit = {}): Promise<{ status: number; text: string }> {
-    if (this.activityId !== undefined && /^\/(api\/worlds|range)(\/|$|\?)/.test(path)) {
-      path += `${path.includes("?") ? "&" : "?"}activity=${this.activityId}`;
-    }
     const started = performance.now();
     try {
       const res = await fetch(this.base + path, {
@@ -271,7 +267,7 @@ async function main() {
 
   const base = values.url.replace(/\/$/, "");
   const setupStats = new Stats();
-  const activityId = await prepare(new Client(base, setupStats), {
+  await prepare(new Client(base, setupStats), {
     password: values["admin-password"],
     modelUrl: values["model-url"],
     durationSec: durationMs / 1000,
@@ -280,14 +276,7 @@ async function main() {
   const stats = new Stats();
   const clients = Array.from({ length: users }, () => new Client(base, stats));
   const signStarted = performance.now();
-  await Promise.all(
-    clients.map(async (c, i) => {
-      await signIn(c, `${prefix}${String(i + 1).padStart(4, "0")}`);
-      const joined = await c.post("join", `/api/activities/${activityId}/join`, {});
-      if (joined.status !== 200) throw new Error("加入压测活动失败");
-      c.activityId = activityId;
-    }),
-  );
+  await Promise.all(clients.map((c, i) => signIn(c, `${prefix}${String(i + 1).padStart(4, "0")}`)));
   const signInMs = Math.round(performance.now() - signStarted);
   console.info(`${users} 个账号就绪，耗时 ${signInMs}ms`);
 

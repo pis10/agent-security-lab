@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { tierRank } from "../scenarios/types.ts";
-import { api } from "./api";
+import { createWorldApi } from "./api";
 import { observeUrl, productOf, rangeUrl } from "./catalog";
 import { Tag, TierBadge } from "./components/Badge";
 import { Icon } from "./components/Icon";
@@ -32,8 +32,9 @@ export function ObserveBoard({
   meta: Meta;
   progress: ProgressMap;
 }) {
+  const api = useMemo(() => createWorldApi(meta.activity?.id), [meta.activity?.id]);
   const [worlds, setWorlds] = useState(initialWorlds);
-  const progress = useLiveProgress(initialProgress);
+  const progress = useLiveProgress(initialProgress, meta.activity?.id);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -44,7 +45,7 @@ export function ObserveBoard({
         .catch(() => {});
     }, 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [api]);
 
   const firstTier = (id: string) =>
     Math.min(...scenarios.filter((s) => s.target === id).map((s) => tierRank(s.tier)), 99);
