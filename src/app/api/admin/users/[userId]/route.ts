@@ -1,13 +1,13 @@
 import { z } from "zod";
+import { deleteAccountEverywhere } from "@/activities/runtime.ts";
 import { BadRequestError } from "@/core/errors.ts";
 import { adminUserView, assertSameOrigin, ensureAccountsReady, requireAdmin } from "@/lib/auth.ts";
 import { handleRoute, parseBody } from "@/lib/http.ts";
-import { getWorldManager } from "@/world/manager.ts";
 
 export const dynamic = "force-dynamic";
 
 const ActionBody = z.object({
-  action: z.enum(["reset_password", "reset_progress", "disable", "enable", "grant_admin", "revoke_admin"]),
+  action: z.enum(["reset_password", "disable", "enable", "grant_admin", "revoke_admin"]),
 });
 
 const RenameBody = z.object({ username: z.string().max(64) }).strict();
@@ -40,7 +40,7 @@ export async function DELETE(req: Request, ctx: UserRouteContext) {
     const userId = await targetUserId(ctx);
     if (userId === admin.id) throw new BadRequestError("不能删除自己的账号");
     const db = await ensureAccountsReady();
-    await getWorldManager().deleteUser(userId, () => db.deleteUser(userId));
+    await deleteAccountEverywhere(userId, () => db.deleteUser(userId));
     return Response.json({ ok: true });
   });
 }
@@ -55,11 +55,6 @@ export async function POST(req: Request, ctx: UserRouteContext) {
     if (action === "reset_password") {
       const { user, initialPassword } = await db.resetPassword(userId);
       return Response.json({ user: adminUserView(user), initial_password: initialPassword });
-    }
-    if (action === "reset_progress") {
-      const user = db.getUser(userId);
-      await getWorldManager().resetUser(userId);
-      return Response.json({ user: adminUserView(user) });
     }
     if (action === "disable" && userId === admin.id) throw new BadRequestError("不能停用自己的账号");
     const user =

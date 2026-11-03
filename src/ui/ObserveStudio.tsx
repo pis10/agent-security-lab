@@ -148,7 +148,7 @@ export function ObserveStudio({
   };
 
   return (
-    <Shell active="observe" meta={meta} progress={progress} scenarioCount={scenarios.length}>
+    <Shell active="observe" meta={meta}>
       <main className="mx-auto max-w-[1440px] px-6 py-8">
         <nav aria-label="切换产品" className="flex flex-wrap items-center gap-1.5 mb-5">
           <Link href="/observe" className="btn-ghost btn-sm">

@@ -1,6 +1,7 @@
 /**排名活动：计分与榜单。成绩单独存放，重置世界或进度不影响。 */
-import type { ContestPhase, LeaderboardRow } from "../lib/contracts.ts";
-import { csvDate, csvTable } from "./teaching.ts";
+
+import { csvDate, csvTable } from "../../core/csv.ts";
+import type { LeaderboardRow } from "./contracts.ts";
 
 /**关卡分值显式配置，防护复测不参与排名。 */
 export const LEVEL_POINTS: Record<string, number> = {
@@ -20,11 +21,6 @@ export interface ContestScore {
   captured_at: number | null;
   blocked_at: number | null;
   hints: number;
-}
-
-export function contestPhase(contest: { starts_at: number; ends_at: number }, now: number): ContestPhase {
-  if (now < contest.starts_at) return "pending";
-  return now < contest.ends_at ? "active" : "ended";
 }
 
 /**users 由调用方过滤（管理员、已停用账号不上榜）。只列至少通关一关的账号；没通关的关卡看过提示不计。 */

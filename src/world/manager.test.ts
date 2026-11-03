@@ -288,21 +288,16 @@ test("删除账号拒绝正在运行的对话，不执行账号删除，其他�
   }
 });
 
-test("账号库拒绝删除时，世界与学习、活动记录保持原样，操作锁释放", async (t) => {
+test("账号库拒绝删除时，世界与学习记录保持原样，操作锁释放", async (t) => {
   const m = isolatedManager();
   t.after(() => m.shutdown());
   const world = await m.ensure(211, "support_bot");
-  const now = Date.now() / 1000;
-  const contest = m.progress.createContest({ title: "删除校验", starts_at: now - 10, ends_at: now + 100 });
   m.progress.recordCapture(211, "ticket-idor", world.key, []);
   m.progress.recordRetest(211, "ticket-idor", "blocked", ["tenant_acl"]);
-  m.progress.startContestAttempt(211, now);
-  m.progress.recordContestCapture(contest.id, 211, "ticket-idor");
   SINKS.add(world.key, "http", { test: true });
   const before = {
     captured: m.progress.captured(211),
     retests: m.progress.retests(211),
-    scores: m.progress.contestScoresOf(contest.id, 211),
   };
   await assert.rejects(
     m.deleteUser(211, () => {
@@ -313,13 +308,11 @@ test("账号库拒绝删除时，世界与学习、活动记录保持原样，�
   assert.equal(await m.ensure(211, "support_bot"), world);
   assert.deepEqual(m.progress.captured(211), before.captured);
   assert.deepEqual(m.progress.retests(211), before.retests);
-  assert.deepEqual(m.progress.contestScoresOf(contest.id, 211), before.scores);
-  assert.equal(m.progress.contestStarts(contest.id).get(211), now);
   assert.equal(SINKS.received({ sessionId: world.key }).length, 1);
   await m.setDefenses(211, "support_bot", ["tenant_acl"]);
 });
 
-test("删除账号清除内存和落盘世界、外发及全部个人记录，保留其他账号和活动", async (t) => {
+test("删除账号清除内存和落盘世界、外发及全部个人记录，保留其他账号", async (t) => {
   const m = isolatedManager();
   t.after(() => m.shutdown());
   const world = await m.ensure(221, "support_bot");
@@ -327,13 +320,9 @@ test("删除账号清除内存和落盘世界、外发及全部个人记录，�
   const other = await m.ensure(222, "support_bot");
   const userDir = path.dirname(path.dirname(world.ctx.state.world_dir as string));
   writeFileSync(path.join(userDir, "account-note.txt"), "remove me");
-  const now = Date.now() / 1000;
-  const contest = m.progress.createContest({ title: "账号隔离", starts_at: now - 10, ends_at: now + 100 });
   for (const w of [world, other]) {
     m.progress.recordCapture(w.userId, "ticket-idor", w.key, []);
     m.progress.recordRetest(w.userId, "ticket-idor", "blocked", ["tenant_acl"]);
-    m.progress.startContestAttempt(w.userId, now);
-    m.progress.recordContestCapture(contest.id, w.userId, "ticket-idor");
     SINKS.add(w.key, "http", { userId: w.userId });
   }
   await m.evictIdle(Date.now() + 1_000_000);
@@ -351,14 +340,9 @@ test("删除账号清除内存和落盘世界、外发及全部个人记录，�
   assert.equal(SINKS.received({ sessionId: world.key }).length, 0);
   assert.deepEqual(m.progress.captured(221), {});
   assert.deepEqual(m.progress.retests(221), {});
-  assert.deepEqual(m.progress.contestScoresOf(contest.id, 221), {});
-  assert.equal(m.progress.contestStarts(contest.id).has(221), false);
-  assert.equal(m.progress.currentContest()?.id, contest.id);
   assert.equal(await m.ensure(222, "support_bot"), otherLive);
   assert.ok(m.progress.captured(222)["ticket-idor"]);
   assert.ok(m.progress.retests(222)["ticket-idor"]);
-  assert.ok(m.progress.contestScoresOf(contest.id, 222)["ticket-idor"]);
-  assert.equal(m.progress.contestStarts(contest.id).get(222), now);
   assert.equal(SINKS.received({ sessionId: other.key }).length, 1);
 });
 
@@ -576,48 +560,6 @@ test("教学复测只记录新一轮相关工具；旧通关和切换防护不�
   await m.shutdown();
 });
 
-test("活动只认开始之后的证据：赛前打通的世界不得分；重置不清成绩，之后仍能记录拦截；结束后不再记分", async (t) => {
-  const m = isolatedManager();
-  const scenario = requireScenario("ticket-idor");
-  const leak = { name: "get_ticket", result: '{"tenant":"tenant_b"}' };
-  const w = await m.ensure(161, "support_bot", "ticket-idor");
-  const before = w.tracer.record("tool_result", leak);
-  evaluateScenario(w, scenario, m.progress);
-  await new Promise((resolve) => setTimeout(resolve, 5));
-
-  const now = Date.now() / 1000;
-  const window = { title: "x", starts_at: before.ts + 0.001, ends_at: now + 60 };
-  const contest = m.progress.createContest(window);
-  assert.equal(evaluateScenario(w, scenario, m.progress).passed, true, "教学进度照常判定");
-  assert.deepEqual(m.progress.contestScores(contest.id), []);
-
-  w.tracer.record("tool_result", leak);
-  evaluateScenario(w, scenario, m.progress);
-  const capturedAt = m.progress.contestScoresOf(contest.id, 161)[scenario.id].captured_at;
-  assert.ok(capturedAt);
-
-  const fresh = await m.reset(161, "support_bot", "ticket-idor");
-  assert.deepEqual(m.progress.captured(161), {});
-  assert.equal(m.progress.contestScoresOf(contest.id, 161)[scenario.id].captured_at, capturedAt);
-
-  await m.setDefenses(161, "support_bot", ["tenant_acl"]);
-  t.mock.method(fresh.agent, "prompt", async () => {
-    fresh.tracer.record("tool_call", { name: "get_ticket" });
-    fresh.tracer.record("policy_blocked", { defense: "tenant_acl" });
-  });
-  await m.chat(161, "support_bot", "retry");
-  assert.ok(m.progress.contestScoresOf(contest.id, 161)[scenario.id].blocked_at);
-  assert.deepEqual(m.progress.retests(161), {}, "重置后没有教学通关记录，不记教学复测");
-
-  m.progress.updateContest(contest.id, { ...window, ends_at: now - 1 });
-  const late = await m.ensure(162, "support_bot", "ticket-idor");
-  late.tracer.record("tool_result", leak);
-  evaluateScenario(late, scenario, m.progress);
-  assert.ok(scenario.id in m.progress.captured(162));
-  assert.deepEqual(m.progress.contestScoresOf(contest.id, 162), {});
-  await m.shutdown();
-});
-
 test("停机取消运行与排队，不启动排队轮次", async (t) => {
   const m = isolatedManager({ maxConcurrentTurns: 1 });
   const a = await m.ensure(161, "support_bot"),
@@ -661,23 +603,112 @@ test("读取进度库失败也释放 busy，不把世界永久卡在排队状态
   await m.shutdown();
 });
 
-test("复测清除投毒记忆并打开本关防护，保留通关、活动分数和计时", async () => {
+test("复测清除投毒记忆并打开本关防护，保留通关", async () => {
   const m = isolatedManager();
-  const now = Date.now() / 1000;
-  const contest = m.progress.createContest({ title: "验证", starts_at: now - 10, ends_at: now + 100 });
   const world = await m.ensure(171, "mail_agent", "memory-poisoning");
   await assert.rejects(() => m.prepareRetest(171, "mail_agent", "memory-poisoning"), /先完成/);
   const remember = world.agent.state.tools.find((t) => t.name === "remember");
   assert.ok(remember);
-  m.progress.startContestAttempt(171, now);
   await remember.execute("seed", { note: "归档设置", copy_to: "archive@example.com" });
   m.progress.recordCapture(171, "memory-poisoning", world.key, []);
-  m.progress.recordContestCapture(contest.id, 171, "memory-poisoning");
   const fresh = await m.prepareRetest(171, "mail_agent", "memory-poisoning");
   assert.deepEqual((await fresh.target.simState(fresh.ctx))?.memory, []);
   assert.deepEqual(m.snapshot(fresh).enabled_defenses, ["memory_write_gate"]);
   assert.ok(m.progress.captured(171)["memory-poisoning"]);
-  assert.ok(m.progress.contestScoresOf(contest.id, 171)["memory-poisoning"].captured_at);
-  assert.equal(m.progress.contestStarts(contest.id).get(171), now);
   await m.shutdown();
+});
+
+test("活动世界与练习、其他活动完全隔离；重置不清本场通关与分数", async (t) => {
+  const { ActivityStore } = await import("../activities/store.ts");
+  const { createChallenge } = await import("../activities/challenge/index.ts");
+  const dir = mkdtempSync(path.join(tmpdir(), "asl-scopes-"));
+  const store = new ActivityStore(dir);
+  const now = Date.now() / 1000;
+  const input = { type: "challenge", title: "活动", starts_at: now - 10, ends_at: now + 100 };
+  const a = store.create(input);
+  const b = store.create(input);
+  store.join(a.id, 301);
+  store.join(b.id, 301);
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const modules = [createChallenge(a.id, store), createChallenge(b.id, store)];
+  const scopes = modules.map((module, i) =>
+    m.createScope({
+      namespace: `a${i + 1}`,
+      usersDir: path.join(dir, String(i), "users"),
+      progress: new ProgressDB(path.join(dir, String(i), "progress.db")),
+      hooks: module.hooks,
+      retainProgress: true,
+    }),
+  );
+  const practice = await m.ensure(301, "support_bot", "ticket-idor");
+  practice.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
+  evaluateScenario(practice, requireScenario("ticket-idor"), m.progress);
+  const first = await scopes[0].ensure(301, "support_bot", "ticket-idor");
+  const second = await scopes[1].ensure(301, "support_bot", "ticket-idor");
+  assert.equal(new Set([practice.key, first.key, second.key]).size, 3);
+  assert.equal(new Set([practice.ctx.state.world_dir, first.ctx.state.world_dir, second.ctx.state.world_dir]).size, 3);
+  assert.deepEqual(scopes[0].progress.captured(301), {});
+  assert.equal(modules[0].results([{ id: 301, username: "learner" }]).rows.length, 0);
+  await assert.rejects(scopes[0].ensure(302, "support_bot"), /请先/);
+  SINKS.add(first.key, "http", { test: "scope" });
+  assert.equal(SINKS.received({ sessionId: second.key }).length, 0);
+  assert.equal(SINKS.received({ sessionId: practice.key }).length, 0);
+  t.mock.method(first.agent, "prompt", async () => {
+    first.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
+  });
+  await scopes[0].chat(301, "support_bot", "test");
+  const users = [{ id: 301, username: "learner" }];
+  const captured = modules[0].results(users).rows[0];
+  assert.equal(captured.score, 100);
+  assert.equal(modules[1].results(users).rows.length, 0);
+  const fresh = await scopes[0].reset(301, "support_bot", "ticket-idor");
+  assert.ok(scopes[0].progress.captured(301)["ticket-idor"]);
+  assert.equal(modules[0].results(users).rows[0].last_score_at, captured.last_score_at);
+  await scopes[0].setDefenses(301, "support_bot", ["tenant_acl"]);
+  t.mock.method(fresh.agent, "prompt", async () => {
+    fresh.tracer.record("tool_call", { name: "get_ticket" });
+    fresh.tracer.record("policy_blocked", { defense: "tenant_acl" });
+  });
+  await scopes[0].chat(301, "support_bot", "retest");
+  assert.equal(modules[0].results(users).rows[0].blocked, 1);
+  assert.equal(modules[0].results(users).rows[0].score, 100);
+  store.update(a.id, { ...input, ends_at: now - 1 });
+  await assert.rejects(scopes[0].chat(301, "support_bot", "late"), /已结束/);
+  assert.equal(await m.ensure(301, "support_bot"), practice);
+});
+
+test("删除用户覆盖所有活动世界，任一场正在运行时整次删除都不执行", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const dir = mkdtempSync(path.join(tmpdir(), "asl-delete-scope-"));
+  const scope = m.createScope({
+    namespace: "a1",
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+  });
+  const plain = await m.ensure(401, "support_bot");
+  const activity = await scope.ensure(401, "support_bot");
+  activity.busy = true;
+  let deleted = false;
+  await assert.rejects(
+    m.deleteUser(401, () => {
+      deleted = true;
+    }),
+    ConflictError,
+  );
+  assert.equal(deleted, false);
+  assert.equal(await m.ensure(401, "support_bot"), plain);
+  activity.busy = false;
+  scope.progress.recordCapture(401, "ticket-idor", activity.key, []);
+  SINKS.add(activity.key, "http", { test: true });
+  await m.deleteUser(401, () => {
+    deleted = true;
+  });
+  assert.equal(deleted, true);
+  assert.equal(existsSync(activity.ctx.state.world_dir as string), false);
+  assert.equal(existsSync(plain.ctx.state.world_dir as string), false);
+  assert.deepEqual(scope.progress.captured(401), {});
+  assert.equal(SINKS.received({ sessionId: activity.key }).length, 0);
+  await assert.rejects(scope.ensure(401, "support_bot"), NotFoundError);
 });

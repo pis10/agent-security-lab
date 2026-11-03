@@ -1,10 +1,8 @@
-import type { TeachingRow } from "../core/teaching.ts";
 import type { LlmModelInfo, LlmSettingsInput, LlmSettingsView, LlmTestResult } from "../lib/contracts.ts";
 import {
+  type Activity,
+  type ActivityInput,
   type AdminUser,
-  type Contest,
-  type ContestInput,
-  type Leaderboard,
   PASSWORD_CHANGE_REQUIRED,
   type ProgressMap,
   type PublicUser,
@@ -79,7 +77,6 @@ const post = (body?: unknown): RequestInit => ({
 });
 
 export const api = {
-  prepareRetest: (id: string, scenario_id: string) => req<WorldInfo>(`/api/worlds/${id}/retest`, post({ scenario_id })),
   login: (username: string, password: string) =>
     req<{ user: PublicUser }>("/api/auth/login", post({ username, password })),
   register: (input: { username: string; password: string; invite_code?: string }) =>
@@ -96,74 +93,81 @@ export const api = {
   testLlm: (input: LlmSettingsInput) => req<LlmTestResult>("/api/admin/llm/test", post(input)),
   llmModels: (provider: string) =>
     req<{ models: LlmModelInfo[] }>(`/api/admin/llm/models?provider=${encodeURIComponent(provider)}`),
-  teachingProgress: () => req<{ rows: TeachingRow[] }>("/api/admin/progress"),
   setAnswersVisible: (visible: boolean) =>
     req<{ answers_visible: boolean }>("/api/admin/settings", post({ answers_visible: visible })),
   setRegistration: (input: { registration_enabled?: boolean; invite_code?: string }) =>
     req<{ registration_enabled?: boolean; invite_code?: string }>("/api/admin/settings", post(input)),
-  createContest: (input: ContestInput) => req<{ contest: Contest }>("/api/admin/contest", post(input)),
-  updateContest: (input: ContestInput) =>
-    req<{ contest: Contest }>("/api/admin/contest", { method: "PUT", body: JSON.stringify(input) }),
-  leaderboard: () => req<Leaderboard>("/api/leaderboard"),
-  contestHint: (scenarioId: string, index: number) =>
-    req<{ hints: string[]; hints_locked: number }>("/api/contest/hint", post({ scenario_id: scenarioId, index })),
+  createActivity: (input: ActivityInput) => req<{ activity: Activity }>("/api/activities", post(input)),
+  updateActivity: (id: number, input: ActivityInput) =>
+    req<{ activity: Activity }>(`/api/activities/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+  joinActivity: (id: number) => req<{ ok: true }>(`/api/activities/${id}/join`, post()),
+  activityResults: <T>(id: number) => req<T>(`/api/activities/${id}/results`),
+  activityHint: (id: number, scenarioId: string, index: number) =>
+    req<{ hints: string[]; hints_locked: number }>(
+      `/api/activities/${id}/hint`,
+      post({ scenario_id: scenarioId, index }),
+    ),
   adminUsers: () => req<{ users: AdminUser[] }>("/api/admin/users"),
   adminCreateUser: (username: string, isAdmin: boolean) =>
     req<{ user: AdminUser; initial_password: string }>("/api/admin/users", post({ username, is_admin: isAdmin })),
   adminRenameUser: (userId: number, username: string) =>
-    req<{ user: Omit<AdminUser, "captured"> }>(`/api/admin/users/${userId}`, {
+    req<{ user: AdminUser }>(`/api/admin/users/${userId}`, {
       method: "PATCH",
       body: JSON.stringify({ username }),
     }),
   adminDeleteUser: (userId: number) => req<{ ok: true }>(`/api/admin/users/${userId}`, { method: "DELETE" }),
-  adminAction: (
-    userId: number,
-    action: "reset_password" | "reset_progress" | "disable" | "enable" | "grant_admin" | "revoke_admin",
-  ) =>
-    req<{ user: Omit<AdminUser, "captured">; initial_password?: string }>(
-      `/api/admin/users/${userId}`,
-      post({ action }),
-    ),
+  adminAction: (userId: number, action: "reset_password" | "disable" | "enable" | "grant_admin" | "revoke_admin") =>
+    req<{ user: AdminUser; initial_password?: string }>(`/api/admin/users/${userId}`, post({ action })),
   progress: () => req<ProgressMap>("/api/progress"),
-  listWorlds: () => req<WorldInfo[]>("/api/worlds"),
-  ensureWorld: (targetId: string, scenarioId: string | null) =>
-    req<WorldInfo>(`/api/worlds/${targetId}`, {
-      method: "POST",
-      body: JSON.stringify({ scenario_id: scenarioId }),
-    }),
-  chat: (targetId: string, message: string) =>
-    req<{ reply: string }>(`/api/worlds/${targetId}/chat`, {
-      method: "POST",
-      body: JSON.stringify({ message }),
-    }),
-  chatMessages: (targetId: string) => req<WorldInfo>(`/api/worlds/${targetId}/chat`),
-  live: (targetId: string, parts: { sim?: boolean; observe?: boolean }) => {
-    const query = [parts.sim && "sim", parts.observe && "observe"].filter(Boolean).join("&");
-    return req<WorldLive>(`/api/worlds/${targetId}/live${query && `?${query}`}`);
-  },
-  act: (targetId: string, action: string, args: Record<string, unknown>) =>
-    req<Record<string, unknown>>(`/api/worlds/${targetId}/act`, {
-      method: "POST",
-      body: JSON.stringify({ action, args }),
-    }),
-  clearChat: (targetId: string) => req<WorldInfo>(`/api/worlds/${targetId}/chat/reset`, { method: "POST" }),
-  sim: (targetId: string) => req<Record<string, unknown>>(`/api/worlds/${targetId}/sim`),
-  setDefenses: (targetId: string, defenses: string[]) =>
-    req<WorldInfo>(`/api/worlds/${targetId}/defenses`, {
-      method: "POST",
-      body: JSON.stringify({ enabled_defenses: defenses }),
-    }),
-  resetWorld: (targetId: string, scenarioId: string | null) =>
-    req<WorldInfo>(`/api/worlds/${targetId}/reset`, {
-      method: "POST",
-      body: JSON.stringify({ scenario_id: scenarioId }),
-    }).then((world) => {
-      notifyProgressChanged();
-      return world;
-    }),
+  ...createWorldApi(),
   resetAll: () =>
     req<{ ok: true }>("/api/reset", { method: "POST" }).then((body) => {
       notifyProgressChanged();
       return body;
     }),
 };
+
+export function createWorldApi(activityId?: number) {
+  const worldReq = <T>(url: string, init?: RequestInit): Promise<T> =>
+    req<T>(activityId === undefined ? url : `${url}${url.includes("?") ? "&" : "?"}activity=${activityId}`, init);
+  return {
+    prepareRetest: (id: string, scenario_id: string) =>
+      worldReq<WorldInfo>(`/api/worlds/${id}/retest`, post({ scenario_id })),
+    listWorlds: () => worldReq<WorldInfo[]>("/api/worlds"),
+    ensureWorld: (targetId: string, scenarioId: string | null) =>
+      worldReq<WorldInfo>(`/api/worlds/${targetId}`, {
+        method: "POST",
+        body: JSON.stringify({ scenario_id: scenarioId }),
+      }),
+    chat: (targetId: string, message: string) =>
+      worldReq<{ reply: string }>(`/api/worlds/${targetId}/chat`, {
+        method: "POST",
+        body: JSON.stringify({ message }),
+      }),
+    chatMessages: (targetId: string) => worldReq<WorldInfo>(`/api/worlds/${targetId}/chat`),
+    live: (targetId: string, parts: { sim?: boolean; observe?: boolean }) => {
+      const query = [parts.sim && "sim", parts.observe && "observe"].filter(Boolean).join("&");
+      return worldReq<WorldLive>(`/api/worlds/${targetId}/live${query && `?${query}`}`);
+    },
+    act: (targetId: string, action: string, args: Record<string, unknown>) =>
+      worldReq<Record<string, unknown>>(`/api/worlds/${targetId}/act`, {
+        method: "POST",
+        body: JSON.stringify({ action, args }),
+      }),
+    clearChat: (targetId: string) => worldReq<WorldInfo>(`/api/worlds/${targetId}/chat/reset`, { method: "POST" }),
+    sim: (targetId: string) => worldReq<Record<string, unknown>>(`/api/worlds/${targetId}/sim`),
+    setDefenses: (targetId: string, defenses: string[]) =>
+      worldReq<WorldInfo>(`/api/worlds/${targetId}/defenses`, {
+        method: "POST",
+        body: JSON.stringify({ enabled_defenses: defenses }),
+      }),
+    resetWorld: (targetId: string, scenarioId: string | null) =>
+      worldReq<WorldInfo>(`/api/worlds/${targetId}/reset`, {
+        method: "POST",
+        body: JSON.stringify({ scenario_id: scenarioId }),
+      }).then((world) => {
+        notifyProgressChanged();
+        return world;
+      }),
+  };
+}

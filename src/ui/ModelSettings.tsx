@@ -14,7 +14,6 @@ import {
   type LlmSettingsView,
   type LlmTestResult,
   type Meta,
-  type ProgressMap,
   THINKING_LEVELS,
   type ThinkingLevel,
 } from "./types";
@@ -176,15 +175,11 @@ export function ModelSettings({
   providers,
   initialModels,
   meta,
-  progress,
-  scenarioCount,
 }: {
   settings: LlmSettingsView | null;
   providers: LlmProviderInfo[];
   initialModels: LlmModelInfo[];
   meta: Meta;
-  progress: ProgressMap;
-  scenarioCount: number;
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState(initialSettings);
@@ -303,14 +298,7 @@ export function ModelSettings({
       : "必填";
 
   return (
-    <AdminFrame
-      active="model"
-      meta={meta}
-      progress={progress}
-      scenarioCount={scenarioCount}
-      title="模型设置"
-      description="所有 Agent 共用此模型。"
-    >
+    <AdminFrame active="model" meta={meta} title="模型设置" description="所有 Agent 共用此模型。">
       <div className="card px-5 py-4 mb-5 flex flex-wrap items-center gap-3">
         <span
           className={`h-9 w-9 rounded-lg flex items-center justify-center ${

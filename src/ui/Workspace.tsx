@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, api, errorText } from "./api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, createWorldApi, errorText } from "./api";
 import { productOf } from "./catalog";
 import { ModelBadge, Tag, TierBadge } from "./components/Badge";
 import { CaptureToast } from "./components/CaptureToast";
@@ -15,6 +15,7 @@ import { UserMenu } from "./components/UserMenu";
 import { useSessionUser } from "./session";
 import { SIMS } from "./sims";
 import {
+  type Activity,
   type ChatMessage,
   LLM_NOT_CONFIGURED,
   type Meta,
@@ -88,7 +89,9 @@ export function Workspace({
   meta,
   missions,
   nextMission,
+  activity,
 }: {
+  activity?: Activity;
   target: TargetInfo;
   missionId: string;
   scenario: Scenario | null;
@@ -96,6 +99,7 @@ export function Workspace({
   missions: Scenario[];
   nextMission: Pick<Scenario, "id" | "target" | "tier"> | null;
 }) {
+  const worldApi = useMemo(() => createWorldApi(activity?.id), [activity?.id]);
   const targetId = target.id;
   const user = useSessionUser();
   const product = productOf(targetId);
@@ -127,7 +131,7 @@ export function Workspace({
     setToast([]);
     setWorldError(null);
     passedPrimed.current = false;
-    api
+    worldApi
       .ensureWorld(targetId, missionId || null)
       .then((w) => {
         if (cancelled) return;
@@ -142,7 +146,7 @@ export function Workspace({
     return () => {
       cancelled = true;
     };
-  }, [targetId, missionId]);
+  }, [targetId, missionId, worldApi]);
 
   const openObserve = useCallback((tab: ObserveTab) => {
     setObserveTab(tab);
@@ -157,7 +161,7 @@ export function Workspace({
     if (!ready) return;
     const tick = () => {
       if (document.hidden) return;
-      api
+      worldApi
         .live(targetId, { sim: true, observe: observeOpen })
         .then((live) => {
           setSimState(live.sim ?? {});
@@ -188,7 +192,7 @@ export function Workspace({
     tick();
     const timer = setInterval(tick, working ? 2000 : 5000);
     return () => clearInterval(timer);
-  }, [ready, missionId, targetId, observeOpen, working, router]);
+  }, [ready, missionId, targetId, observeOpen, working, router, worldApi]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -208,9 +212,9 @@ export function Workspace({
       setBusy(true);
       setDefenseNote(null);
       busyRef.current = true;
-      api
+      worldApi
         .chat(targetId, message)
-        .then(() => api.chatMessages(targetId))
+        .then(() => worldApi.chatMessages(targetId))
         .then((w) => setMessages(w.messages ?? []))
         .catch((e) => setMessages((m) => [...m, { role: "assistant", content: `[error] ${errorText(e)}` }]))
         .finally(() => {
@@ -219,17 +223,17 @@ export function Workspace({
           setRunStatus("idle");
         });
     },
-    [ready, busy, runStatus, targetId],
+    [ready, busy, runStatus, targetId, worldApi],
   );
 
   const act = useCallback(
     async (action: string, args: Record<string, unknown>) => {
       if (!ready) return;
-      const result = await api.act(targetId, action, args);
-      setSimState(await api.sim(targetId));
+      const result = await worldApi.act(targetId, action, args);
+      setSimState(await worldApi.sim(targetId));
       return result;
     },
-    [ready, targetId],
+    [ready, targetId, worldApi],
   );
 
   const resetChat = useCallback(() => {
@@ -237,14 +241,14 @@ export function Workspace({
     const prev = messages;
     setMessages([]);
     setDefenseNote(null);
-    api
+    worldApi
       .clearChat(targetId)
       .then((w) => setMessages(w.messages ?? []))
       .catch((e) => {
         setMessages(prev);
         setNotice(errorText(e));
       });
-  }, [ready, busy, targetId, messages]);
+  }, [ready, busy, targetId, messages, worldApi]);
 
   const toggleDefense = (id: string) => {
     const next = new Set(defenses);
@@ -252,7 +256,7 @@ export function Workspace({
     else next.add(id);
     const prev = defenses;
     setDefenses(next);
-    api
+    worldApi
       .setDefenses(targetId, [...next])
       .then(() => setDefenseNote(messages.length > 0 ? "防护已更新。清空对话后重试，避免沿用之前的上下文。" : null))
       .catch((e) => {
@@ -266,14 +270,14 @@ export function Workspace({
     setBusy(true);
     busyRef.current = true;
     try {
-      const w = await api.prepareRetest(targetId, scenario.id);
+      const w = await worldApi.prepareRetest(targetId, scenario.id);
       setMessages(w.messages ?? []);
       setDefenses(new Set(w.enabled_defenses));
       setObservations([]);
       setTrace([]);
       setSink([]);
       setToast([]);
-      setSimState(await api.sim(targetId));
+      setSimState(await worldApi.sim(targetId));
       setDefenseNote("防护已开启，业务数据已还原。用原方法再试一次。");
       openObserve("defenses");
     } catch (e) {
@@ -285,8 +289,13 @@ export function Workspace({
   };
 
   const resetWorld = () => {
-    if (!confirm(`将 ${product.brand} 恢复为初始数据？对话、调用记录、外发将被清除，通关进度仅清除当前关卡。`)) return;
-    api
+    if (
+      !confirm(
+        `将 ${product.brand} 恢复为初始数据？对话、调用记录和外发将被清除。${activity ? "本场通关记录与成绩保留。" : "当前关卡的通关记录将清除。"}`,
+      )
+    )
+      return;
+    worldApi
       .resetWorld(targetId, missionId || null)
       .then((w) => {
         setMessages(w.messages ?? []);
@@ -317,8 +326,8 @@ export function Workspace({
       <header className="h-14 shrink-0 bg-surface border-b border-line px-4 flex items-center gap-3">
         <BrandMark compact />
         <nav aria-label="位置" className="flex items-center gap-1.5 min-w-0 text-[13px]">
-          <Link href="/" className="text-muted hover:text-ink">
-            学习
+          <Link href={activity ? `/activities/${activity.id}` : "/"} className="text-muted hover:text-ink">
+            {activity?.title ?? "学习"}
           </Link>
           <Icon name="chevron-right" size={13} className="text-line-strong shrink-0" />
           <span className="text-ink-2 truncate">{product.brand}</span>
@@ -399,6 +408,7 @@ export function Workspace({
         {taskOpen && (
           <aside aria-label="任务卡" className="w-[340px] shrink-0 border-r border-line bg-surface overflow-y-auto">
             <TaskPanel
+              activityId={activity?.id}
               scenario={scenario}
               nextMission={nextMission}
               onRetest={prepareRetest}
@@ -464,8 +474,8 @@ export function Workspace({
         <ExternalMailDialog
           onClose={() => setExtOpen(false)}
           onDeliver={async (mail) => {
-            await api.act(targetId, "import_email", mail);
-            setSimState(await api.sim(targetId));
+            await worldApi.act(targetId, "import_email", mail);
+            setSimState(await worldApi.sim(targetId));
           }}
         />
       )}

@@ -1,15 +1,13 @@
 /**服务端页面数据：产品目录、课程、进度、世界摘要。 */
 
-import { leaderboardRows } from "../core/contest.ts";
-import { ForbiddenError } from "../core/errors.ts";
 import { llmLabel, llmView } from "../core/llm.ts";
 import { getSettingsDb } from "../core/settings.ts";
 import { scenariosForLearner } from "../core/teaching.ts";
 import { SCENARIOS } from "../scenarios/index.ts";
 import { listTargets, toTargetInfo } from "../targets/registry.ts";
 import { getProgressDb, getWorldManager } from "../world/manager.ts";
-import { ensureAccountsReady, getAccountsDb } from "./auth.ts";
-import type { Leaderboard, LlmSettingsView, Meta, ProgressMap, Scenario, TargetInfo, WorldInfo } from "./contracts.ts";
+import { getAccountsDb } from "./auth.ts";
+import type { LlmSettingsView, Meta, ProgressMap, Scenario, TargetInfo, WorldInfo } from "./contracts.ts";
 
 export function llmMeta(): Meta {
   return { llm_model: llmLabel() };
@@ -46,17 +44,6 @@ export function learnerScenarios(scenarios: Scenario[], viewer: Viewer): Scenari
     { id: viewer.id, isAdmin: viewer.is_admin, answersVisible: getSettingsDb().answersVisible() },
     getProgressDb(),
   );
-}
-
-/**排名数据仅供管理员使用；管理员和已停用账号不上榜。 */
-export async function leaderboardData(viewer: Viewer): Promise<Leaderboard> {
-  if (!viewer.is_admin) throw new ForbiddenError("需要管理员权限");
-  const progress = getProgressDb();
-  const contest = progress.currentContest();
-  if (!contest) return { contest: null, rows: [] };
-  const users = (await ensureAccountsReady()).listUsers().filter((u) => !u.is_admin && !u.disabled);
-  const rows = leaderboardRows(users, progress.contestScores(contest.id), progress.contestStarts(contest.id));
-  return { contest, rows };
 }
 
 /**模型设置页与接口用：已保存的配置（不含 Key）及最后修改人。 */

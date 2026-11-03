@@ -44,7 +44,7 @@ export function UserMenu() {
 
   const resetMine = () => {
     setOpen(false);
-    if (!confirm("将你的全部产品与通关进度恢复为初始状态？其他人的数据不受影响。")) return;
+    if (!confirm("将你的日常练习数据与通关进度恢复为初始状态？")) return;
     api
       .resetAll()
       .then(() => {
@@ -88,7 +88,7 @@ export function UserMenu() {
           </MenuLink>
           <button type="button" className={ITEM} onClick={resetMine}>
             <Icon name="refresh" size={14} className="text-muted" />
-            重置我的进度
+            重置日常练习
           </button>
           <div className="border-t border-line my-1.5" />
           <button type="button" className={ITEM} onClick={logout}>

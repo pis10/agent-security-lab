@@ -1,16 +1,7 @@
 "use client";
-import { LEVEL_POINTS } from "../../core/contest.ts";
-import type { ContestPhase } from "../types";
-import { Tag } from "./Badge";
-
-export const PHASE_LABELS: Record<ContestPhase, string> = { pending: "未开始", active: "进行中", ended: "已结束" };
-
-export function PhaseTag({ phase }: { phase: ContestPhase }) {
-  return <Tag tone={phase === "active" ? "ok" : undefined}>{PHASE_LABELS[phase]}</Tag>;
-}
-
-/**管理端按需查看计分口径；练习界面不展示比赛规则。 */
-export function ContestRules() {
+import { LEVEL_POINTS } from "../../activities/challenge/scoring.ts";
+/**闯关赛内按需展开计分口径。 */
+export function ChallengeRules() {
   return (
     <details className="text-[12px] text-muted leading-relaxed">
       <summary className="cursor-pointer w-fit py-2">计分与排名规则</summary>

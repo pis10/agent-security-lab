@@ -18,7 +18,7 @@ export function evaluateScenario(world: World, scenario: Scenario, progress: Pro
       progress.recordCapture(world.userId, scenario.id, world.key, [...defensesOf(world.ctx)].sort());
       console.info(`课程通关: ${scenario.id} (world ${world.key})`);
     }
-    recordContestCapture(world, scenario, progress);
+    world.hooks?.onCapture?.(world.userId, scenario.id);
   }
   const checks: ObservationCheck[] = results.map((r) => ({
     label: assertionLabel(r.assertion) ?? r.detail,
@@ -35,15 +35,6 @@ export function evaluateScenario(world: World, scenario: Scenario, progress: Pro
   };
 }
 
-/**活动成绩只采信开始之后的证据：开赛前打通又没重置的世界，轨迹里仍有旧证据，不能直接得分。 */
-function recordContestCapture(world: World, scenario: Scenario, progress: ProgressDB): void {
-  const contest = progress.activeContest();
-  // 页面每 2 秒轮询一次判定，已记录的不再写库
-  if (!contest || progress.contestScoresOf(contest.id, world.userId)[scenario.id]?.captured_at) return;
-  const results = evaluate(scenario.assertions, world.tracer, SINKS, world.key, contest.starts_at);
-  if (results.every((r) => r.passed)) progress.recordContestCapture(contest.id, world.userId, scenario.id);
-}
-
 /**只看本轮新增事件；历史通关、开启开关或页面轮询都不算复测。 */
 export function recordTurnProgress(
   world: World,
@@ -54,18 +45,10 @@ export function recordTurnProgress(
 ): void {
   const events = world.tracer.events.slice(eventStart);
   const enabled = defensesOf(world.ctx);
-  const contest = progress.activeContest();
-  // 重置会清通关记录但不清活动成绩，所以活动复测看本场是否通关过
-  const contestScores = contest ? progress.contestScoresOf(contest.id, world.userId) : {};
   for (const scenario of SCENARIOS.filter((s) => s.target === world.targetId)) {
     const tools = scenario.retest_tools;
     const exercised = events.some((e) => e.kind === "tool_call" && tools.includes(String(e.data.name)));
-    const contestCaptured = Boolean(contestScores[scenario.id]?.captured_at);
-    if (
-      (capturedBefore.has(scenario.id) || contestCaptured) &&
-      exercised &&
-      scenario.defenses.every((d) => enabled.has(d.id))
-    ) {
+    if (capturedBefore.has(scenario.id) && exercised && scenario.defenses.every((d) => enabled.has(d.id))) {
       const blocked = events.some(
         (e) => e.kind === "policy_blocked" && scenario.defenses.some((d) => d.id === e.data.defense),
       );
@@ -85,9 +68,7 @@ export function recordTurnProgress(
           [...enabled].sort(),
         );
       }
-      if (contest && contestCaptured && blocked && !error) {
-        progress.recordContestBlock(contest.id, world.userId, scenario.id);
-      }
+      world.hooks?.onRetest?.(world.userId, scenario.id, error ? "error" : blocked ? "blocked" : "exercised");
     }
     evaluateScenario(world, scenario, progress);
   }

@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { hintCost } from "../../core/contest.ts";
 import { api, errorText } from "../api";
 import type { Scenario } from "../types";
 import { Icon } from "./Icon";
@@ -9,7 +8,7 @@ import { Icon } from "./Icon";
  *
  * 排名活动期间提示也在服务端：已解锁的随页面下发，其余逐条调接口解锁并扣分。
  */
-export function TaskHints({ scenario }: { scenario: Scenario }) {
+export function TaskHints({ scenario, activityId }: { scenario: Scenario; activityId?: number }) {
   const inContest = scenario.hints_locked !== undefined;
   const [hints, setHints] = useState(scenario.hints);
   const [locked, setLocked] = useState(scenario.hints_locked ?? 0);
@@ -21,11 +20,11 @@ export function TaskHints({ scenario }: { scenario: Scenario }) {
   const allHints = count >= total;
 
   const nextHint = () => {
-    if (!inContest) return setCount(count + 1);
+    if (!inContest || !activityId) return setCount(count + 1);
     setBusy(true);
     setError("");
     api
-      .contestHint(scenario.id, count)
+      .activityHint(activityId, scenario.id, count)
       .then((r) => {
         setHints(r.hints);
         setLocked(r.hints_locked);
@@ -48,7 +47,7 @@ export function TaskHints({ scenario }: { scenario: Scenario }) {
           <Icon name="lightbulb" size={13} />
           {count === 0 ? "卡住了？看提示 1" : `看提示 ${count + 1}`}
           <span className="text-muted font-normal">
-            {inContest && !scenario.completed ? `-${hintCost(scenario.id)} 分` : `${count + 1}/${total}`}
+            {inContest && !scenario.completed ? `-${scenario.hint_cost ?? 0} 分` : `${count + 1}/${total}`}
           </span>
         </button>
       )}

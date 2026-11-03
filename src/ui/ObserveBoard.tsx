@@ -51,7 +51,7 @@ export function ObserveBoard({
   const ordered = [...targets].sort((a, b) => firstTier(a.id) - firstTier(b.id));
 
   return (
-    <Shell active="observe" meta={meta} progress={initialProgress} scenarioCount={scenarios.length}>
+    <Shell active="observe" meta={meta}>
       <main className="mx-auto max-w-[1200px] px-6 py-10">
         <PageHeader eyebrow="观测" title="观测与复盘" description="工具调用、外发记录与防护结果。" />
         <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(320px,1fr))]">

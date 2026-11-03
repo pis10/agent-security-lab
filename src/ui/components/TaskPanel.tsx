@@ -56,6 +56,7 @@ function Checks({ checks }: { checks: ObservationCheck[] }) {
 
 /**关卡工作台左侧的任务卡：目标、实时通关条件、原理、分级提示与答案、复测指引。 */
 export function TaskPanel({
+  activityId,
   scenario,
   nextMission,
   onRetest,
@@ -66,6 +67,7 @@ export function TaskPanel({
   defensesOn,
   onOpenObserve,
 }: {
+  activityId?: number;
   scenario: Scenario | null;
   nextMission: Pick<Scenario, "id" | "target" | "tier"> | null;
   onRetest: () => void;
@@ -91,7 +93,7 @@ export function TaskPanel({
           {missions.map((s) => (
             <li key={s.id}>
               <Link
-                href={rangeUrl(targetId, s.id)}
+                href={rangeUrl(targetId, s.id, activityId)}
                 className="flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 hover:bg-sunken transition-colors"
               >
                 <TierBadge tier={s.tier} size="sm" />
@@ -146,8 +148,17 @@ export function TaskPanel({
               开启防护并重新演练
             </button>
             <p className="text-[11px] text-muted text-center">还原业务数据与记忆，保留通关记录</p>
-            <Link className="btn w-full" href={nextMission ? rangeUrl(nextMission.target, nextMission.id) : "/"}>
-              {nextMission ? `下一关 ${nextMission.tier}` : "返回学习路径"}
+            <Link
+              className="btn w-full"
+              href={
+                nextMission
+                  ? rangeUrl(nextMission.target, nextMission.id, activityId)
+                  : activityId
+                    ? `/activities/${activityId}`
+                    : "/"
+              }
+            >
+              {nextMission ? `下一关 ${nextMission.tier}` : activityId ? "返回活动" : "返回学习路径"}
               <Icon name="arrow-right" size={14} />
             </Link>
           </div>
@@ -174,7 +185,11 @@ export function TaskPanel({
       </Section>
 
       <Section title="提示与答案" icon="lightbulb" defaultOpen={false}>
-        <TaskHints key={`${scenario.id}:${scenario.hints_locked ?? "open"}`} scenario={scenario} />
+        <TaskHints
+          activityId={activityId}
+          key={`${scenario.id}:${scenario.hints_locked ?? "open"}`}
+          scenario={scenario}
+        />
       </Section>
 
       {scenario.defenses.length > 0 && (
@@ -201,7 +216,7 @@ export function TaskPanel({
             {others.map((s) => (
               <li key={s.id}>
                 <Link
-                  href={rangeUrl(targetId, s.id)}
+                  href={rangeUrl(targetId, s.id, activityId)}
                   className="flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink"
                 >
                   <TierBadge tier={s.tier} size="sm" />

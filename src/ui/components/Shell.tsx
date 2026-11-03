@@ -9,7 +9,7 @@ import { ModelBadge } from "./Badge";
 import { Icon } from "./Icon";
 import { UserMenu } from "./UserMenu";
 
-export type AppSection = "home" | "observe" | "leaderboard" | "admin";
+export type AppSection = "home" | "observe" | "activities" | "admin";
 
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
@@ -30,9 +30,9 @@ export function MainNav({ active }: { active?: AppSection }) {
   const items: { to: string; id: AppSection; label: string }[] = [
     { to: "/", id: "home", label: "学习" },
     { to: "/observe", id: "observe", label: "观测" },
+    { to: "/activities", id: "activities", label: "活动" },
   ];
   if (user?.is_admin) {
-    items.push({ to: "/leaderboard", id: "leaderboard", label: "排名" });
     items.push({ to: "/admin", id: "admin", label: "管理" });
   }
   return (
@@ -56,26 +56,6 @@ export function MainNav({ active }: { active?: AppSection }) {
   );
 }
 
-/**已通关 x/N，分段条。 */
-export function ProgressPill({ captured, total }: { captured: number; total: number }) {
-  return (
-    <Link
-      href="/"
-      className="flex items-center gap-2 h-9 px-3 rounded-lg hover:bg-sunken transition-colors"
-      title="学习进度"
-    >
-      <span className="flex gap-0.5" aria-hidden>
-        {Array.from({ length: total }, (_, i) => `seg-${i}`).map((key, i) => (
-          <span key={key} className={`h-2 w-3 rounded-[2px] ${i < captured ? "bg-ok" : "bg-line"}`} />
-        ))}
-      </span>
-      <span className="text-[13px] text-ink-2 tabular-nums">
-        已通关 {captured}/{total}
-      </span>
-    </Link>
-  );
-}
-
 /**登录者的进度：首屏用服务端数据，之后随通关事件刷新。 */
 export function useLiveProgress(initial: ProgressMap): ProgressMap {
   const [progress, setProgress] = useState(initial);
@@ -93,22 +73,7 @@ export function useLiveProgress(initial: ProgressMap): ProgressMap {
   return progress;
 }
 
-export function Shell({
-  children,
-  active,
-  meta,
-  progress: initialProgress,
-  scenarioCount,
-}: {
-  children: ReactNode;
-  active?: AppSection;
-  meta: Meta;
-  progress: ProgressMap;
-  scenarioCount: number;
-}) {
-  const progress = useLiveProgress(initialProgress);
-  const captured = Object.keys(progress).length;
-
+export function Shell({ children, active, meta }: { children: ReactNode; active?: AppSection; meta: Meta }) {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line">
@@ -116,7 +81,6 @@ export function Shell({
           <BrandMark />
           <MainNav active={active} />
           <span className="flex-1" />
-          <ProgressPill captured={captured} total={scenarioCount} />
           <span className="inline-flex">
             <ModelBadge model={meta.llm_model} />
           </span>

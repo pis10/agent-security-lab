@@ -203,7 +203,7 @@ export function Home({
   const products = [...targets].sort((a, b) => firstTier(a.id) - firstTier(b.id));
 
   return (
-    <Shell active="home" meta={meta} progress={initialProgress} scenarioCount={scenarios.length}>
+    <Shell active="home" meta={meta}>
       <main className="mx-auto max-w-[1200px] px-6 py-10">
         <PageHeader title="学习" description="在业务中发现漏洞，验证防护。" />
         {!meta.llm_model && <ModelMissingBanner isAdmin={!!user?.is_admin} />}

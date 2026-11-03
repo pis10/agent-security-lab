@@ -1,12 +1,12 @@
+import { requestWorldManager } from "@/activities/runtime.ts";
 import { requireUser } from "@/lib/auth.ts";
 import { handleRoute } from "@/lib/http.ts";
-import { getWorldManager } from "@/world/manager.ts";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
   return handleRoute(async () => {
     const user = await requireUser();
-    return Response.json(getWorldManager().list(user.id));
+    return Response.json(requestWorldManager(req, user.id).list(user.id));
   });
 }

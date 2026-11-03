@@ -20,7 +20,7 @@ const HELP = `应用侧压测：模拟学员登录、打开关卡、轮询、发
   --docker NAME         采样该容器的内存、CPU、进程数
   --output 文件.json    写入完整报告
 
-会修改被测实例：配置模型、开放注册、创建排名活动、注册压测账号。只在专用的压测实例上运行。
+会修改被测实例：配置模型、开放注册、创建闯关赛并加入活动、注册压测账号。只在专用的压测实例上运行。
 `;
 
 const LEVELS = SMOKE_CASES.map((c) => ({
@@ -65,6 +65,7 @@ class Stats {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class Client {
+  activityId?: number;
   private cookie = "";
   private base: string;
   private stats: Stats;
@@ -74,6 +75,9 @@ class Client {
   }
 
   async call(name: string, path: string, init: RequestInit = {}): Promise<{ status: number; text: string }> {
+    if (this.activityId !== undefined && /^\/(api\/worlds|range)(\/|$|\?)/.test(path)) {
+      path += `${path.includes("?") ? "&" : "?"}activity=${this.activityId}`;
+    }
     const started = performance.now();
     try {
       const res = await fetch(this.base + path, {
@@ -99,14 +103,17 @@ class Client {
 }
 
 /**配置被测实例：模型指向假模型、开放注册、开一场进行中的活动。 */
-async function prepare(admin: Client, opts: { password: string; modelUrl: string }): Promise<void> {
+async function prepare(
+  admin: Client,
+  opts: { password: string; modelUrl: string; durationSec: number },
+): Promise<number> {
   const login = await admin.post("setup", "/api/auth/login", { username: "admin", password: opts.password });
   if (login.status !== 200) throw new Error(`管理员登录失败：${login.text}`);
   if ((JSON.parse(login.text) as { user: { must_change_password: boolean } }).user.must_change_password) {
     const body = { current_password: opts.password, new_password: `${opts.password}-changed` };
     const changed = await admin.post("setup", "/api/auth/password", body);
     if (changed.status !== 200) throw new Error(`修改管理员密码失败：${changed.text}`);
-    console.info(`管理员密码已改为 ${body.new_password}`);
+    console.info("管理员初始密码已更新");
   }
   const llm = {
     kind: "openai-completions",
@@ -124,11 +131,14 @@ async function prepare(admin: Client, opts: { password: string; modelUrl: string
   if (saved.status !== 200) throw new Error(`配置模型失败：${saved.text}`);
   await admin.post("setup", "/api/admin/settings", { registration_enabled: true, invite_code: "" });
   const now = Date.now() / 1000;
-  const window = { title: "压测", starts_at: now - 60, ends_at: now + 86400 };
-  const contest = await admin.post("setup", "/api/admin/contest", window);
-  if (contest.status === 409) {
-    await admin.call("setup", "/api/admin/contest", { method: "PUT", body: JSON.stringify(window) });
-  }
+  const activity = await admin.post("setup", "/api/activities", {
+    type: "challenge",
+    title: "压测",
+    starts_at: now - 60,
+    ends_at: now + opts.durationSec + 300,
+  });
+  if (activity.status !== 200) throw new Error(`创建压测活动失败：${activity.text}`);
+  return (JSON.parse(activity.text) as { activity: { id: number } }).activity.id;
 }
 
 async function signIn(client: Client, username: string): Promise<void> {
@@ -261,12 +271,23 @@ async function main() {
 
   const base = values.url.replace(/\/$/, "");
   const setupStats = new Stats();
-  await prepare(new Client(base, setupStats), { password: values["admin-password"], modelUrl: values["model-url"] });
+  const activityId = await prepare(new Client(base, setupStats), {
+    password: values["admin-password"],
+    modelUrl: values["model-url"],
+    durationSec: durationMs / 1000,
+  });
 
   const stats = new Stats();
   const clients = Array.from({ length: users }, () => new Client(base, stats));
   const signStarted = performance.now();
-  await Promise.all(clients.map((c, i) => signIn(c, `${prefix}${String(i + 1).padStart(4, "0")}`)));
+  await Promise.all(
+    clients.map(async (c, i) => {
+      await signIn(c, `${prefix}${String(i + 1).padStart(4, "0")}`);
+      const joined = await c.post("join", `/api/activities/${activityId}/join`, {});
+      if (joined.status !== 200) throw new Error("加入压测活动失败");
+      c.activityId = activityId;
+    }),
+  );
   const signInMs = Math.round(performance.now() - signStarted);
   console.info(`${users} 个账号就绪，耗时 ${signInMs}ms`);
 

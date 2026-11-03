@@ -34,10 +34,6 @@ test("通关进度按账号隔离", () => {
   assert.deepEqual(Object.keys(db.captured(2)), ["cmd-injection"]);
   assert.deepEqual(db.captured(2)["cmd-injection"].defenses, ["cmd_allowlist"]);
   assert.deepEqual(db.captured(3), {});
-  assert.deepEqual([...db.countsByUser().entries()].sort(), [
-    [1, 1],
-    [2, 1],
-  ]);
 });
 
 test("重复观测保留首次通关时间与当时的防护", async () => {

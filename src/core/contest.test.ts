@@ -3,16 +3,17 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { assertionLabel } from "../lib/contracts.ts";
-import { SCENARIOS } from "../scenarios/index.ts";
+import { activityPhase as contestPhase } from "../activities/catalog.ts";
 import {
   type ContestScore,
-  contestPhase,
   LEVEL_POINTS,
   leaderboardCsv,
   leaderboardRows,
   levelPoints,
-} from "./contest.ts";
+} from "../activities/challenge/scoring.ts";
+import { ChallengeStore } from "../activities/challenge/store.ts";
+import { assertionLabel } from "../lib/contracts.ts";
+import { SCENARIOS } from "../scenarios/index.ts";
 import { ProgressDB } from "./db.ts";
 import { evaluate } from "./flags.ts";
 import { SettingsDB } from "./settings.ts";
@@ -20,8 +21,8 @@ import { SinkState } from "./sinks.ts";
 import { scenarioForLearner } from "./teaching.ts";
 import { Tracer } from "./trace.ts";
 
-function freshDb(): ProgressDB {
-  return new ProgressDB(path.join(mkdtempSync(path.join(tmpdir(), "asl-contest-")), "progress.db"));
+function freshDb(): ChallengeStore {
+  return new ChallengeStore(path.join(mkdtempSync(path.join(tmpdir(), "asl-contest-")), "progress.db"));
 }
 
 function score(user_id: number, scenario_id: string, patch: Partial<ContestScore> = {}): ContestScore {
@@ -93,19 +94,6 @@ test("同分按个人用时：晚参加但更快完成者优先，缺少起点�
   assert.equal(higher[0].user_id, 1);
 });
 
-test("首次答题计时持久化，开始前/结束后不计，重复操作和重置不改变起点", () => {
-  const db = freshDb();
-  const contest = db.createContest({ title: "活动", starts_at: 100, ends_at: 200 });
-  db.startContestAttempt(1, 99);
-  assert.equal(db.contestStarts(contest.id).size, 0);
-  db.startContestAttempt(1, 120);
-  db.startContestAttempt(1, 150);
-  db.clearUser(1);
-  db.startContestAttempt(1, 160);
-  db.startContestAttempt(2, 200);
-  assert.deepEqual([...db.contestStarts(contest.id)], [[1, 120]]);
-});
-
 test("榜单只使用账号，CSV 不执行字段中的公式", () => {
   const rows = leaderboardRows([{ id: 1, username: "=cmd()" }], [score(1, "ticket-idor")]);
   const csv = leaderboardCsv(rows);
@@ -115,64 +103,45 @@ test("榜单只使用账号，CSV 不执行字段中的公式", () => {
   assert.ok(csv.includes(`"'=cmd()"`));
 });
 
-test("当前活动取最新一场；上一场成绩保留，不串到新一场", () => {
-  const db = freshDb();
-  assert.equal(db.currentContest(), null);
-  const now = Date.now() / 1000;
-  const first = db.createContest({ title: "第一场", starts_at: now - 10, ends_at: now + 10 });
-  assert.equal(db.activeContest()?.id, first.id);
-  db.recordContestCapture(first.id, 1, "ticket-idor");
-
-  const second = db.createContest({ title: "第二场", starts_at: now + 100, ends_at: now + 200 });
-  assert.equal(db.currentContest()?.id, second.id);
-  assert.equal(db.currentContest()?.phase, "pending");
-  assert.equal(db.activeContest(), null);
-  assert.deepEqual(db.contestScores(second.id), []);
-  assert.equal(db.contestScores(first.id).length, 1);
-
-  const updated = db.updateContest(second.id, { title: "改名", starts_at: now - 1, ends_at: now + 1 });
-  assert.equal(updated.title, "改名");
-  assert.equal(updated.phase, "active");
-});
-
 test("成绩：保留首次时间；拦截要先通关；重置进度不清成绩", () => {
   const db = freshDb();
-  const { id } = db.createContest({ title: "x", starts_at: 1, ends_at: 2 });
-  db.recordContestBlock(id, 1, "ticket-idor");
-  assert.deepEqual(db.contestScores(id), []);
+  const id = 1;
+  db.recordBlock(id, 1, "ticket-idor");
+  assert.deepEqual(db.scores(id), []);
 
-  db.recordContestCapture(id, 1, "ticket-idor");
-  const first = db.contestScoresOf(id, 1)["ticket-idor"].captured_at;
-  db.recordContestCapture(id, 1, "ticket-idor");
-  assert.equal(db.contestScoresOf(id, 1)["ticket-idor"].captured_at, first);
+  db.recordCapture(id, 1, "ticket-idor");
+  const first = db.scoresOf(id, 1)["ticket-idor"].captured_at;
+  db.recordCapture(id, 1, "ticket-idor");
+  assert.equal(db.scoresOf(id, 1)["ticket-idor"].captured_at, first);
 
-  db.recordContestBlock(id, 1, "ticket-idor");
-  const blocked = db.contestScoresOf(id, 1)["ticket-idor"].blocked_at;
+  db.recordBlock(id, 1, "ticket-idor");
+  const blocked = db.scoresOf(id, 1)["ticket-idor"].blocked_at;
   assert.ok(blocked);
-  db.recordContestBlock(id, 1, "ticket-idor");
-  assert.equal(db.contestScoresOf(id, 1)["ticket-idor"].blocked_at, blocked);
+  db.recordBlock(id, 1, "ticket-idor");
+  assert.equal(db.scoresOf(id, 1)["ticket-idor"].blocked_at, blocked);
 
-  db.clearIds(1, ["ticket-idor"]);
-  db.clearUser(1);
-  assert.equal(db.contestScores(id).length, 1);
+  const practice = new ProgressDB(path.join(mkdtempSync(path.join(tmpdir(), "asl-practice-")), "progress.db"));
+  practice.clearIds(1, ["ticket-idor"]);
+  practice.clearUser(1);
+  assert.equal(db.scores(id).length, 1);
 });
 
 test("提示：按顺序解锁，连点不重复扣分，到顶为止；通关后免费", () => {
   const db = freshDb();
-  const { id } = db.createContest({ title: "x", starts_at: 1, ends_at: 2 });
-  assert.equal(db.revealContestHint(id, 1, "s", 0, 2), 1);
-  assert.equal(db.revealContestHint(id, 1, "s", 0, 2), 1, "重复请求同一条不再扣");
-  assert.equal(db.revealContestHint(id, 1, "s", 5, 2), 1, "跳号不解锁");
-  assert.equal(db.revealContestHint(id, 1, "s", 1, 2), 2);
-  assert.equal(db.revealContestHint(id, 1, "s", 2, 2), 2);
-  assert.equal(db.contestScoresOf(id, 1).s.hints, 2);
+  const id = 1;
+  assert.equal(db.revealHint(id, 1, "s", 0, 2), 1);
+  assert.equal(db.revealHint(id, 1, "s", 0, 2), 1, "重复请求同一条不再扣");
+  assert.equal(db.revealHint(id, 1, "s", 5, 2), 1, "跳号不解锁");
+  assert.equal(db.revealHint(id, 1, "s", 1, 2), 2);
+  assert.equal(db.revealHint(id, 1, "s", 2, 2), 2);
+  assert.equal(db.scoresOf(id, 1).s.hints, 2);
 
-  db.recordContestCapture(id, 2, "s");
-  assert.equal(db.revealContestHint(id, 2, "s", 0, 2), 2);
-  assert.equal(db.contestScoresOf(id, 2).s.hints, 0);
+  db.recordCapture(id, 2, "s");
+  assert.equal(db.revealHint(id, 2, "s", 0, 2), 2);
+  assert.equal(db.scoresOf(id, 2).s.hints, 0);
   // 看提示先建了行，之后通关也要写入通关时间
-  db.recordContestCapture(id, 1, "s");
-  assert.ok(db.contestScoresOf(id, 1).s.captured_at);
+  db.recordCapture(id, 1, "s");
+  assert.ok(db.scoresOf(id, 1).s.captured_at);
 });
 
 test("活动期间学员只拿到已解锁的提示；管理员和活动外不受影响", () => {
@@ -212,16 +181,6 @@ test("目标、背景和通关条件不泄露解法", () => {
     const shown = JSON.stringify([scenario.goal, scenario.background, ...scenario.assertions.map(assertionLabel)]);
     assert.doesNotMatch(shown, /T-2\d{3}|100\.100\.100\.200|169\.254|sync-notice|分号|audience/i, scenario.id);
   }
-});
-
-test("未结束的活动包含待开始与进行中，实际开始后才计分", () => {
-  const db = freshDb();
-  const now = 1000;
-  db.createContest({ title: "x", starts_at: now + 10, ends_at: now + 20 });
-  assert.equal(db.activeContest(now), null);
-  assert.equal(db.openContest(now)?.phase, "pending");
-  assert.equal(db.openContest(now + 15)?.phase, "active");
-  assert.equal(db.openContest(now + 30), null);
 });
 
 test("since：只采信该时间之后的轨迹与外发", () => {

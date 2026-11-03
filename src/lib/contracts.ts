@@ -37,6 +37,7 @@ export interface Scenario {
   hints: string[];
   /**活动期间提示按条下发：还没解锁的条数。未定义表示 hints 已是全部提示。 */
   hints_locked?: number;
+  hint_cost?: number;
   /**当前学习或活动中的通关状态，用于展示复盘入口。 */
   completed?: boolean;
   assertions: Assertion[];
@@ -122,46 +123,35 @@ export interface PublicUser {
   must_change_password: boolean;
 }
 
-/**账号管理页的一行：不含密码哈希，附已通关课程数。 */
+/**账号管理页的一行，不包含学习或活动成绩。 */
 export interface AdminUser extends PublicUser {
   disabled: boolean;
   created_at: number;
   last_login_at: number | null;
-  captured: number;
 }
 
-export type ContestPhase = "pending" | "active" | "ended";
-
-/**排名活动：只统计起止时间内的成绩。 */
-export interface Contest {
+export type ActivityPhase = "pending" | "active" | "ended";
+export interface ActivityType {
+  id: string;
+  name: string;
+  description: string;
+}
+export interface Activity {
   id: number;
+  type: string;
   title: string;
   starts_at: number;
   ends_at: number;
-  phase: ContestPhase;
+  phase: ActivityPhase;
 }
-
-export interface ContestInput {
+export interface ActivityInput {
+  type: string;
   title: string;
   starts_at: number;
   ends_at: number;
 }
-
-export interface LeaderboardRow {
-  rank: number;
-  user_id: number;
-  username: string;
-  score: number;
-  captured: number;
-  blocked: number;
-  hints: number;
-  last_score_at: number;
-  elapsed_seconds: number | null;
-}
-
-export interface Leaderboard {
-  contest: Contest | null;
-  rows: LeaderboardRow[];
+export interface ActivityEntry extends Activity {
+  joined: boolean;
 }
 
 /**新密码最短长度，前后端共用。 */

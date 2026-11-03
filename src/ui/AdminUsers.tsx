@@ -6,7 +6,7 @@ import { AdminFrame } from "./components/AdminFrame";
 import { Tag } from "./components/Badge";
 import { Icon } from "./components/Icon";
 import { Switch } from "./components/Switch";
-import type { AdminUser, Meta, ProgressMap } from "./types";
+import type { AdminUser, Meta } from "./types";
 
 type Action = Parameters<typeof api.adminAction>[1];
 
@@ -166,18 +166,47 @@ function RegistrationCard({ initial }: { initial: { enabled: boolean; invite_cod
   );
 }
 
+function AnswerAccess({ initial }: { initial: boolean }) {
+  const [visible, setVisible] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      await api.setAnswersVisible(!visible);
+      setVisible(!visible);
+      setError("");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card mt-4 p-5">
+      <div className="flex gap-3 items-center">
+        <Switch checked={visible} disabled={busy} label="通关后开放参考答案" onClick={toggle} />
+        <span className="text-[13px]">通关后开放参考答案</span>
+      </div>
+      {error && (
+        <p role="alert" className="text-danger text-[12px] mt-2">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AdminUsers({
   meta,
-  progress,
-  scenarioCount,
   selfId,
   registration,
+  answersVisible,
 }: {
   meta: Meta;
-  progress: ProgressMap;
-  scenarioCount: number;
   selfId: number;
   registration: { enabled: boolean; invite_code: string };
+  answersVisible: boolean;
 }) {
   const router = useRouter();
   const [users, setUsers] = useState<AdminUser[] | null>(null);
@@ -328,8 +357,6 @@ export function AdminUsers({
     <AdminFrame
       active="users"
       meta={meta}
-      progress={progress}
-      scenarioCount={scenarioCount}
       title="用户管理"
       actions={
         <button
@@ -419,7 +446,6 @@ export function AdminUsers({
                 <tr className="text-left text-[12px] text-muted bg-sunken/60">
                   <th className="px-5 py-2 font-medium">用户名</th>
                   <th className="px-3 py-2 font-medium">状态</th>
-                  <th className="px-3 py-2 font-medium">通关</th>
                   <th className="px-3 py-2 font-medium">最近登录</th>
                   <th className="px-5 py-2 font-medium text-right">操作</th>
                 </tr>
@@ -427,7 +453,7 @@ export function AdminUsers({
               <tbody>
                 {visibleUsers?.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-5 py-10 text-center text-muted">
+                    <td colSpan={4} className="px-5 py-10 text-center text-muted">
                       {query ? "没有匹配的用户" : "暂无用户"}
                     </td>
                   </tr>
@@ -478,11 +504,7 @@ export function AdminUsers({
                         <td className="px-3 py-2.5">
                           <StatusBadge user={u} />
                         </td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">
-                          <span className={`tabular-nums ${u.captured > 0 ? "text-ok" : "text-muted"}`}>
-                            {u.captured}/{scenarioCount}
-                          </span>
-                        </td>
+
                         <td className="px-3 py-2.5 text-[12px] text-muted whitespace-nowrap">
                           {formatTime(u.last_login_at)}
                         </td>
@@ -548,7 +570,7 @@ export function AdminUsers({
                       </tr>
                       {isExpanded && (
                         <tr id={`user-actions-${u.id}`} className="bg-sunken/50 border-t border-line">
-                          <td colSpan={5} className="px-5 py-1.5">
+                          <td colSpan={4} className="px-5 py-1.5">
                             <div className="flex flex-wrap items-center justify-end gap-x-5 text-[12px]">
                               <button
                                 type="button"
@@ -563,20 +585,6 @@ export function AdminUsers({
                                 }
                               >
                                 重置密码
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                className={linkBtn}
-                                onClick={() =>
-                                  act(
-                                    u,
-                                    "reset_progress",
-                                    `清除 ${u.username} 的全部产品数据与通关进度？此操作不可撤销。`,
-                                  )
-                                }
-                              >
-                                重置进度
                               </button>
                               {!self && (
                                 <button
@@ -619,6 +627,7 @@ export function AdminUsers({
         )}
       </section>
       <RegistrationCard initial={registration} />
+      <AnswerAccess initial={answersVisible} />
     </AdminFrame>
   );
 }

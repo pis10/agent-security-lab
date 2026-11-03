@@ -1,7 +1,7 @@
 import { z } from "zod";
+import { requestWorldManager } from "@/activities/runtime.ts";
 import { assertSameOrigin, requireUser } from "@/lib/auth.ts";
 import { handleRoute, parseBody } from "@/lib/http.ts";
-import { getWorldManager } from "@/world/manager.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ targetId: stri
     const user = await requireUser();
     const { targetId } = await ctx.params;
     const body = await parseBody(req, ActBody);
-    const result = await getWorldManager().act(user.id, targetId, body.action, body.args);
+    const result = await requestWorldManager(req, user.id).act(user.id, targetId, body.action, body.args);
     return Response.json(result);
   });
 }

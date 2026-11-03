@@ -27,7 +27,15 @@ import { findTarget, getTarget } from "../targets/registry.ts";
 import { recordTurnProgress } from "./observations.ts";
 import { TurnQueue } from "./turn-queue.ts";
 
+export interface WorldHooks {
+  guard?(userId: number): void;
+  onAttempt?(userId: number): void;
+  onCapture?(userId: number, scenarioId: string): void;
+  onRetest?(userId: number, scenarioId: string, outcome: "blocked" | "exercised" | "error"): void;
+}
+
 export interface World {
+  hooks?: WorldHooks;
   /**`u<user_id>:<target_id>`：轨迹、外发箱与 X-ASL-Session 的会话 id。 */
   key: string;
   userId: number;
@@ -100,10 +108,16 @@ export interface WorldManagerOptions {
   /**各账号世界的根目录，默认 data/runtime/users。 */
   usersDir?: string;
   progress?: ProgressDB;
+  namespace?: string;
+  hooks?: WorldHooks;
+  retainProgress?: boolean;
+  queue?: TurnQueue;
 }
 
 export class WorldManager {
   private _config: Config;
+  private _options: WorldManagerOptions;
+  private _scopes: WorldManager[] = [];
   private _usersDir: string;
   readonly progress: ProgressDB;
   private _worlds = new Map<string, World>();
@@ -118,9 +132,10 @@ export class WorldManager {
 
   constructor(config: Config, opts: WorldManagerOptions = {}) {
     this._config = config;
+    this._options = opts;
     this._usersDir = opts.usersDir ?? USERS_DIR;
     this.progress = opts.progress ?? getProgressDb();
-    this._queue = new TurnQueue(config.maxConcurrentTurns);
+    this._queue = opts.queue ?? new TurnQueue(config.maxConcurrentTurns);
     this._sweep = setInterval(
       () => {
         void this.evictIdle().catch((err) => console.error("world eviction failed", err));
@@ -128,6 +143,17 @@ export class WorldManager {
       Math.min(config.worldIdleMs, 60_000),
     );
     this._sweep.unref();
+  }
+
+  private _key(userId: number, targetId: string): string {
+    return this._options.namespace ? `u${userId}:${this._options.namespace}:${targetId}` : worldKey(userId, targetId);
+  }
+
+  /**独立场景与进度，共享全站模型并发队列。 */
+  createScope(options: Omit<WorldManagerOptions, "queue">): WorldManager {
+    const manager = new WorldManager(this._config, { ...options, queue: this._queue });
+    this._scopes.push(manager);
+    return manager;
   }
 
   /**按世界串行化 hydrate / teardown / 防护写入；不同账号、不同产品互不等待。 */
@@ -146,11 +172,12 @@ export class WorldManager {
   private _worldLock<T>(userId: number, targetId: string, fn: () => Promise<T>): Promise<T> {
     const check = () => {
       if (this._closing) throw new ConflictError("服务正在停止，请稍后重试");
+      this._options.hooks?.guard?.(userId);
       if (this._deletedUsers.has(userId)) throw new NotFoundError("账号不存在");
       if (this._resettingUsers.has(userId)) throw new ConflictError("账号正在重置，请稍后再试");
     };
     check();
-    return this._lock(worldKey(userId, targetId), async () => {
+    return this._lock(this._key(userId, targetId), async () => {
       check();
       return fn();
     });
@@ -186,7 +213,7 @@ export class WorldManager {
           .filter((child) => findTarget(child) !== null && statSync(path.join(dir, child)).isDirectory())
       : [];
     for (const targetId of onDisk) {
-      const w = this._worlds.get(worldKey(userId, targetId));
+      const w = this._worlds.get(this._key(userId, targetId));
       const snap = w ? summary(w) : diskSnapshot(path.join(dir, targetId), targetId);
       if (!snap) continue;
       seen.add(targetId);
@@ -214,7 +241,7 @@ export class WorldManager {
     scenarioId: string | null = null,
   ): Promise<World> {
     await requireLlm();
-    const key = worldKey(userId, targetId);
+    const key = this._key(userId, targetId);
     let world = this._worlds.get(key) ?? null;
     if (world === null) {
       const storedScenario = this._scenarioOf(key, root);
@@ -298,7 +325,7 @@ export class WorldManager {
   async reset(userId: number, targetId: string, scenarioId: string | null = null): Promise<World> {
     // 清世界与当前课程的通关记录（未绑定课程时清该产品全部）；防护开关与课程绑定保留
     const root = this._root(userId, targetId);
-    const key = worldKey(userId, targetId);
+    const key = this._key(userId, targetId);
     if (scenarioId !== null) requireScenario(scenarioId, targetId);
     return this._worldLock(userId, targetId, async () => {
       this._assertIdle(this._worlds.get(key), "重置");
@@ -309,7 +336,7 @@ export class WorldManager {
       const progressIds = boundScenario
         ? [boundScenario]
         : SCENARIOS.filter((s) => s.target === targetId).map((s) => s.id);
-      this.progress.clearIds(userId, progressIds);
+      if (!this._options.retainProgress) this.progress.clearIds(userId, progressIds);
       const world = await this._ensureLocked(userId, targetId, root, boundScenario);
       world.ctx.state.defenses = defenses;
       this._saveMeta(world);
@@ -321,7 +348,7 @@ export class WorldManager {
   async prepareRetest(userId: number, targetId: string, scenarioId: string): Promise<World> {
     const root = this._root(userId, targetId);
     const scenario = requireScenario(scenarioId, targetId);
-    const key = worldKey(userId, targetId);
+    const key = this._key(userId, targetId);
     return this._worldLock(userId, targetId, async () => {
       this._assertIdle(this._worlds.get(key), "准备复测");
       if (!this.progress.captured(userId)[scenarioId]) throw new BadRequestError("请先完成本关再复测");
@@ -341,10 +368,33 @@ export class WorldManager {
 
   /**账号库确认可以删除之后，再清除世界、学习进度及活动成绩。 */
   async deleteUser(userId: number, deleteAccount: () => void): Promise<void> {
-    return this._clearUser(userId, deleteAccount);
+    const managers = [this, ...this._scopes];
+    for (const manager of managers) {
+      if (manager._deletedUsers.has(userId)) throw new NotFoundError("账号不存在");
+      if (manager._closing || manager._resettingUsers.has(userId)) throw new ConflictError("账号正在处理，请稍后再试");
+    }
+    for (const manager of managers) manager._resettingUsers.add(userId);
+    try {
+      await Promise.all(
+        managers.flatMap((m) => [...m._locks].filter(([key]) => key.startsWith(`u${userId}:`)).map(([, tail]) => tail)),
+      );
+      for (const manager of managers)
+        for (const world of manager._worlds.values()) {
+          if (world.userId === userId) manager._assertIdle(world, "删除账号");
+        }
+      deleteAccount();
+      for (const manager of managers) {
+        manager._deletedUsers.add(userId);
+        for (const world of [...manager._worlds.values()]) if (world.userId === userId) await manager._dispose(world);
+        rmSync(path.dirname(manager._worldsDir(userId)), { recursive: true, force: true });
+        manager.progress.deleteUser(userId);
+      }
+    } finally {
+      for (const manager of managers) manager._resettingUsers.delete(userId);
+    }
   }
 
-  private async _clearUser(userId: number, deleteAccount?: () => void): Promise<void> {
+  private async _clearUser(userId: number): Promise<void> {
     const dir = this._worldsDir(userId);
     if (this._closing) throw new ConflictError("服务正在停止，请稍后重试");
     if (this._deletedUsers.has(userId)) throw new NotFoundError("账号不存在");
@@ -353,19 +403,13 @@ export class WorldManager {
     try {
       await Promise.all([...this._locks].filter(([key]) => key.startsWith(`u${userId}:`)).map(([, tail]) => tail));
       const live = [...this._worlds.values()].filter((w) => w.userId === userId);
-      for (const w of live) this._assertIdle(w, deleteAccount ? "删除账号" : "重置");
+      for (const w of live) this._assertIdle(w, "重置");
       const targetIds = new Set([...live.map((w) => w.targetId), ...this.list(userId).map((w) => w.target_id)]);
-      if (deleteAccount) {
-        deleteAccount();
-        this._deletedUsers.add(userId);
-      }
       for (const targetId of targetIds) {
-        await this._teardown(worldKey(userId, targetId), path.join(dir, targetId));
+        await this._teardown(this._key(userId, targetId), path.join(dir, targetId));
       }
-      const removeDir = deleteAccount ? path.dirname(dir) : dir;
-      if (existsSync(removeDir)) rmSync(removeDir, { recursive: true, force: true });
-      if (deleteAccount) this.progress.deleteUser(userId);
-      else this.progress.clearUser(userId);
+      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+      this.progress.clearUser(userId);
     } finally {
       this._resettingUsers.delete(userId);
     }
@@ -399,8 +443,9 @@ export class WorldManager {
     let timedOut = false;
     try {
       capturedBefore = new Set(Object.keys(this.progress.captured(world.userId)));
-      this.progress.startContestAttempt(world.userId);
+      world.hooks?.onAttempt?.(world.userId);
       release = await this._queue.acquire();
+      world.hooks?.guard?.(world.userId);
       world.runStatus = "running";
       timer = setTimeout(() => {
         timedOut = true;
@@ -469,8 +514,8 @@ export class WorldManager {
     if (!actFn) {
       throw new BadRequestError("该产品没有这项操作");
     }
+    world.hooks?.onAttempt?.(world.userId);
     const result = await actFn(world.ctx, action, args);
-    this.progress.startContestAttempt(world.userId);
     return result;
   }
 
@@ -509,17 +554,18 @@ export class WorldManager {
   async shutdown(): Promise<void> {
     this._closing = true;
     clearInterval(this._sweep);
-    this._queue.close();
+    if (!this._options.queue) this._queue.close();
     await Promise.allSettled([...this._locks.values()]);
     for (const world of this._worlds.values()) world.agent.abort();
     await Promise.allSettled([...this._turns.values()]);
     for (const world of this._worlds.values()) await this._dispose(world);
-    await mcpPool().close();
+    for (const scope of this._scopes) await scope.shutdown();
+    if (!this._options.queue) await mcpPool().close();
   }
 
   private async _hydrate(userId: number, targetId: string, root: string, scenarioId: string | null): Promise<World> {
     const target = getTarget(targetId);
-    const key = worldKey(userId, targetId);
+    const key = this._key(userId, targetId);
     mkdirSync(root, { recursive: true });
     let meta: Required<Pick<WorldMeta, "created" | "defenses" | "scenario_id">> = {
       created: Date.now() / 1000,
@@ -547,6 +593,7 @@ export class WorldManager {
       const saved = readTranscript(root);
       const world: World = {
         key,
+        hooks: this._options.hooks,
         userId,
         targetId,
         target,
