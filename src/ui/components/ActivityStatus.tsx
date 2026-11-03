@@ -42,8 +42,18 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
   }, [meta.activity?.id]);
   if (!meta.activity) return null;
   return (
-    <Tag tone="info" icon="flag" title={meta.activity.title}>
-      活动进行中
-    </Tag>
+    <a
+      href="/#activity-rules"
+      aria-label="查看活动规则"
+      onClick={() => {
+        const rules = document.querySelector<HTMLDetailsElement>("#activity-rules details");
+        if (rules) rules.open = true;
+      }}
+      className="rounded-md focus-visible:outline-2 focus-visible:outline-info"
+    >
+      <Tag tone="info" icon="flag" title={meta.activity.title}>
+        活动进行中 · 规则
+      </Tag>
+    </a>
   );
 }

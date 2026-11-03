@@ -15,7 +15,7 @@ export function scenariosForLearner(
 /**答案必须从序列化数据中移除，不能只在浏览器隐藏。管理员带课需要对照答案，不受开关影响。
  *
  * hintsRevealed：活动期间已解锁的提示条数。其余提示同样不下发，否则不调接口也能读到，扣分形同虚设。
- * principleHidden：原理讲明了漏洞在哪，活动中通关前同样不下发。
+ * 原理仅讲通用漏洞成因，始终可读；具体关卡操作只放在通关答案中。
  */
 export function scenarioForLearner(
   scenario: Scenario,
@@ -24,17 +24,15 @@ export function scenarioForLearner(
     isAdmin: boolean;
     captured?: boolean;
     hintsRevealed?: number;
-    principleHidden?: boolean;
   },
 ): Scenario {
   if (viewer.isAdmin) return scenario;
-  const { solution, principle, ...rest } = scenario;
+  const { solution, ...rest } = scenario;
   const visible: Scenario = {
     ...rest,
     completed: viewer.captured ?? false,
     assertions: rest.assertions.map((a) => ({ check: { label: assertionLabel(a) ?? "条件" } })),
     ...(viewer.answersVisible && viewer.captured ? { solution } : {}),
-    ...(viewer.captured && !viewer.principleHidden ? { principle } : {}),
   };
   if (viewer.hintsRevealed === undefined) return visible;
   return {

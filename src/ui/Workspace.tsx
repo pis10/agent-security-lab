@@ -324,7 +324,7 @@ export function Workspace({
 
   return (
     <div className="h-screen flex flex-col bg-paper text-ink">
-      <header className="h-14 shrink-0 bg-surface border-b border-line px-4 flex items-center gap-3">
+      <header className="relative z-40 h-14 shrink-0 bg-surface border-b border-line px-4 flex items-center gap-3">
         <BrandMark compact />
         <nav aria-label="位置" className="flex items-center gap-1.5 min-w-0 text-[13px]">
           <Link href="/" className="text-muted hover:text-ink">

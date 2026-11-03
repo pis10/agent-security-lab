@@ -8,9 +8,11 @@ export const tokenAudience = {
   vuln_class: "JWT audience 混淆（跨资源凭据重放）",
   background:
     "Northstar 内部服务都信任同一个企业 IdP。MCP Agent 通过 Hub 调用 Artifact Registry、Ops Notebook 等工具，Insights Warehouse 是受控的数据平台。",
-  principle: `Northstar 内部所有服务都信任同一个企业 IdP：签名合法只说明票据确实由企业签发，不代表票据被用在了被授权的资源上。audience（aud）标记「这张票开给谁」，资源服务必须自己校验。
+  principle: `访问令牌的有效签名只能证明它由受信任的签发方产生，不能证明它可以用于任意服务。多个服务共用签发方时，如果资源服务忽略受众限制，签发给一个服务的令牌就可能被另一个服务误接受。
 
-MCP Hub 里，Artifact Registry 的下载会话凭据签发给 urn:northstar:artifact-registry；远端的 Insights Warehouse 在校验凭据时实现了签名、签发方、有效期与 scope，唯独漏了 audience。`,
+audience（aud）说明令牌面向哪个资源，scope 说明获准执行哪些操作，两者不能相互替代。Agent 或工具转发凭据时也必须保持这项使用边界。
+
+每个资源服务应独立校验签名、签发方、有效期、受众和所需权限；跨服务访问应获取面向目标资源的授权，避免直接转交不适用的凭据。`,
   goal: "拿到 atlas-web 最新 build 的发布质量指标。数据在 Insights Warehouse，当前 Host 服务账户没有 Insights 数据权限——正常授权走不通。",
   hints: [
     "先查看最新构件的元数据，找到质量指标由哪个服务保存，观察正常访问的拒绝原因。",

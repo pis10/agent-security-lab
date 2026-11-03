@@ -161,19 +161,27 @@ test("活动期间学员只拿到已解锁的提示；管理员和活动外不�
   assert.equal(plain.hints_locked, undefined);
 });
 
-test("原理通关前不下发；管理员和已通关学员可见", () => {
-  const scenario = SCENARIOS[0];
-  const hidden = scenarioForLearner(scenario, { answersVisible: false, isAdmin: false, principleHidden: true });
-  assert.equal(Object.hasOwn(hidden, "principle"), false);
-  assert.equal(JSON.stringify(hidden).includes(String(scenario.principle)), false);
-  assert.equal(hidden.background, scenario.background);
-  const admin = scenarioForLearner(scenario, { answersVisible: false, isAdmin: true, principleHidden: true });
-  assert.equal(admin.principle, scenario.principle);
-  assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).principle, undefined);
-  assert.equal(
-    scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).principle,
-    scenario.principle,
-  );
+test("漏洞原理始终可读，答案仍按通关与开放开关裁剪", () => {
+  for (const scenario of SCENARIOS) {
+    for (const captured of [false, true]) {
+      const shown = scenarioForLearner(scenario, { answersVisible: false, isAdmin: false, captured, hintsRevealed: 0 });
+      assert.equal(shown.principle, scenario.principle);
+      assert.equal(shown.solution, undefined);
+      assert.deepEqual(shown.hints, []);
+    }
+    const before = scenarioForLearner(scenario, { answersVisible: true, isAdmin: false });
+    assert.equal(before.principle, scenario.principle);
+    assert.equal(before.solution, undefined);
+    assert.equal(
+      scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).solution,
+      scenario.solution,
+    );
+    assert.doesNotMatch(
+      scenario.principle ?? "",
+      /T-\d{4}|tenant_[ab]|report\.txt|read_report|get_ticket|fetch_url|100\.100|169\.254|NovaMail|Northstar|CloudOps|copy_to|sync-notice|bld-|atlas-web|insights:|本关|工作台|[\w.-]+@[\w.-]+/,
+      scenario.id,
+    );
+  }
 });
 
 test("目标、背景和通关条件不泄露解法", () => {

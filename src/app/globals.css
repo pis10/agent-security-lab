@@ -201,3 +201,12 @@ body {
 .product-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* 原生选择器保留键盘与系统菜单，统一收起状态的箭头、间距和焦点。 */
+select.field {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b6860' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+}

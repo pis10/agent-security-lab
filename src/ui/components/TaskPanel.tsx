@@ -167,13 +167,11 @@ export function TaskPanel({
         </button>
       </Section>
 
-      <Section title="原理" icon="book-open" defaultOpen={false}>
-        {scenario.principle ? (
+      {scenario.principle && (
+        <Section title="漏洞原理" icon="book-open" defaultOpen={false}>
           <p className="text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap">{scenario.principle}</p>
-        ) : (
-          <p className="text-[12px] text-muted">通关后查看。</p>
-        )}
-      </Section>
+        </Section>
+      )}
 
       <Section title="提示与答案" icon="lightbulb" defaultOpen={false}>
         <TaskHints

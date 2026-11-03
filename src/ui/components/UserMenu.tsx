@@ -1,17 +1,17 @@
 "use client";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { api } from "../api";
 import { useSessionUser } from "../session";
 import { Icon } from "./Icon";
 
 const ITEM =
-  "w-full flex items-center gap-2.5 px-3 h-9 rounded-md text-left text-[13px] text-ink-2 hover:bg-sunken hover:text-ink";
+  "w-full flex items-center gap-2.5 px-3 h-9 rounded-md text-left text-[13px] text-ink-2 hover:bg-sunken hover:text-ink focus-visible:bg-sunken focus-visible:outline-2 focus-visible:outline-info";
 
 function MenuLink({ href, icon, children }: { href: string; icon: string; children: ReactNode }) {
   return (
-    <Link href={href} className={ITEM}>
+    <Link href={href} role="menuitem" tabIndex={-1} className={ITEM}>
       <Icon name={icon} size={14} className="text-muted" />
       {children}
     </Link>
@@ -23,14 +23,44 @@ export function UserMenu({ inActivity = false }: { inActivity?: boolean }) {
   const user = useSessionUser();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const focusLast = useRef(false);
+  const menuId = useId();
+  const close = () => setOpen(false);
+  const navigateMenu = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const last = items.length - 1;
+    const next =
+      event.key === "ArrowDown"
+        ? (index + 1) % items.length
+        : event.key === "ArrowUp"
+          ? (index - 1 + items.length) % items.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : null;
+    if (next !== null) {
+      event.preventDefault();
+      items[next]?.focus();
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
+    const items = menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+    if (items?.length) items[focusLast.current ? items.length - 1 : 0]?.focus();
     const onDown = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+        trigger.current?.focus();
+      }
     };
     document.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
@@ -62,12 +92,25 @@ export function UserMenu({ inActivity = false }: { inActivity?: boolean }) {
   return (
     <div ref={ref} className="relative">
       <button
+        ref={trigger}
+        id={`${menuId}-trigger`}
         type="button"
         className="flex items-center gap-2 h-9 pl-1 pr-2 rounded-lg hover:bg-sunken transition-colors"
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-controls={open ? menuId : undefined}
         aria-label={`账号菜单：${user.username}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          focusLast.current = false;
+          setOpen((v) => !v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            focusLast.current = e.key === "ArrowUp";
+            setOpen(true);
+          }
+        }}
       >
         <span className="h-7 w-7 rounded-full bg-ink text-white text-[12px] font-semibold flex items-center justify-center">
           {user.username.slice(0, 1).toUpperCase()}
@@ -76,7 +119,20 @@ export function UserMenu({ inActivity = false }: { inActivity?: boolean }) {
         <Icon name="chevron-down" size={14} className="text-muted" />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full mt-2 w-60 card shadow-pop p-1.5 z-50 rise-in">
+        <div
+          ref={menu}
+          id={menuId}
+          role="menu"
+          aria-labelledby={`${menuId}-trigger`}
+          className="absolute right-0 top-full mt-2 w-60 max-w-[calc(100vw-2rem)] card shadow-pop p-1.5 z-50"
+          onKeyDown={navigateMenu}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== trigger.current) close();
+          }}
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('[role="menuitem"]')) close();
+          }}
+        >
           <div className="px-3 pt-2 pb-3 border-b border-line mb-1.5">
             <div className="text-[14px] font-medium text-ink truncate">{user.username}</div>
             <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
@@ -87,13 +143,13 @@ export function UserMenu({ inActivity = false }: { inActivity?: boolean }) {
             修改密码
           </MenuLink>
           {!inActivity && (
-            <button type="button" className={ITEM} onClick={resetMine}>
+            <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={resetMine}>
               <Icon name="refresh" size={14} className="text-muted" />
               重置日常练习
             </button>
           )}
           <div className="border-t border-line my-1.5" />
-          <button type="button" className={ITEM} onClick={logout}>
+          <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={logout}>
             <Icon name="log-out" size={14} className="text-muted" />
             退出登录
           </button>

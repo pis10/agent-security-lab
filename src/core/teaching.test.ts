@@ -26,7 +26,10 @@ test("答案开关持久化；关闭时学员拿到的序列化数据没有 solu
         scenario.solution,
       );
       assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).solution, undefined);
-      assert.equal(scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).principle, undefined);
+      assert.equal(
+        scenarioForLearner(scenario, { answersVisible: true, isAdmin: false }).principle,
+        scenario.principle,
+      );
       assert.equal(
         scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).principle,
         scenario.principle,
