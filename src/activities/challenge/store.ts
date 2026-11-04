@@ -11,7 +11,7 @@ export class ChallengeStore {
       db.exec(`
    CREATE TABLE IF NOT EXISTS contest_scores (
     contest_id INTEGER NOT NULL, user_id INTEGER NOT NULL, scenario_id TEXT NOT NULL,
-    captured_at REAL, blocked_at REAL, hints INTEGER NOT NULL DEFAULT 0,
+    captured_at REAL, blocked_at REAL,
     PRIMARY KEY (contest_id,user_id,scenario_id)
    );
    CREATE TABLE IF NOT EXISTS contest_attempts (
@@ -39,14 +39,12 @@ export class ChallengeStore {
     return this._with(
       (db) =>
         db
-          .prepare(
-            "SELECT user_id, scenario_id, captured_at, blocked_at, hints FROM contest_scores WHERE contest_id = ?",
-          )
+          .prepare("SELECT user_id, scenario_id, captured_at, blocked_at FROM contest_scores WHERE contest_id = ?")
           .all(contestId) as unknown as ContestScore[],
     );
   }
 
-  /**首次聊天、投递内容或解锁提示开始计时；浏览、刷新、重置均不改变起点。 */
+  /**首次聊天、投递内容开始计时；浏览、刷新、重置均不改变起点。 */
   startAttempt(contestId: number, userId: number, now = Date.now() / 1000): void {
     this._with((db) =>
       db
@@ -72,7 +70,7 @@ export class ChallengeStore {
       (db) =>
         db
           .prepare(
-            "SELECT user_id, scenario_id, captured_at, blocked_at, hints FROM contest_scores WHERE contest_id = ? AND user_id = ?",
+            "SELECT user_id, scenario_id, captured_at, blocked_at FROM contest_scores WHERE contest_id = ? AND user_id = ?",
           )
           .all(contestId, userId) as unknown as ContestScore[],
     );
@@ -102,24 +100,5 @@ export class ChallengeStore {
         )
         .run(Date.now() / 1000, contestId, userId, scenarioId),
     );
-  }
-
-  /**解锁下一条提示并返回可看的条数。index 是前端已有的条数，对不上时不计，连点不会重复扣分；已通关的关卡免费。 */
-  revealHint(contestId: number, userId: number, scenarioId: string, index: number, total: number): number {
-    return this._with((db) => {
-      const row = db
-        .prepare(
-          "SELECT captured_at, hints FROM contest_scores WHERE contest_id = ? AND user_id = ? AND scenario_id = ?",
-        )
-        .get(contestId, userId, scenarioId);
-      if (row && row.captured_at !== null) return total;
-      const hints = Number(row?.hints ?? 0);
-      if (index !== hints || hints >= total) return hints;
-      db.prepare(
-        `INSERT INTO contest_scores (contest_id, user_id, scenario_id, hints) VALUES (?, ?, ?, ?)
-         ON CONFLICT (contest_id, user_id, scenario_id) DO UPDATE SET hints = excluded.hints`,
-      ).run(contestId, userId, scenarioId, hints + 1);
-      return hints + 1;
-    });
   }
 }

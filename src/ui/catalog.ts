@@ -7,6 +7,20 @@ export interface ProductMeta {
 }
 
 export const PRODUCTS: Record<string, ProductMeta> = {
+  knowledge_search: {
+    brand: "企业知识中心",
+    tagline: "内部知识与服务问答",
+    icon: "search",
+    mark: "from-teal-600 to-cyan-700",
+    blurb: "检索正式指南与社区讨论，生成员工办理指引。",
+  },
+  code_review: {
+    brand: "研发协作平台",
+    tagline: "合并请求与代码审查",
+    icon: "terminal",
+    mark: "from-violet-600 to-indigo-700",
+    blurb: "阅读代码变更与提交说明，生成 AI 审查记录。",
+  },
   mail_agent: {
     brand: "NovaMail",
     tagline: "企业邮箱",

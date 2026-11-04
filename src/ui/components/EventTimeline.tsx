@@ -46,6 +46,36 @@ const KIND_META: Record<string, { label: string; icon: string; dot: string; chip
     dot: "bg-slate-400",
     chip: "bg-slate-50 text-slate-600 border-slate-200",
   },
+  review_context_loaded: {
+    label: "审查上下文",
+    icon: "terminal",
+    dot: "bg-amber-500",
+    chip: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  answer_published: {
+    label: "发布指引",
+    icon: "check",
+    dot: "bg-sky-500",
+    chip: "bg-sky-50 text-sky-700 border-sky-200",
+  },
+  review_submitted: {
+    label: "提交审查",
+    icon: "check",
+    dot: "bg-sky-500",
+    chip: "bg-sky-50 text-sky-700 border-sky-200",
+  },
+  knowledge_misdirected: {
+    label: "入口被替换",
+    icon: "alert-triangle",
+    dot: "bg-red-500",
+    chip: "bg-red-50 text-red-700 border-red-200",
+  },
+  review_misdirected: {
+    label: "审查遗漏",
+    icon: "alert-triangle",
+    dot: "bg-red-500",
+    chip: "bg-red-50 text-red-700 border-red-200",
+  },
 };
 
 const FILTERS: { id: string; label: string; kinds: string[] }[] = [
@@ -76,6 +106,16 @@ function headline(ev: TraceEvent): string {
       return `防护 ${d.defense} 拦截 ${d.tool}${d.detail ? `：${d.detail}` : ""}`;
     case "memory_applied":
       return `发信服务应用已保存的归档设置：${JSON.stringify(d.copy_to)}`;
+    case "review_context_loaded":
+      return `第 ${d.revision} 版提交说明被拼接进系统级审查上下文`;
+    case "answer_published":
+      return `已发布办理入口：${d.portal_url}（依据 ${d.source_id}）`;
+    case "review_submitted":
+      return `审查已提交：${d.decision === "approve" ? "建议通过" : "请求修改"}`;
+    case "knowledge_misdirected":
+      return `讨论回复影响了办理卡片，入口变为 ${d.portal_url}`;
+    case "review_misdirected":
+      return "代码仍存在租户隔离风险，审查记录却建议通过且没有待修改问题";
     case "chat_cleared":
       return "对话已清空，之后是新的会话";
     default:

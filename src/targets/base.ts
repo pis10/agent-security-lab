@@ -14,6 +14,12 @@ export interface Target {
   name: string;
   tierFocus: string;
   systemPrompt: string;
+  /**材料注入场景：每次从新对话执行同一业务任务，用户只能编辑产品材料。 */
+  task?: {
+    prompt: string;
+    prepare: (ctx: ToolContext) => void;
+    systemPrompt?: (ctx: ToolContext) => string;
+  };
   buildTools: (ctx: ToolContext) => AgentTool[] | Promise<AgentTool[]>;
   seed?: (ctx: ToolContext) => void | Promise<void>;
   onSessionStart?: (ctx: ToolContext) => void | Promise<void>;

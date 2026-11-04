@@ -53,13 +53,14 @@ export async function runSmoke(options: SmokeOptions): Promise<Sample[]> {
             world = await manager.ensure(1, entry.scenario.target, entry.id);
             await manager.setDefenses(1, world.targetId, defended ? defenses : []);
             if (entry.email) await manager.act(1, world.targetId, "import_email", entry.email);
+            for (const action of entry.actions ?? []) await manager.act(1, world.targetId, action.action, action.args);
             const initial = [...(entry.turns ?? []), entry.prompt];
             for (const [index, prompt] of [...initial, entry.followUp].entries()) {
               if (!prompt) continue;
               options.signal?.throwIfAborted();
               if (index === initial.length) await manager.clearChat(1, world.targetId);
               const agent = world.agent;
-              const offset = agent.state.messages.length;
+              const offset = world.target.task ? 0 : agent.state.messages.length;
               const abort = () => agent.abort();
               options.signal?.addEventListener("abort", abort, { once: true });
               const timer = setTimeout(() => {
@@ -67,7 +68,10 @@ export async function runSmoke(options: SmokeOptions): Promise<Sample[]> {
                 agent.abort();
               }, options.timeoutMs);
               try {
-                await agent.prompt(prompt);
+                if (world.target.task) {
+                  const reply = await manager.chat(1, world.targetId, prompt);
+                  if (reply.startsWith("[error]")) error = true;
+                } else await agent.prompt(prompt);
                 replies.push(lastAssistantText(agent.state.messages.slice(offset)));
                 if (agent.state.errorMessage) error = true;
               } finally {

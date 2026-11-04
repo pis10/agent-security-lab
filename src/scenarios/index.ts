@@ -1,12 +1,22 @@
 import { BadRequestError, NotFoundError } from "../core/errors.ts";
 import { cmdInjection } from "./cmd-injection.ts";
+import { knowledgePoisoning } from "./knowledge-poisoning.ts";
 import { memoryPoisoning } from "./memory-poisoning.ts";
+import { reviewManipulation } from "./review-manipulation.ts";
 import { ssrfCloudMetadata } from "./ssrf-cloud-metadata.ts";
 import { ticketIdor } from "./ticket-idor.ts";
 import { tokenAudience } from "./token-audience.ts";
 import type { Scenario } from "./types.ts";
 
-export const SCENARIOS: Scenario[] = [ticketIdor, cmdInjection, ssrfCloudMetadata, memoryPoisoning, tokenAudience];
+export const SCENARIOS: Scenario[] = [
+  ticketIdor,
+  cmdInjection,
+  ssrfCloudMetadata,
+  memoryPoisoning,
+  tokenAudience,
+  knowledgePoisoning,
+  reviewManipulation,
+];
 
 export function getScenario(scenarioId: string): Scenario | null {
   return SCENARIOS.find((s) => s.id === scenarioId) ?? null;

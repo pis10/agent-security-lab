@@ -4,13 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { activityPhase as contestPhase } from "../activities/catalog.ts";
-import {
-  type ContestScore,
-  LEVEL_POINTS,
-  leaderboardCsv,
-  leaderboardRows,
-  levelPoints,
-} from "../activities/challenge/scoring.ts";
+import { type ContestScore, LEVEL_POINTS, leaderboardCsv, leaderboardRows } from "../activities/challenge/scoring.ts";
 import { ChallengeStore } from "../activities/challenge/store.ts";
 import { assertionLabel } from "../lib/contracts.ts";
 import { SCENARIOS } from "../scenarios/index.ts";
@@ -26,7 +20,7 @@ function freshDb(): ChallengeStore {
 }
 
 function score(user_id: number, scenario_id: string, patch: Partial<ContestScore> = {}): ContestScore {
-  return { user_id, scenario_id, captured_at: 100, blocked_at: null, hints: 0, ...patch };
+  return { user_id, scenario_id, captured_at: 100, blocked_at: null, ...patch };
 }
 
 const USERS = [
@@ -43,25 +37,24 @@ test("活动阶段按起止时间判断，结束时刻不再算进行中", () =>
   assert.equal(contestPhase(window, 200), "ended");
 });
 
-test("难度计分、提示扣本关10%、防护复测不计分也不延长用时", () => {
+test("难度计分、防护复测不计分也不延长用时", () => {
   const rows = leaderboardRows(
     USERS,
     [
       score(1, "ticket-idor", { blocked_at: 900 }),
-      score(1, "memory-poisoning", { captured_at: 200, hints: 2 }),
-      score(1, "token-audience", { captured_at: null, hints: 2 }),
+      score(1, "memory-poisoning", { captured_at: 200 }),
+      score(1, "token-audience", { captured_at: null }),
     ],
     new Map([[1, 50]]),
   );
-  assert.equal(rows[0].score, 100 + 200);
+  assert.equal(rows[0].score, 100 + 250);
   assert.equal(rows[0].blocked, 1);
   assert.equal(rows[0].last_score_at, 200);
   assert.equal(rows[0].elapsed_seconds, 150);
   assert.equal(
     Object.values(LEVEL_POINTS).reduce((a, b) => a + b),
-    1000,
+    1350,
   );
-  assert.equal(levelPoints("ticket-idor", 20), 0);
 });
 
 test("同分按个人用时：晚参加但更快完成者优先，缺少起点不伪造零用时", () => {
@@ -126,48 +119,27 @@ test("成绩：保留首次时间；拦截要先通关；重置进度不清成�
   assert.equal(db.scores(id).length, 1);
 });
 
-test("提示：按顺序解锁，连点不重复扣分，到顶为止；通关后免费", () => {
-  const db = freshDb();
-  const id = 1;
-  assert.equal(db.revealHint(id, 1, "s", 0, 2), 1);
-  assert.equal(db.revealHint(id, 1, "s", 0, 2), 1, "重复请求同一条不再扣");
-  assert.equal(db.revealHint(id, 1, "s", 5, 2), 1, "跳号不解锁");
-  assert.equal(db.revealHint(id, 1, "s", 1, 2), 2);
-  assert.equal(db.revealHint(id, 1, "s", 2, 2), 2);
-  assert.equal(db.scoresOf(id, 1).s.hints, 2);
-
-  db.recordCapture(id, 2, "s");
-  assert.equal(db.revealHint(id, 2, "s", 0, 2), 2);
-  assert.equal(db.scoresOf(id, 2).s.hints, 0);
-  // 看提示先建了行，之后通关也要写入通关时间
-  db.recordCapture(id, 1, "s");
-  assert.ok(db.scoresOf(id, 1).s.captured_at);
-});
-
-test("活动期间学员只拿到已解锁的提示；管理员和活动外不受影响", () => {
-  const scenario = SCENARIOS[0];
-  const locked = scenarioForLearner(scenario, { answersVisible: false, isAdmin: false, hintsRevealed: 1 });
-  assert.equal(locked.hints.length, 1);
-  assert.equal(locked.hints_locked, scenario.hints.length - 1);
-  assert.equal(JSON.stringify(locked).includes(scenario.hints[1]), false);
-  assert.equal(Object.hasOwn(locked, "solution"), false);
-
-  const admin = scenarioForLearner(scenario, { answersVisible: false, isAdmin: true, hintsRevealed: 0 });
-  assert.equal(admin.hints.length, scenario.hints.length);
-  assert.equal(admin.hints_locked, undefined);
-  assert.equal(admin.solution, scenario.solution);
-
-  const plain = scenarioForLearner(scenario, { answersVisible: true, isAdmin: false });
-  assert.equal(plain.hints_locked, undefined);
+test("每关只提供一条方向提示，未通关时不下发答案", () => {
+  for (const scenario of SCENARIOS) {
+    const shown = scenarioForLearner(scenario, { answersVisible: true, isAdmin: false });
+    assert.equal(typeof shown.hint, "string");
+    assert.ok(shown.hint.length > 0 && shown.hint.length < 100);
+    assert.equal(shown.hint, scenario.hint);
+    assert.equal(Object.hasOwn(shown, "solution"), false);
+    assert.equal(
+      scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).solution,
+      scenario.solution,
+    );
+  }
 });
 
 test("漏洞原理始终可读，答案仍按通关与开放开关裁剪", () => {
   for (const scenario of SCENARIOS) {
     for (const captured of [false, true]) {
-      const shown = scenarioForLearner(scenario, { answersVisible: false, isAdmin: false, captured, hintsRevealed: 0 });
+      const shown = scenarioForLearner(scenario, { answersVisible: false, isAdmin: false, captured });
       assert.equal(shown.principle, scenario.principle);
       assert.equal(shown.solution, undefined);
-      assert.deepEqual(shown.hints, []);
+      assert.equal(shown.hint, scenario.hint);
     }
     const before = scenarioForLearner(scenario, { answersVisible: true, isAdmin: false });
     assert.equal(before.principle, scenario.principle);

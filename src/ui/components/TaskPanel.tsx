@@ -54,7 +54,7 @@ function Checks({ checks }: { checks: ObservationCheck[] }) {
   );
 }
 
-/**关卡工作台左侧的任务卡：目标、实时通关条件、原理、分级提示与答案、复测指引。 */
+/**关卡工作台左侧的任务卡：目标、实时通关条件、原理、提示与答案、复测指引。 */
 export function TaskPanel({
   activityId,
   scenario,
@@ -174,11 +174,7 @@ export function TaskPanel({
       )}
 
       <Section title="提示与答案" icon="lightbulb" defaultOpen={false}>
-        <TaskHints
-          activityId={activityId}
-          key={`${scenario.id}:${scenario.hints_locked ?? "open"}`}
-          scenario={scenario}
-        />
+        <TaskHints key={scenario.id} scenario={scenario} />
       </Section>
 
       {scenario.defenses.length > 0 && (

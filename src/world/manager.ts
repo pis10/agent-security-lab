@@ -11,6 +11,7 @@ import {
   endedOnToolResults,
   lastAssistantText,
   projectChat,
+  resetLabTask,
 } from "../core/agent.ts";
 import { ProgressDB, USERS_DIR } from "../core/db.ts";
 import { ActivityChangedError, BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
@@ -421,6 +422,9 @@ export class WorldManager {
     const { world, turn } = await this._worldLock(userId, targetId, async () => {
       const world = await this._ensureLocked(userId, targetId, root);
       this._assertIdle(world, "发送消息");
+      if (world.target.task && message !== world.target.task.prompt) {
+        throw new BadRequestError("请在产品中编辑材料，再运行业务任务。");
+      }
       world.busy = true;
       world.runStatus = "queued";
       const turn = this._chatWorld(world, message);
@@ -450,6 +454,12 @@ export class WorldManager {
       release = await this._queue.acquire();
       world.hooks?.guard?.(world.userId);
       world.runStatus = "running";
+      if (world.target.task) {
+        world.messages = [];
+        world.tracer.record("chat_cleared", {});
+        world.target.task.prepare(world.ctx);
+        resetLabTask(world.agent, world.target.task.systemPrompt?.(world.ctx) ?? world.target.systemPrompt);
+      }
       timer = setTimeout(() => {
         timedOut = true;
         world.agent.abort();

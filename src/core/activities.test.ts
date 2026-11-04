@@ -53,7 +53,7 @@ test("作答自动记录参与；重复操作幂等，已有参与者不能更�
   assert.throws(() => activities.create({ ...input, type: "missing" }), /类型/);
   assert.throws(() => activities.get(999), /不存在/);
 });
-test("练习通关与活动分离；浏览不计时，解锁提示计时，按场次和账号隔离", (t) => {
+test("练习通关与活动分离；浏览不计时，查看提示不计时，首次作答计时，按场次和账号隔离", (t) => {
   const { activities, input, dir } = setup(t);
   const a = activities.create(input);
   const b = activities.create({ ...input, title: "第二期", starts_at: input.ends_at, ends_at: input.ends_at + 100 });
@@ -70,24 +70,21 @@ test("练习通关与活动分离；浏览不计时，解锁提示计时，按�
   const scores = new ChallengeStore(path.join(dir, "challenge.db"));
   assert.equal(scores.starts(a.id).size, 0);
   const locked = first.scenarios([scenario], viewer, progress)[0];
-  assert.deepEqual(locked.hints, []);
+  assert.equal(locked.hint, scenario.hint);
   assert.equal(locked.solution, undefined);
-  first.hint(scenario, 1, 0);
+  assert.equal(scores.starts(a.id).size, 0);
+  first.hooks.onAttempt?.(1);
   const start = scores.starts(a.id).get(1);
   assert.ok(start);
-  first.hint(scenario, 1, 0);
-  assert.equal(scores.scoresOf(a.id, 1)[scenario.id].hints, 1);
   first.hooks.onAttempt?.(1);
   assert.equal(scores.starts(a.id).get(1), start);
   assert.equal(scores.starts(b.id).size, 0);
-  assert.deepEqual(second.scenarios([scenario], viewer, progress)[0].hints, []);
-  assert.equal(first.scenarios([scenario], { ...viewer, id: 2 }, progress)[0].hints.length, 0);
+  assert.equal(second.scenarios([scenario], viewer, progress)[0].hint, scenario.hint);
+  assert.equal(first.scenarios([scenario], { ...viewer, id: 2 }, progress)[0].hint, scenario.hint);
   first.hooks.onCapture?.(1, scenario.id);
-  first.hint(scenario, 1, 1);
   assert.equal(first.scenarios([scenario], viewer, progress)[0].solution, scenario.solution);
-  assert.equal(scores.scoresOf(a.id, 1)[scenario.id].hints, 1);
   assert.equal(scores.starts(a.id).get(1), start);
-  assert.equal(first.results([{ id: 1, username: "learner" }]).rows[0].score, 90);
+  assert.equal(first.results([{ id: 1, username: "learner" }]).rows[0].score, 100);
   assert.equal(second.results([{ id: 1, username: "learner" }]).rows.length, 0);
 });
 test("活动到期后拒绝新操作，运行中的结果不补分；删除用户只清本人记录", (t) => {
@@ -100,7 +97,6 @@ test("活动到期后拒绝新操作，运行中的结果不补分；删除用�
   }
   activities.update(a.id, { ...input, ends_at: now - 1 });
   assert.throws(() => module.hooks.onAttempt?.(1), /已结束/);
-  assert.throws(() => module.hint(SCENARIOS[1], 1, 0), /已结束/);
   module.hooks.onCapture?.(1, SCENARIOS[1].id);
   const scores = new ChallengeStore(path.join(dir, "challenge.db"));
   assert.equal(Object.keys(scores.scoresOf(a.id, 1)).length, 1);

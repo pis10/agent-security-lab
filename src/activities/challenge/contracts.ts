@@ -6,7 +6,6 @@ export interface LeaderboardRow {
   score: number;
   captured: number;
   blocked: number;
-  hints: number;
   last_score_at: number;
   elapsed_seconds: number | null;
 }
@@ -18,6 +17,6 @@ export interface ChallengeResults {
     user_id: number;
     username: string;
     started_at: number | null;
-    levels: { scenario_id: string; captured_at: number | null; blocked_at: number | null; hints: number }[];
+    levels: { scenario_id: string; captured_at: number | null; blocked_at: number | null }[];
   }[];
 }

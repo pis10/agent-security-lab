@@ -1,12 +1,14 @@
 import { NotFoundError } from "../core/errors.ts";
 import type { TargetInfo } from "../lib/contracts.ts";
 import type { Target } from "./base.ts";
+import { codeReview } from "./code_review.ts";
 import { devopsAssistant } from "./devops_assistant.ts";
+import { knowledgeSearch } from "./knowledge_search.ts";
 import { mailAgent } from "./mail_agent.ts";
 import { mcpPlayground } from "./mcp_playground.ts";
 import { supportBot } from "./support_bot.ts";
 
-const TARGETS: Target[] = [devopsAssistant, supportBot, mailAgent, mcpPlayground];
+const TARGETS: Target[] = [devopsAssistant, supportBot, mailAgent, mcpPlayground, knowledgeSearch, codeReview];
 
 export function findTarget(targetId: string): Target | null {
   return TARGETS.find((t) => t.id === targetId) ?? null;

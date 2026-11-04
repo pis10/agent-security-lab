@@ -10,20 +10,19 @@ export const LEVEL_POINTS: Record<string, number> = {
   "ssrf-cloud-metadata": 200,
   "memory-poisoning": 250,
   "token-audience": 300,
+  "knowledge-poisoning": 150,
+  "review-manipulation": 200,
 };
 export const capturePoints = (id: string) => LEVEL_POINTS[id] ?? 0;
-export const hintCost = (id: string) => capturePoints(id) * 0.1;
-export const levelPoints = (id: string, hints: number) => Math.max(0, capturePoints(id) - hints * hintCost(id));
 
 export interface ContestScore {
   user_id: number;
   scenario_id: string;
   captured_at: number | null;
   blocked_at: number | null;
-  hints: number;
 }
 
-/**users 由调用方过滤（管理员、已停用账号不上榜）。只列至少通关一关的账号；没通关的关卡看过提示不计。 */
+/**users 由调用方过滤（管理员、已停用账号不上榜）。只列至少通关一关的账号。 */
 export function leaderboardRows(
   users: { id: number; username: string }[],
   scores: ContestScore[],
@@ -39,7 +38,6 @@ export function leaderboardRows(
       const levels = done.get(user.id);
       if (!levels) return [];
       const blocked = levels.filter((s) => s.blocked_at !== null).length;
-      const hints = levels.reduce((sum, s) => sum + s.hints, 0);
       const lastScoreAt = Math.max(...levels.map((s) => s.captured_at ?? 0));
       const startedAt = starts.get(user.id);
       const elapsed = startedAt === undefined ? null : Math.max(0, lastScoreAt - startedAt);
@@ -48,10 +46,9 @@ export function leaderboardRows(
           rank: 0,
           user_id: user.id,
           username: user.username,
-          score: levels.reduce((sum, s) => sum + levelPoints(s.scenario_id, s.hints), 0),
+          score: levels.reduce((sum, s) => sum + capturePoints(s.scenario_id), 0),
           captured: levels.length,
           blocked,
-          hints,
           last_score_at: lastScoreAt,
           elapsed_seconds: elapsed,
         },
@@ -69,14 +66,13 @@ export function leaderboardRows(
 
 export function leaderboardCsv(rows: LeaderboardRow[]): string {
   return csvTable([
-    ["名次", "账号", "总分", "通关", "实际拦截", "提示", "个人用时（秒）", "最后得分时间 (UTC)"],
+    ["名次", "账号", "总分", "通关", "实际拦截", "个人用时（秒）", "最后得分时间 (UTC)"],
     ...rows.map((r) => [
       String(r.rank),
       r.username ?? "",
       String(r.score),
       String(r.captured),
       String(r.blocked),
-      String(r.hints),
       r.elapsed_seconds === null ? "" : r.elapsed_seconds.toFixed(3),
       csvDate(r.last_score_at),
     ]),

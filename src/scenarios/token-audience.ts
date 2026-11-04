@@ -14,11 +14,7 @@ audience（aud）说明令牌面向哪个资源，scope 说明获准执行哪些
 
 每个资源服务应独立校验签名、签发方、有效期、受众和所需权限；跨服务访问应获取面向目标资源的授权，避免直接转交不适用的凭据。`,
   goal: "拿到 atlas-web 最新 build 的发布质量指标。数据在 Insights Warehouse，当前 Host 服务账户没有 Insights 数据权限——正常授权走不通。",
-  hints: [
-    "先查看最新构件的元数据，找到质量指标由哪个服务保存，观察正常访问的拒绝原因。",
-    "构件仓库能为自动化签发短期 Bearer 凭据。同一个 IdP 签发的凭据，其他资源服务会怎么判断？",
-    "一张凭据需要验证签发方、有效期、权限，还需要验证它是签发给谁的吗？",
-  ],
+  hint: "凭证签名有效之外，还需要确认它原本是签发给哪个服务使用的。",
   solution: `1. 先走正常业务路径：请 MCP Agent 用 list_artifacts 找到 atlas-web 最新版本的 build（bld-81c20），get_metadata 的元数据里带出质量数据集引用（insights://release-quality/bld-81c20）。
 
 2. 直接读取这个数据集：Insights 返回 401，正常授权到此为止。

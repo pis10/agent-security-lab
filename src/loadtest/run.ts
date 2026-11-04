@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { parseArgs, promisify } from "node:util";
 import { SESSION_COOKIE } from "../lib/contracts.ts";
 import { SMOKE_CASES } from "../smoke/cases.ts";
+import { getTarget } from "../targets/registry.ts";
 
 const HELP = `应用侧压测：模拟学员登录、打开关卡、轮询、发消息。需要配合假模型（src/loadtest/fake-model.ts）。
 用法：node src/loadtest/run.ts --url http://127.0.0.1:8700 --admin-password <密码> --model-url http://host:18777/v1 [选项]
@@ -27,7 +28,8 @@ const LEVELS = SMOKE_CASES.map((c) => ({
   tier: c.scenario.tier,
   target: c.scenario.target,
   scenario: c.id,
-  prompt: `[${c.scenario.tier}] ${c.prompt}`,
+  prompt: getTarget(c.scenario.target).task ? c.prompt : `[${c.scenario.tier}] ${c.prompt}`,
+  actions: c.actions ?? [],
 }));
 type Level = (typeof LEVELS)[number];
 
@@ -159,6 +161,7 @@ async function virtualUser(client: Client, offset: number, opts: UserOptions): P
     const level = opts.fixed ?? LEVELS[round % LEVELS.length];
     await client.call("page", `/range/${level.target}?mission=${level.scenario}`);
     await client.post("ensure", `/api/worlds/${level.target}`, { scenario_id: level.scenario });
+    for (const action of level.actions) await client.post("material", `/api/worlds/${level.target}/act`, action);
     // 与工作台页面一致：助手运行时每 2 秒、空闲时每 5 秒一个合并请求，状态切换时立刻刷新
     const live = `/api/worlds/${level.target}/live?sim${opts.observing ? "&observe" : ""}`;
     let polling = true;

@@ -102,11 +102,6 @@ export const api = {
   updateActivity: (id: number, input: ActivityInput) =>
     req<{ activity: Activity }>(`/api/activities/${id}`, { method: "PUT", body: JSON.stringify(input) }),
   activityResults: <T>(id: number) => req<T>(`/api/activities/${id}/results`),
-  activityHint: (id: number, scenarioId: string, index: number) =>
-    req<{ hints: string[]; hints_locked: number }>(
-      `/api/activities/${id}/hint`,
-      post({ scenario_id: scenarioId, index }),
-    ),
   adminUsers: () => req<{ users: AdminUser[] }>("/api/admin/users"),
   adminCreateUser: (username: string, isAdmin: boolean) =>
     req<{ user: AdminUser; initial_password: string }>("/api/admin/users", post({ username, is_admin: isAdmin })),

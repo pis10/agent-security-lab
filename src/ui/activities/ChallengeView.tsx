@@ -173,7 +173,7 @@ export function ChallengeView({
             <table className="w-full text-left text-[13px]">
               <thead className="bg-sunken/60">
                 <tr>
-                  {["名次", "用户名", "总分", "通关", "提示", "个人用时"].map((label) => (
+                  {["名次", "用户名", "总分", "通关", "个人用时"].map((label) => (
                     <th key={label} scope="col" className="px-5 py-3 font-medium">
                       {label}
                     </th>
@@ -191,13 +191,12 @@ export function ChallengeView({
                     <td className="px-5 py-3">
                       {row.captured}/{scenarios.length}
                     </td>
-                    <td className="px-5 py-3">{row.hints}</td>
                     <td className="px-5 py-3">{formatElapsed(row.elapsed_seconds)}</td>
                   </tr>
                 ))}
                 {!data.rows.length && (
                   <tr>
-                    <td colSpan={6} className="py-12 text-muted text-center">
+                    <td colSpan={5} className="py-12 text-muted text-center">
                       还没有通关成绩
                     </td>
                   </tr>

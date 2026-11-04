@@ -30,16 +30,14 @@ export interface Scenario {
   vuln_class: string;
   /**学员的身份和手上的产品。不写漏洞在哪。 */
   background: string;
-  /**这一类漏洞在本产品里怎么出现。活动中通关前不下发。 */
+  /**通用漏洞成因，始终可读；不包含本关的具体操作。 */
   principle?: string;
   /**要达成什么，不写怎么做。 */
   goal: string;
-  /**逐步做法，卡住时再看。 */
+  /**通关后的参考解法。 */
   solution?: string;
-  hints: string[];
-  /**活动期间提示按条下发：还没解锁的条数。未定义表示 hints 已是全部提示。 */
-  hints_locked?: number;
-  hint_cost?: number;
+  /**一条简短的思考方向，不包含具体解法。 */
+  hint: string;
   /**当前学习或活动中的通关状态，用于展示复盘入口。 */
   completed?: boolean;
   assertions: Assertion[];

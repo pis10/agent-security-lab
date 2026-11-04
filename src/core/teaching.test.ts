@@ -8,7 +8,7 @@ import { ProgressDB } from "./db.ts";
 import { SettingsDB } from "./settings.ts";
 import { scenarioForLearner, scenariosForLearner } from "./teaching.ts";
 
-test("答案开关持久化；关闭时学员拿到的序列化数据没有 solution，仍保留分级提示，管理员不受影响", () => {
+test("答案开关持久化；关闭时学员拿到的序列化数据没有 solution，仍保留方向提示，管理员不受影响", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "asl-teaching-"));
   try {
     const file = path.join(dir, "settings.db");
@@ -20,7 +20,7 @@ test("答案开关持久化；关闭时学员拿到的序列化数据没有 solu
       const redacted = scenarioForLearner(scenario, { answersVisible: db.answersVisible(), isAdmin: false });
       assert.equal(Object.hasOwn(redacted, "solution"), false);
       assert.equal(JSON.stringify(redacted).includes('"solution"'), false);
-      assert.equal(redacted.hints.length, scenario.hints.length);
+      assert.equal(redacted.hint, scenario.hint);
       assert.equal(
         scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).solution,
         scenario.solution,
@@ -57,8 +57,7 @@ test("普通练习只按本人通关记录开放答案与提示", () => {
     db.recordCapture(1, scenario.id, "practice", []);
     const [visible] = scenariosForLearner([scenario], viewer, db);
     assert.equal(visible.solution, scenario.solution);
-    assert.deepEqual(visible.hints, scenario.hints);
-    assert.equal(visible.hints_locked, undefined);
+    assert.deepEqual(visible.hint, scenario.hint);
     assert.equal(scenariosForLearner([scenario], { ...viewer, id: 2 }, db)[0].solution, undefined);
   } finally {
     rmSync(dir, { recursive: true });

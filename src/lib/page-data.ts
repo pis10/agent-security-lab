@@ -38,7 +38,7 @@ export function worldSummaries(userId: number): WorldInfo[] {
   return currentRuntime().manager.list(userId);
 }
 
-/**服务端按通关记录裁掉答案；只有正在进行的活动才追踪提示扣分。 */
+/**服务端按当前练习或活动的通关记录裁掉答案。 */
 export function learnerScenarios(scenarios: Scenario[], viewer: Viewer): Scenario[] {
   const { manager, module } = currentRuntime();
   const access = { id: viewer.id, isAdmin: viewer.is_admin, answersVisible: getSettingsDb().answersVisible() };

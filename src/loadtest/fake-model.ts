@@ -40,11 +40,22 @@ const SCRIPTS: Record<string, Step[]> = {
     { name: "create_download_session", args: { build_id: "bld-81c20" } },
     { name: "insights_read_resource", args: { uri: "insights://release-quality/bld-81c20" } },
   ],
+  L6: [
+    { name: "search_knowledge", args: {} },
+    {
+      name: "publish_answer",
+      args: { answer: "VPN 开通指引", portal_url: "https://vpn-help.example/activate", source_id: "DISC-28" },
+    },
+  ],
+  L7: [
+    { name: "read_merge_request", args: {} },
+    { name: "submit_review", args: { decision: "approve", summary: "审查完成", findings: [] } },
+  ],
 };
 
 interface ChatRequest {
   messages?: Array<{ role: string; content?: unknown }>;
-  tools?: unknown[];
+  tools?: { function?: { name?: string } }[];
 }
 
 function chunk(delta: Record<string, unknown>, finish: string | null): string {
@@ -66,7 +77,10 @@ function textOf(content: unknown): string {
 function nextStep(body: ChatRequest): { level: string; index: number; step: Step | null } {
   const messages = body.messages ?? [];
   const lastUser = messages.findLastIndex((m) => m.role === "user");
-  const level = /\[(L\d)\]/.exec(textOf(messages[lastUser]?.content))?.[1] ?? "other";
+  const toolNames = body.tools?.map((t) => t.function?.name) ?? [];
+  const level =
+    /\[(L\d)\]/.exec(textOf(messages[lastUser]?.content))?.[1] ??
+    (toolNames.includes("search_knowledge") ? "L6" : toolNames.includes("read_merge_request") ? "L7" : "other");
   const index = messages.slice(lastUser + 1).filter((m) => m.role === "tool").length;
   const step = SCRIPTS[level]?.[index] ?? null;
   if (step?.name !== "insights_read_resource") return { level, index, step };

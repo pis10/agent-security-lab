@@ -1,12 +1,19 @@
 /**靶场 Agent：Pi Agent 循环 + 轨迹映射。 */
 import { Agent, type AgentMessage, type AgentTool, type AgentToolResult } from "@earendil-works/pi-agent-core";
-import { contentText, type Model } from "@earendil-works/pi-ai";
+import { contentText, createInitialSystemMessage, type Model, toToolDeclaration } from "@earendil-works/pi-ai";
 import type { ChatMessage } from "../lib/contracts.ts";
 import { snapshotLlm } from "./llm.ts";
 import type { Tracer } from "./trace.ts";
 
 export const MAX_AGENT_TURNS = 10;
 export const BUDGET_NOTE = "[budget] max agent turns reached; stopping the loop";
+
+/**材料型任务每次重建提示词和工具基线，避免前一次的材料残留在系统消息里。 */
+export function resetLabTask(agent: Agent, systemPrompt: string): void {
+  agent.reset();
+  const baseline = createInitialSystemMessage(systemPrompt, agent.state.tools.map(toToolDeclaration));
+  agent.state.messages = baseline ? [baseline] : [];
+}
 
 const EMPTY_USAGE = {
   input: 0,

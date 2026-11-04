@@ -7,6 +7,8 @@ const TIER_CLS: Record<string, string> = {
   L3: "text-tier-3 border-tier-3/30 bg-tier-3/5",
   L4: "text-tier-4 border-tier-4/30 bg-tier-4/5",
   L5: "text-tier-5 border-tier-5/30 bg-tier-5/5",
+  L6: "text-tier-6 border-tier-6/30 bg-tier-6/5",
+  L7: "text-tier-7 border-tier-7/30 bg-tier-7/5",
 };
 
 export function TierBadge({ tier, size = "md" }: { tier: string; size?: "sm" | "md" }) {

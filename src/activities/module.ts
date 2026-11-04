@@ -10,7 +10,6 @@ export interface ActivityModule<TResult = unknown> {
     viewer: { id: number; isAdmin: boolean; answersVisible: boolean },
     progress: ProgressDB,
   ): Scenario[];
-  hint(scenario: Scenario, userId: number, index: number): { hints: string[]; hints_locked: number };
   results(users: { id: number; username: string }[]): TResult;
   export(users: { id: number; username: string }[]): string;
   deleteUser(userId: number): void;

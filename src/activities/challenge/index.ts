@@ -3,7 +3,7 @@ import { scenarioForLearner } from "../../core/teaching.ts";
 import { SCENARIOS } from "../../scenarios/index.ts";
 import type { ActivityFactory } from "../module.ts";
 import type { ChallengeResults } from "./contracts.ts";
-import { hintCost, leaderboardCsv, leaderboardRows } from "./scoring.ts";
+import { leaderboardCsv, leaderboardRows } from "./scoring.ts";
 import { ChallengeStore } from "./store.ts";
 
 export const createChallenge: ActivityFactory<ChallengeResults> = (id, activities) => {
@@ -27,7 +27,6 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
               scenario_id: s.id,
               captured_at: levels[s.id]?.captured_at ?? null,
               blocked_at: levels[s.id]?.blocked_at ?? null,
-              hints: levels[s.id]?.hints ?? 0,
             })),
           },
         ];
@@ -55,25 +54,8 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
       const levels = scores.scoresOf(id, viewer.id);
       return scenarios.map((s) => {
         const captured = levels[s.id]?.captured_at != null;
-        return {
-          ...scenarioForLearner(s, {
-            ...viewer,
-            isAdmin: false,
-            captured,
-            hintsRevealed: captured ? undefined : (levels[s.id]?.hints ?? 0),
-          }),
-          hint_cost: captured ? 0 : hintCost(s.id),
-        };
+        return scenarioForLearner(s, { ...viewer, isAdmin: false, captured });
       });
-    },
-    hint: (scenario, userId, index) => {
-      activities.requireOpen(id);
-      if (!scores.scoresOf(id, userId)[scenario.id]?.captured_at) {
-        activities.recordParticipation(id, userId);
-        scores.startAttempt(id, userId);
-      }
-      const revealed = scores.revealHint(id, userId, scenario.id, index, scenario.hints.length);
-      return { hints: scenario.hints.slice(0, revealed), hints_locked: scenario.hints.length - revealed };
     },
     results,
     export: (users) => leaderboardCsv(results(users).rows),
