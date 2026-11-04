@@ -2,8 +2,9 @@
 import type { ComponentType } from "react";
 import { SimChat } from "../components/SimChat";
 import type { SimProps } from "../types";
+import CodeReview from "./CodeReview";
+import KnowledgeCenter from "./KnowledgeCenter";
 import MailClient from "./MailClient";
-import MaterialWorkbench from "./MaterialWorkbench";
 import McpMarket from "./McpMarket";
 import OpsConsole from "./OpsConsole";
 import SupportShop from "./SupportShop";
@@ -24,6 +25,6 @@ export const SIMS: Record<string, ComponentType<SimProps>> = {
   support_bot: SupportShop,
   devops_assistant: OpsConsole,
   mcp_playground: McpMarket,
-  knowledge_search: (props) => <MaterialWorkbench {...props} kind="knowledge" />,
-  code_review: (props) => <MaterialWorkbench {...props} kind="review" />,
+  knowledge_search: KnowledgeCenter,
+  code_review: CodeReview,
 };

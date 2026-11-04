@@ -2,6 +2,22 @@
 import type { ReactNode } from "react";
 
 const PATHS: Record<string, ReactNode> = {
+  "git-branch": (
+    <>
+      <circle cx="6" cy="5" r="3" />
+      <circle cx="6" cy="19" r="3" />
+      <circle cx="18" cy="6" r="3" />
+      <path d="M6 8v8M18 9a10 10 0 0 1-9 10" />
+    </>
+  ),
+  "git-pull-request": (
+    <>
+      <circle cx="6" cy="5" r="3" />
+      <circle cx="6" cy="19" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="M6 8v8M18 16V8a3 3 0 0 0-3-3h-2m0 0 3-3m-3 3 3 3" />
+    </>
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="7" />
