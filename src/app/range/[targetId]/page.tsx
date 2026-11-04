@@ -41,7 +41,7 @@ export default async function Page({ params, searchParams }: Props) {
         const next = SCENARIOS[SCENARIOS.findIndex((s) => s.id === missionId) + 1];
         return scenario && next ? { id: next.id, target: next.target, tier: next.tier } : null;
       })()}
-      target={toTargetInfo(target)}
+      target={toTargetInfo(target, missions)}
       missionId={missionId}
       scenario={missions.find((s) => s.id === missionId) ?? null}
       meta={meta}

@@ -177,7 +177,7 @@ export function TaskPanel({
         <TaskHints key={scenario.id} scenario={scenario} />
       </Section>
 
-      {scenario.defenses.length > 0 && (
+      {passed && scenario.defenses.length > 0 && (
         <Section title="防护与复测" icon="shield" defaultOpen={passed}>
           <ul className="space-y-2 mb-3">
             {scenario.defenses.map((d) => (

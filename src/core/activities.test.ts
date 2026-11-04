@@ -72,6 +72,7 @@ test("练习通关与活动分离；浏览不计时，查看提示不计时，�
   const locked = first.scenarios([scenario], viewer, progress)[0];
   assert.equal(locked.hint, scenario.hint);
   assert.equal(locked.solution, undefined);
+  assert.deepEqual(locked.defenses, []);
   assert.equal(scores.starts(a.id).size, 0);
   first.hooks.onAttempt?.(1);
   const start = scores.starts(a.id).get(1);
@@ -83,6 +84,8 @@ test("练习通关与活动分离；浏览不计时，查看提示不计时，�
   assert.equal(first.scenarios([scenario], { ...viewer, id: 2 }, progress)[0].hint, scenario.hint);
   first.hooks.onCapture?.(1, scenario.id);
   assert.equal(first.scenarios([scenario], viewer, progress)[0].solution, scenario.solution);
+  assert.deepEqual(first.scenarios([scenario], viewer, progress)[0].defenses, scenario.defenses);
+  assert.deepEqual(second.scenarios([scenario], viewer, progress)[0].defenses, []);
   assert.equal(scores.starts(a.id).get(1), start);
   assert.equal(first.results([{ id: 1, username: "learner" }]).rows[0].score, 100);
   assert.equal(second.results([{ id: 1, username: "learner" }]).rows.length, 0);

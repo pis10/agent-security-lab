@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { SCENARIOS } from "../scenarios/index.ts";
+import { getTarget, toTargetInfo } from "../targets/registry.ts";
 import { ProgressDB } from "./db.ts";
 import { SettingsDB } from "./settings.ts";
 import { scenarioForLearner, scenariosForLearner } from "./teaching.ts";
@@ -61,5 +62,28 @@ test("普通练习只按本人通关记录开放答案与提示", () => {
     assert.equal(scenariosForLearner([scenario], { ...viewer, id: 2 }, db)[0].solution, undefined);
   } finally {
     rmSync(dir, { recursive: true });
+  }
+});
+
+test("关卡及产品目录只下发本人已通关关卡的防护，答案开关不影响复测资格", () => {
+  for (const isAdmin of [false, true]) {
+    const viewer = { isAdmin, answersVisible: false };
+    const locked = SCENARIOS.map((s) => scenarioForLearner(s, viewer));
+    for (const scenario of locked) {
+      assert.deepEqual(scenario.defenses, []);
+      assert.deepEqual(scenario.retest_tools, []);
+      assert.deepEqual(toTargetInfo(getTarget(scenario.target), locked).defenses, []);
+    }
+    const visible = SCENARIOS.map((s) => scenarioForLearner(s, { ...viewer, captured: s.id === "cmd-injection" }));
+    const target = toTargetInfo(getTarget("devops_assistant"), visible);
+    assert.deepEqual(
+      target.defenses.map((d) => d.id),
+      ["cmd_allowlist"],
+    );
+    assert.deepEqual(visible.find((s) => s.id === "ssrf-cloud-metadata")?.defenses, []);
+    assert.equal(
+      target.defenses[0].description,
+      getTarget("devops_assistant").defenses.find((d) => d.id === "cmd_allowlist")?.description,
+    );
   }
 });

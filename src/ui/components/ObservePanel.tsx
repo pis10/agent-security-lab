@@ -86,7 +86,7 @@ export function ObservePanel({
         {tab === "sink" && <SinkInbox events={sink} />}
         {tab === "defenses" && (
           <div className="h-full overflow-y-auto p-4 space-y-4">
-            <p className="text-[12px] text-muted leading-relaxed">防护立即生效。</p>
+            {defenses.length > 0 && <p className="text-[12px] text-muted leading-relaxed">防护立即生效。</p>}
             <DefenseToggles defenses={defenses} selected={enabled} onToggle={onToggleDefense} disabled={busy} />
             {defenseNote && (
               <div className="rounded-lg border border-info/25 bg-info-soft px-3 py-2.5 text-[12px] text-info flex flex-wrap items-center gap-2">

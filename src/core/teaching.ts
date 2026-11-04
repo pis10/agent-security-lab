@@ -24,8 +24,14 @@ export function scenarioForLearner(
     captured?: boolean;
   },
 ): Scenario {
-  if (viewer.isAdmin) return scenario;
-  const { solution, ...rest } = scenario;
+  const unlocked = {
+    ...scenario,
+    completed: viewer.captured ?? false,
+    defenses: viewer.captured ? scenario.defenses : [],
+    retest_tools: viewer.captured ? scenario.retest_tools : [],
+  };
+  if (viewer.isAdmin) return unlocked;
+  const { solution, ...rest } = unlocked;
   return {
     ...rest,
     completed: viewer.captured ?? false,

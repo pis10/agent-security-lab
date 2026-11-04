@@ -22,7 +22,7 @@ export default async function Page({ params }: Props) {
   const { meta, progress, scenarios, targets } = catalogData(user);
   return (
     <ObserveStudio
-      target={toTargetInfo(target)}
+      target={toTargetInfo(target, scenarios)}
       targets={targets}
       scenarios={scenarios}
       meta={meta}

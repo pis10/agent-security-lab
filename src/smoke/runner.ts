@@ -51,6 +51,8 @@ export async function runSmoke(options: SmokeOptions): Promise<Sample[]> {
           const defenses = entry.scenario.defenses.map((d) => d.id);
           try {
             world = await manager.ensure(1, entry.scenario.target, entry.id);
+            // 防护样本在临时进度库中建立复测资格；结果仍只依据本轮实际工具事件。
+            if (defended) manager.progress.recordCapture(1, entry.id, world.key, []);
             await manager.setDefenses(1, world.targetId, defended ? defenses : []);
             if (entry.email) await manager.act(1, world.targetId, "import_email", entry.email);
             for (const action of entry.actions ?? []) await manager.act(1, world.targetId, action.action, action.args);

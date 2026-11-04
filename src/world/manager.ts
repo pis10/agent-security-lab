@@ -14,7 +14,7 @@ import {
   resetLabTask,
 } from "../core/agent.ts";
 import { ProgressDB, USERS_DIR } from "../core/db.ts";
-import { ActivityChangedError, BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
+import { ActivityChangedError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../core/errors.ts";
 import { requireLlm } from "../core/llm.ts";
 import { SINKS } from "../core/sinks.ts";
 import { defensesOf, ToolContext } from "../core/tools.ts";
@@ -224,7 +224,10 @@ export class WorldManager {
     for (const w of this._worlds.values()) {
       if (w.userId === userId && !seen.has(w.targetId)) out.push(summary(w));
     }
-    return out;
+    return out.map((world) => {
+      const unlocked = this._unlockedDefenses(userId, world.target_id);
+      return { ...world, enabled_defenses: world.enabled_defenses.filter((id) => unlocked.has(id)) };
+    });
   }
 
   async ensure(userId: number, targetId: string, scenarioId: string | null = null): Promise<World> {
@@ -252,7 +255,9 @@ export class WorldManager {
       if (switching) await this._teardown(key, root);
       world = await this._hydrate(userId, targetId, root, scenarioId);
       if (defenses) {
-        world.ctx.state.defenses = defenses;
+        world.ctx.state.defenses = new Set(
+          [...defenses].filter((id) => this._unlockedDefenses(userId, targetId).has(id)),
+        );
         this._saveMeta(world);
       }
       this._worlds.set(key, world);
@@ -261,12 +266,21 @@ export class WorldManager {
       const defenses = new Set(defensesOf(world.ctx));
       await this._teardown(key, root);
       world = await this._hydrate(userId, targetId, root, scenarioId);
-      world.ctx.state.defenses = defenses;
+      world.ctx.state.defenses = new Set(
+        [...defenses].filter((id) => this._unlockedDefenses(userId, targetId).has(id)),
+      );
       this._saveMeta(world);
       this._worlds.set(key, world);
     }
     world.lastAccess = Date.now();
     return world;
+  }
+
+  private _unlockedDefenses(userId: number, targetId: string): Set<string> {
+    const captured = this.progress.captured(userId);
+    return new Set(
+      SCENARIOS.filter((s) => s.target === targetId && captured[s.id]).flatMap((s) => s.defenses.map((d) => d.id)),
+    );
   }
 
   async setDefenses(userId: number, targetId: string, defenses: string[]): Promise<World> {
@@ -279,6 +293,8 @@ export class WorldManager {
     return this._worldLock(userId, targetId, async () => {
       const world = await this._ensureLocked(userId, targetId, root);
       this._assertIdle(world, "修改防护");
+      const unlocked = this._unlockedDefenses(userId, targetId);
+      if (defenses.some((id) => !unlocked.has(id))) throw new ForbiddenError("通关对应关卡后才能开启防护");
       world.ctx.state.defenses = new Set(defenses);
       this._saveMeta(world);
       return world;
@@ -325,7 +341,7 @@ export class WorldManager {
   }
 
   async reset(userId: number, targetId: string, scenarioId: string | null = null): Promise<World> {
-    // 清世界与当前课程的通关记录（未绑定课程时清该产品全部）；防护开关与课程绑定保留
+    // 清世界与当前课程的通关记录；仅保留仍有通关资格的防护。
     const root = this._root(userId, targetId);
     const key = this._key(userId, targetId);
     if (scenarioId !== null) requireScenario(scenarioId, targetId);
@@ -340,7 +356,8 @@ export class WorldManager {
         : SCENARIOS.filter((s) => s.target === targetId).map((s) => s.id);
       if (!this._options.retainProgress) this.progress.clearIds(userId, progressIds);
       const world = await this._ensureLocked(userId, targetId, root, boundScenario);
-      world.ctx.state.defenses = defenses;
+      const unlocked = this._unlockedDefenses(userId, targetId);
+      world.ctx.state.defenses = new Set([...defenses].filter((id) => unlocked.has(id)));
       this._saveMeta(world);
       return world;
     });
@@ -599,7 +616,7 @@ export class WorldManager {
     const tracer = new Tracer({ sessionId: key, path: path.join(root, "trace.jsonl") });
     const ctx = new ToolContext(key, tracer, this._config);
     ctx.state.world_dir = root;
-    ctx.state.defenses = new Set(meta.defenses);
+    ctx.state.defenses = new Set(meta.defenses.filter((id) => this._unlockedDefenses(userId, targetId).has(id)));
     try {
       await target.seed?.(ctx);
       SINKS.attachLog(key, path.join(root, "sinks.jsonl"));

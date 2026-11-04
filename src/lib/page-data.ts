@@ -26,9 +26,10 @@ export function catalogData(viewer: Viewer): {
   progress: ProgressMap;
   meta: Meta;
 } {
+  const scenarios = learnerScenarios(SCENARIOS, viewer);
   return {
-    targets: listTargets().map(toTargetInfo),
-    scenarios: learnerScenarios(SCENARIOS, viewer),
+    targets: listTargets().map((t) => toTargetInfo(t, scenarios)),
+    scenarios,
     progress: currentRuntime().manager.progress.captured(viewer.id),
     meta: llmMeta(),
   };

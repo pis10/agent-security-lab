@@ -18,7 +18,7 @@ export function DefenseToggles({
     return (
       <div className="flex items-center gap-1.5 text-muted text-[13px]">
         <Icon name="shield" size={13} />
-        本产品暂无可开关的防护
+        通关后解锁对应防护
       </div>
     );
   return (

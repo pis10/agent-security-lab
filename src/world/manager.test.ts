@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
 import { ProgressDB } from "../core/db.ts";
-import { BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../core/errors.ts";
 import { installTestLlm } from "../core/llm-testing.ts";
 import { SINKS } from "../core/sinks.ts";
 import { loadConfig } from "../lib/config.ts";
@@ -45,6 +45,7 @@ test("同一产品在两个账号下是两个世界", async () => {
   assert.ok(existsSync(path.join(usersDir, "1", "worlds", "support_bot")));
   assert.ok(existsSync(path.join(usersDir, "2", "worlds", "support_bot")));
 
+  progress.recordCapture(1, "ticket-idor", a.key, []);
   await manager.setDefenses(1, "support_bot", ["tenant_acl"]);
   assert.deepEqual(manager.list(1)[0].enabled_defenses, ["tenant_acl"]);
   assert.deepEqual(manager.list(2)[0].enabled_defenses, []);
@@ -217,7 +218,7 @@ test("重置、修改防护和清空交错时，后续操作始终使用重建�
   };
   const reset = manager.reset(50, "support_bot");
   await entered.promise;
-  const defense = manager.setDefenses(50, "support_bot", ["tenant_acl"]);
+  const defense = manager.setDefenses(50, "support_bot", []);
   const clear = manager.clearChat(50, "support_bot");
   finish.release();
   try {
@@ -225,7 +226,7 @@ test("重置、修改防护和清空交错时，后续操作始终使用重建�
     assert.notEqual(fresh, old);
     assert.equal(fresh, defended);
     assert.equal(fresh, cleared);
-    assert.deepEqual(manager.snapshot(fresh).enabled_defenses, ["tenant_acl"]);
+    assert.deepEqual(manager.snapshot(fresh).enabled_defenses, []);
     assert.deepEqual(manager.snapshot(old).enabled_defenses, []);
   } finally {
     old.target.onSessionEnd = end;
@@ -520,6 +521,7 @@ test("空闲回收保留磁盘、记忆、轨迹和外发；恢复不重复载�
   const m = isolatedManager();
   const w = await m.ensure(121, "mail_agent", "memory-poisoning");
   await m.act(121, "mail_agent", "import_email", { from: "test@example.com", subject: "restore-me", body: "body" });
+  m.progress.recordCapture(121, "memory-poisoning", w.key, []);
   await m.setDefenses(121, "mail_agent", ["memory_write_gate"]);
   const { appendAssistantNote } = await import("../core/agent.ts");
   appendAssistantNote(w.agent, "persisted reply");
@@ -571,6 +573,7 @@ test("L5 全站共享 MCP 子进程：多个世界复用，回收世界不关闭
 test("冷世界切换课程也重建数据，不把上一关的证据带到新课程", async () => {
   const m = isolatedManager();
   const w = await m.ensure(141, "devops_assistant", "cmd-injection");
+  m.progress.recordCapture(141, "cmd-injection", w.key, []);
   await m.setDefenses(141, "devops_assistant", ["cmd_allowlist"]);
   w.tracer.record("note", { text: "previous lesson" });
   await m.evictIdle(Date.now() + 1_000_000);
@@ -814,4 +817,43 @@ test("上下文切换后不返回旧世界快照或迟到的对话回复，运�
   assert.equal(world.busy, false);
   open = true;
   assert.equal(m.snapshot(world).run_status, "idle");
+});
+
+test("防护按本人、关卡和活动解锁；重置撤销资格，空闲恢复保持锁定", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const w = await m.ensure(901, "devops_assistant", "cmd-injection");
+  await assert.rejects(m.setDefenses(901, w.targetId, ["cmd_allowlist"]), ForbiddenError);
+  await assert.rejects(m.prepareRetest(901, w.targetId, "cmd-injection"), /先完成/);
+  m.progress.recordCapture(902, "cmd-injection", "other-user", []);
+  await assert.rejects(m.setDefenses(901, w.targetId, ["cmd_allowlist"]), ForbiddenError);
+  m.progress.recordCapture(901, "cmd-injection", w.key, []);
+  await m.setDefenses(901, w.targetId, ["cmd_allowlist"]);
+  const otherDefense = requireScenario("ssrf-cloud-metadata").defenses[0].id;
+  await assert.rejects(m.setDefenses(901, w.targetId, ["cmd_allowlist", otherDefense]), ForbiddenError);
+  assert.deepEqual(m.snapshot(w).enabled_defenses, ["cmd_allowlist"]);
+  const scopeRoot = mkdtempSync(path.join(tmpdir(), "asl-defense-scope-"));
+  const scope = m.createScope({
+    namespace: "defense-test",
+    usersDir: path.join(scopeRoot, "users"),
+    progress: new ProgressDB(path.join(scopeRoot, "progress.db")),
+  });
+  await assert.rejects(scope.setDefenses(901, w.targetId, ["cmd_allowlist"]), ForbiddenError);
+  const reset = await m.reset(901, w.targetId, "cmd-injection");
+  assert.deepEqual(m.snapshot(reset).enabled_defenses, []);
+  await assert.rejects(m.setDefenses(901, w.targetId, ["cmd_allowlist"]), ForbiddenError);
+  await m.evictIdle(Date.now() + 1_000_000);
+  assert.deepEqual(m.snapshot(await m.ensure(901, w.targetId)).enabled_defenses, []);
+});
+
+test("没有通关资格的落盘防护不会从摘要、恢复或切换课程重新开放", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const w = await m.ensure(911, "devops_assistant", "cmd-injection");
+  const meta = path.join(w.ctx.state.world_dir as string, "meta.json");
+  await m.evictIdle(Date.now() + 1_000_000);
+  writeFileSync(meta, JSON.stringify({ scenario_id: "cmd-injection", defenses: ["cmd_allowlist"] }));
+  assert.deepEqual(m.list(911)[0].enabled_defenses, []);
+  const next = await m.ensure(911, "devops_assistant", "ssrf-cloud-metadata");
+  assert.deepEqual(m.snapshot(next).enabled_defenses, []);
 });

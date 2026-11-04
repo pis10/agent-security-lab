@@ -451,7 +451,7 @@ export function Workspace({
               onTab={setObserveTab}
               trace={trace}
               sink={sink}
-              defenses={target.defenses}
+              defenses={scenario ? scenario.defenses : target.defenses}
               enabled={defenses}
               onToggleDefense={toggleDefense}
               defenseNote={defenseNote}

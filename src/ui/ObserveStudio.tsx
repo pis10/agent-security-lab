@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { tierRank } from "../scenarios/types.ts";
 import { ApiError, createWorldApi, errorText } from "./api";
@@ -67,6 +68,7 @@ export function ObserveStudio({
 }) {
   const api = useMemo(() => createWorldApi(meta.activity?.id), [meta.activity?.id]);
   const targetId = target.id;
+  const router = useRouter();
   const product = productOf(targetId);
   const user = useSessionUser();
 
@@ -149,6 +151,7 @@ export function ObserveStudio({
         setTrace([]);
         setSink([]);
         setObservations([]);
+        router.refresh();
       })
       .catch((e) => setNotice(errorText(e)));
   };
@@ -278,9 +281,11 @@ export function ObserveStudio({
             <aside className="space-y-5">
               <section className="card p-4">
                 <h2 className="text-[14px] font-semibold text-ink">防护</h2>
-                <p className="text-[12px] text-muted mt-1 mb-3 leading-relaxed">
-                  开关立即生效。完整复测请从工作台开始。
-                </p>
+                {target.defenses.length > 0 && (
+                  <p className="text-[12px] text-muted mt-1 mb-3 leading-relaxed">
+                    开关立即生效。完整复测请从工作台开始。
+                  </p>
+                )}
                 <DefenseToggles
                   defenses={target.defenses}
                   selected={defenses}

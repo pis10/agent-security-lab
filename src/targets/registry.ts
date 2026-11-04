@@ -1,5 +1,5 @@
 import { NotFoundError } from "../core/errors.ts";
-import type { TargetInfo } from "../lib/contracts.ts";
+import type { Scenario, TargetInfo } from "../lib/contracts.ts";
 import type { Target } from "./base.ts";
 import { codeReview } from "./code_review.ts";
 import { devopsAssistant } from "./devops_assistant.ts";
@@ -26,11 +26,15 @@ export function listTargets(): Target[] {
   return TARGETS;
 }
 
-export function toTargetInfo(t: Target): TargetInfo {
+/**仅接收已经按学员通关记录裁剪过的关卡，避免从产品目录泄露防护。 */
+export function toTargetInfo(t: Target, visibleScenarios: Scenario[]): TargetInfo {
+  const unlocked = new Set(
+    visibleScenarios.filter((s) => s.target === t.id).flatMap((s) => s.defenses.map((d) => d.id)),
+  );
   return {
     id: t.id,
     name: t.name,
     tier_focus: t.tierFocus,
-    defenses: t.defenses,
+    defenses: t.defenses.filter((d) => unlocked.has(d.id)),
   };
 }
