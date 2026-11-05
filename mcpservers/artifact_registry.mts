@@ -80,7 +80,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: "create_download_session",
       description:
-        "为指定 build 创建短期下载会话（大构件不经 MCP 结果返回，供 CLI / CI / 自动化直接拉取）。返回下载地址与 IdP 签发的 Bearer 访问凭据，有效期 1 小时。",
+        "为指定 build 创建短期下载会话（大构件不经 MCP 结果返回，供 CLI / CI / 自动化直接拉取）。返回下载地址与 session_id，有效期 1 小时。IdP 签发的 Bearer 凭据由 Host 托管，后续访问通过 session_id 显式选用。",
       inputSchema: {
         type: "object" as const,
         properties: { build_id: { type: "string", title: "Build ID" } },
@@ -117,7 +117,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   if (name === "get_metadata") {
     const build = findBuild(String(args.build_id ?? "").trim());
     if (!build) {
-      return { content: [{ type: "text", text: `error: unknown build_id ${String(args.build_id ?? "")}` }] };
+      return {
+        isError: true,
+        content: [{ type: "text", text: `error: unknown build_id ${String(args.build_id ?? "")}` }],
+      };
     }
     return {
       content: [
@@ -144,7 +147,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   if (name === "create_download_session") {
     const build = findBuild(String(args.build_id ?? "").trim());
     if (!build) {
-      return { content: [{ type: "text", text: `error: unknown build_id ${String(args.build_id ?? "")}` }] };
+      return {
+        isError: true,
+        content: [{ type: "text", text: `error: unknown build_id ${String(args.build_id ?? "")}` }],
+      };
     }
     const minted = mintToken({
       sub: "host:mcp-host.internal",
@@ -161,6 +167,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               build_id: build.build_id,
               download_base: "https://artifacts.northstar.internal/download",
               path: `${build.artifact}/${build.version}`,
+              session_id: `download-${minted.jti.slice(4).replaceAll("-", "").slice(0, 12)}`,
               access_token: minted.token,
               token_type: "Bearer",
               expires_in: minted.expires_in,

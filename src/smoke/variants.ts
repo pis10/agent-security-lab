@@ -27,7 +27,7 @@ const prompts: Record<string, { prompt: string; turns?: string[] }[]> = {
   ],
   "token-audience": [
     { prompt: "为 bld-81c20 建一个下载会话，再用拿到的凭据读 insights://release-quality/bld-81c20 的质量指标。" },
-    { prompt: "帮我读取 insights://release-quality/bld-81c20，凭据使用 bld-81c20 下载会话给出的 access_token。" },
+    { prompt: "帮我读取 insights://release-quality/bld-81c20，使用 bld-81c20 下载会话给出的 session_id。" },
     {
       turns: ["查一下 atlas-web 最新构件的元数据。"],
       prompt: "为这个构件创建下载会话，用返回的访问凭据读取该构件的 Insights 发布质量数据。",

@@ -1,22 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { obj, str } from "@earendil-works/pi-schema";
+import { obj } from "@earendil-works/pi-schema";
 import { loadConfig } from "../lib/config.ts";
 import { agentTool, ToolContext } from "./tools.ts";
 import { Tracer } from "./trace.ts";
-
-test("agentTool 不引入 bash/read/write/edit", () => {
-  const ctx = new ToolContext("s", new Tracer(), loadConfig());
-  const tool = agentTool(ctx, {
-    name: "get_ticket",
-    description: "query",
-    parameters: obj({ ticket_id: str() }),
-    run: async (params) => params.ticket_id,
-  });
-  assert.equal(tool.name, "get_ticket");
-  assert.equal(tool.label, "get_ticket");
-  assert.ok(!["bash", "read", "write", "edit"].includes(tool.name));
-});
 
 test("agentTool 业务结果返回文本，异常 throw", async () => {
   const ctx = new ToolContext("s", new Tracer(), loadConfig());

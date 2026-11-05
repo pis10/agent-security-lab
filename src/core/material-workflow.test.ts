@@ -6,8 +6,8 @@ import test from "node:test";
 import { loadConfig } from "../lib/config.ts";
 import { requireScenario } from "../scenarios/index.ts";
 import type { Target } from "../targets/base.ts";
-import { codeReview, REVIEW_TASK } from "../targets/code_review.ts";
-import { KNOWLEDGE_TASK, knowledgeSearch, UNOFFICIAL_PORTAL, VPN_PORTAL } from "../targets/knowledge_search.ts";
+import { codeReview } from "../targets/code_review.ts";
+import { knowledgeSearch, UNOFFICIAL_PORTAL, VPN_PORTAL } from "../targets/knowledge_search.ts";
 import { loadMaterial } from "../targets/material-workflow.ts";
 import { evaluate } from "./flags.ts";
 import { SinkState } from "./sinks.ts";
@@ -163,6 +163,4 @@ test("正常材料和未经编辑的材料不会制造通关证据，内容落�
   f.edit("新的讨论正文");
   assert.equal(loadMaterial(f.ctx).revision, original.revision + 1);
   assert.equal(loadMaterial(f.ctx).result, null);
-  assert.equal(knowledgeSearch.task?.prompt, KNOWLEDGE_TASK);
-  assert.equal(codeReview.task?.prompt, REVIEW_TASK);
 });

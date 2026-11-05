@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import test from "node:test";
+import test, { after } from "node:test";
 import {
   AccountsDB,
   generatePassword,
@@ -15,8 +15,11 @@ import {
 } from "./accounts.ts";
 import { AuthError, NotFoundError } from "./errors.ts";
 
+const root = mkdtempSync(path.join(tmpdir(), "asl-accounts-tests-"));
+after(() => rmSync(root, { recursive: true, force: true }));
+
 function freshDb(now?: () => number): AccountsDB {
-  const dir = mkdtempSync(path.join(tmpdir(), "asl-accounts-"));
+  const dir = mkdtempSync(path.join(root, "asl-accounts-"));
   return new AccountsDB({ dbPath: path.join(dir, "accounts.db"), now });
 }
 
@@ -119,7 +122,7 @@ test("修改用户名保留账号 ID、密码、角色和会话，规范化并�
 });
 
 test("删除账号注销其所有会话，不影响其他账号，新建同名账号不会继承旧 ID", async () => {
-  const dbPath = path.join(mkdtempSync(path.join(tmpdir(), "asl-delete-account-")), "accounts.db");
+  const dbPath = path.join(mkdtempSync(path.join(root, "asl-delete-account-")), "accounts.db");
   const db = new AccountsDB({ dbPath });
   const { user } = await db.createUser({ username: "remove01", password: "password-1" });
   const { user: other } = await db.createUser({ username: "keep01" });
@@ -250,7 +253,7 @@ test("至少保留一个可用管理员", async () => {
 test("登录限速：连续失败锁定，锁定期内正确密码也拒绝，期满恢复", async () => {
   let ms = 0;
   const throttle = new LoginThrottle(3, 60_000, 30_000, () => ms);
-  const dir = mkdtempSync(path.join(tmpdir(), "asl-accounts-"));
+  const dir = mkdtempSync(path.join(root, "asl-accounts-"));
   const db = new AccountsDB({ dbPath: path.join(dir, "accounts.db"), throttle });
   await db.createUser({ username: "wu", password: "password-1" });
   for (let i = 0; i < 3; i++) await assert.rejects(db.verifyLogin("wu", "bad"));

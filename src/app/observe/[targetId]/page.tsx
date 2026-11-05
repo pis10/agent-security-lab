@@ -22,6 +22,7 @@ export default async function Page({ params }: Props) {
   const { meta, progress, scenarios, targets } = catalogData(user);
   return (
     <ObserveStudio
+      key={`${meta.activity?.id ?? "practice"}:${targetId}`}
       target={toTargetInfo(target, scenarios)}
       targets={targets}
       scenarios={scenarios}

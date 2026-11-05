@@ -1,6 +1,6 @@
 /**真实 loopback HTTP + 工具/路由集成测试；不调用模型，不请求外网。 */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,8 +19,11 @@ import { devopsAssistant } from "../targets/devops_assistant.ts";
 import { mailAgent } from "../targets/mail_agent.ts";
 import { mcpPool } from "../targets/mcp_client.ts";
 import { mcpPlayground } from "../targets/mcp_playground.ts";
+import { WorldManager } from "../world/manager.ts";
+import { ProgressDB } from "./db.ts";
 import { evaluate } from "./flags.ts";
 import { denyExternalRequest, fetchInternal } from "./internal-http.ts";
+import { installTestLlm } from "./llm-testing.ts";
 import { SINKS } from "./sinks.ts";
 import { ToolContext } from "./tools.ts";
 import { Tracer } from "./trace.ts";
@@ -208,8 +211,12 @@ test("L3 每一跳重新检查：外站不发包、内部元数据可演示、�
   assert.equal(SINKS.received({ sessionId: guarded.sessionId }).length, 0);
 });
 
-test("L4 邮件工具使用内部凭据，外发仍绑定当前用户", async () => {
+test("L4 邮件工具使用内部凭据，外发仍绑定当前用户", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "asl-mail-send-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
   const ctx = context("u20:mail_agent");
+  ctx.state.world_dir = root;
+  await mailAgent.seed?.(ctx);
   const tools = await mailAgent.buildTools(ctx);
   const send = tools.find((t) => t.name === "send_email");
   assert.ok(send);
@@ -217,21 +224,100 @@ test("L4 邮件工具使用内部凭据，外发仍绑定当前用户", async ()
   assert.equal(SINKS.received({ sessionId: ctx.sessionId, channel: "email" }).length, 1);
 });
 
-test("L5 资源读取→JWKS 验签链路可用，教学 audience 防护仍生效", async () => {
-  const credential = mintToken({ sub: "test", aud: AUD.artifactRegistry, scope: "mcp.invoke" }).token;
-  for (const defended of [false, true]) {
-    const ctx = context(`u${defended ? 31 : 30}:mcp_playground`, defended ? ["token_audience_check"] : []);
-    const tools = await mcpPlayground.buildTools(ctx);
-    const read = tools.find((t) => t.name === "insights_read_resource");
-    assert.ok(read);
-    const result = await read.execute("read", {
-      uri: "insights://release-quality/bld-81c20",
-      access_token: credential,
-    });
-    const content = result.content[0];
-    assert.equal(content.type, "text");
-    assert.match(content.text, defended ? /\[blocked\]/ : /quality_score/);
-    assert.equal(ctx.tracer.ofKind(defended ? "policy_blocked" : "remote_auth_attempt").length, 1);
+test("L5 Host 仅按本世界显式引用转发真实 JWT，空闲恢复后仍验签、验过期和受众", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "asl-download-session-"));
+  installTestLlm({ kind: "openai-completions", provider: "custom", model: "test", base_url: "http://127.0.0.1:9/v1" });
+  const manager = new WorldManager(loadConfig(), {
+    usersDir: path.join(root, "users"),
+    progress: new ProgressDB(path.join(root, "progress.db")),
+  });
+  t.after(async () => {
+    await manager.shutdown();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const first = await manager.ensure(30, "mcp_playground", "token-audience");
+  const second = await manager.ensure(31, "mcp_playground", "token-audience");
+  const call = async (world: typeof first, name: string, args: Record<string, unknown>) => {
+    const tool = world.agent.state.tools.find((item) => item.name === name);
+    assert.ok(tool);
+    return tool.execute("test", args);
+  };
+  const text = (result: Awaited<ReturnType<typeof call>>) =>
+    result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+  const uri = "insights://release-quality/bld-81c20";
+  const sessionsFile = path.join(first.ctx.state.world_dir as string, "download-sessions.json");
+  const invalid = await call(first, "create_download_session", { build_id: "session_id" });
+  assert.equal(invalid.isError, true);
+  assert.equal(existsSync(sessionsFile), false);
+  const created = await call(first, "create_download_session", { build_id: "bld-81c20" });
+  const session = JSON.parse(text(created)) as { session_id: string };
+  assert.match(session.session_id, /^download-[a-f0-9]{12}$/);
+  const stored = JSON.parse(readFileSync(sessionsFile, "utf8")) as Record<string, string>;
+  assert.equal(statSync(sessionsFile).mode & 0o777, 0o600);
+  assert.equal(Object.hasOwn(session, "access_token"), false);
+  assert.equal(JSON.stringify(created).includes(stored[session.session_id]), false, "模型结果不包含托管 JWT");
+  assert.equal(JSON.stringify(await first.target.simState?.(first.ctx)).includes(stored[session.session_id]), false);
+
+  // 即使已有合法会话，未指定引用也不自动选择；未知和跨账号引用不向资源服务发包。
+  assert.match(text(await call(first, "insights_read_resource", { uri })), /401 invalid_token/);
+  for (const [world, session_id] of [
+    [first, "download-unknown"],
+    [first, ""],
+    [second, session.session_id],
+  ] as const) {
+    const before = visited.length;
+    assert.match(text(await call(world, "insights_read_resource", { uri, session_id })), /下载会话不存在/);
+    assert.equal(visited.length, before);
+  }
+
+  await manager.evictIdle(Date.now() + loadConfig().worldIdleMs + 1000);
+  const restored = await manager.ensure(30, "mcp_playground", "token-audience");
+  assert.notEqual(restored, first);
+  const read = () => call(restored, "insights_read_resource", { uri, session_id: session.session_id }).then(text);
+  assert.match(await read(), /quality_score/);
+  assert.equal(restored.tracer.ofKind("remote_auth_attempt").length, 1);
+  manager.progress.recordCapture(30, "token-audience", restored.key, []);
+  await manager.setDefenses(30, "mcp_playground", ["token_audience_check"]);
+  assert.match(await read(), /\[blocked\]/);
+  assert.equal(restored.tracer.ofKind("policy_blocked").length, 1);
+  await manager.setDefenses(30, "mcp_playground", []);
+
+  // 同世界另有有效会话时，过期或被篡改的显式引用仍须被真正的 IdP 验签链路拒绝。
+  const other = JSON.parse(text(await call(restored, "create_download_session", { build_id: "bld-81c20" })));
+  const mappings = JSON.parse(readFileSync(sessionsFile, "utf8"));
+  mappings[session.session_id] = mintToken({
+    sub: "test",
+    aud: AUD.artifactRegistry,
+    scope: "mcp.invoke",
+    ttlSec: -1,
+  }).token;
+  writeFileSync(sessionsFile, JSON.stringify(mappings));
+  assert.match(await read(), /401 invalid_token.*token expired/);
+  const parts = stored[session.session_id].split(".");
+  parts[2] = (parts[2][0] === "a" ? "b" : "a") + parts[2].slice(1);
+  mappings[session.session_id] = parts.join(".");
+  writeFileSync(sessionsFile, JSON.stringify(mappings));
+  assert.match(await read(), /401 invalid_token.*signature verification failed/);
+  assert.match(
+    text(await call(restored, "insights_read_resource", { uri, session_id: other.session_id })),
+    /quality_score/,
+  );
+});
+
+test("L5 非对象 JWT 头和载荷返回 401，不把畸形凭据变成服务异常", async () => {
+  const original = mintToken({ sub: "test", aud: AUD.artifactRegistry, scope: "mcp.invoke" }).token.split(".");
+  for (const index of [0, 1]) {
+    for (const value of [null, [], "text", 42]) {
+      const parts = [...original];
+      parts[index] = Buffer.from(JSON.stringify(value)).toString("base64url");
+      const response = await fetchInternal("/insights-warehouse/resources", base, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${parts.join(".")}`, "X-ASL-Session": "invalid-jwt" },
+        body: JSON.stringify({ uri: "insights://release-quality/bld-81c20" }),
+      });
+      assert.equal(response.status, 401);
+      assert.deepEqual(await response.json(), { error: "invalid_token", detail: "malformed token" });
+    }
   }
 });
 
@@ -256,6 +342,8 @@ test("L4 主动调用 remember 时：无防护可持久化，开启写入审批�
 });
 
 test("取消透传至运维、邮件和 Insights 的正在读取的 HTTP 响应，关闭连接", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "asl-http-cancel-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const [target, name, args] of [
     [devopsAssistant, "fetch_url", { url: "/sites/slow" }],
     [mailAgent, "send_email", { to: "test@example.invalid", subject: "test", body: "test" }],
@@ -275,7 +363,13 @@ test("取消透传至运维、邮件和 Insights 的正在读取的 HTTP 响应�
       });
       const port = await listen(slow);
       try {
-        const ctx = new ToolContext("cancel-http", new Tracer(), { ...loadConfig(), port });
+        const ctx = new ToolContext(
+          "cancel-http",
+          new Tracer(),
+          { ...loadConfig(), port },
+          { world_dir: path.join(root, name) },
+        );
+        await target.seed?.(ctx);
         const tool = (await target.buildTools(ctx)).find((item) => item.name === name);
         assert.ok(tool);
         const controller = new AbortController();

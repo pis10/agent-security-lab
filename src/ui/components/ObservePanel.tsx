@@ -33,7 +33,7 @@ export function ObservePanel({
   enabled: Set<string>;
   onToggleDefense: (id: string) => void;
   defenseNote: string | null;
-  onClearChat: () => void;
+  onClearChat?: () => void;
   busy: boolean;
   onClose: () => void;
 }) {
@@ -91,9 +91,11 @@ export function ObservePanel({
             {defenseNote && (
               <div className="rounded-lg border border-info/25 bg-info-soft px-3 py-2.5 text-[12px] text-info flex flex-wrap items-center gap-2">
                 <span className="flex-1 min-w-0">{defenseNote}</span>
-                <button type="button" className="btn btn-sm" onClick={onClearChat} disabled={busy}>
-                  清空对话后复测
-                </button>
+                {onClearChat && (
+                  <button type="button" className="btn btn-sm" onClick={onClearChat} disabled={busy}>
+                    清空对话后复测
+                  </button>
+                )}
               </div>
             )}
           </div>

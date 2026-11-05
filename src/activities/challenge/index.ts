@@ -11,13 +11,16 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
   const eligible = (userId: number) => activities.get(id).phase === "active" && activities.joined(id, userId);
   const results = (users: { id: number; username: string }[]) => {
     const starts = scores.starts(id);
+    const allScores = scores.scores(id);
+    const usersById = new Map(users.map((u) => [u.id, u]));
+    const scoresByUser = Map.groupBy(allScores, (s) => s.user_id);
     return {
       activity: activities.get(id),
-      rows: leaderboardRows(users, scores.scores(id), starts),
+      rows: leaderboardRows(users, allScores, starts),
       participants: activities.participants(id).flatMap((p) => {
-        const user = users.find((u) => u.id === p.user_id);
+        const user = usersById.get(p.user_id);
         if (!user) return [];
-        const levels = scores.scoresOf(id, user.id);
+        const levels = new Map((scoresByUser.get(user.id) ?? []).map((s) => [s.scenario_id, s]));
         return [
           {
             user_id: user.id,
@@ -25,8 +28,8 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
             started_at: starts.get(user.id) ?? null,
             levels: SCENARIOS.map((s) => ({
               scenario_id: s.id,
-              captured_at: levels[s.id]?.captured_at ?? null,
-              blocked_at: levels[s.id]?.blocked_at ?? null,
+              captured_at: levels.get(s.id)?.captured_at ?? null,
+              blocked_at: levels.get(s.id)?.blocked_at ?? null,
             })),
           },
         ];
@@ -39,7 +42,6 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
         activities.requireOpen(id);
       },
       onAttempt: (userId) => {
-        activities.requireOpen(id);
         activities.recordParticipation(id, userId);
         scores.startAttempt(id, userId);
       },

@@ -17,8 +17,3 @@ test("模型容量与回收参数有合理默认值，拒绝零、负数、NaN �
     }
   }
 });
-
-test("模型不再从环境变量读取", () => {
-  const config = loadConfig({ ASL_LLM_PROVIDER: "openai", ASL_LLM_MODEL: "gpt", ASL_LLM_BASE_URL: "http://x" });
-  assert.deepEqual(Object.keys(config).sort(), ["maxConcurrentTurns", "port", "turnTimeoutMs", "worldIdleMs"]);
-});

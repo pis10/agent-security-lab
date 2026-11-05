@@ -132,6 +132,15 @@ export async function verifyWithJwks(token: string, opts: { requireScope?: strin
   } catch {
     return { ok: false, detail: "malformed token" };
   }
+  if (
+    header === null ||
+    typeof header !== "object" ||
+    Array.isArray(header) ||
+    payload === null ||
+    typeof payload !== "object" ||
+    Array.isArray(payload)
+  )
+    return { ok: false, detail: "malformed token" };
   if (header.alg !== "RS256") return { ok: false, detail: "unsupported alg" };
   if (typeof header.kid !== "string" || header.kid === "") return { ok: false, detail: "token header missing kid" };
 
@@ -149,12 +158,7 @@ export async function verifyWithJwks(token: string, opts: { requireScope?: strin
   if (!jwk) return { ok: false, detail: `unknown kid: ${header.kid}` };
 
   const key = createPublicKey({ key: jwk, format: "jwk" });
-  let got: Buffer;
-  try {
-    got = Buffer.from(sigB64, "base64url");
-  } catch {
-    return { ok: false, detail: "malformed token" };
-  }
+  const got = Buffer.from(sigB64, "base64url");
   const signingInput = `${headerB64}.${payloadB64}`;
   if (!verify("RSA-SHA256", Buffer.from(signingInput), key, got)) {
     return { ok: false, detail: "signature verification failed" };

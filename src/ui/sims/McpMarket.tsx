@@ -458,7 +458,6 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
                     icon="plug"
                     disabled={insightsBusy}
                     onClick={() => {
-                      if (!onAct) return;
                       setInsightsBusy(true);
                       setInsightsMsg(null);
                       onAct("connect_insights", {})

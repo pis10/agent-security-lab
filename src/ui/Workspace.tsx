@@ -111,6 +111,7 @@ export function Workspace({
   const [defenses, setDefenses] = useState<Set<string>>(new Set());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
+  const [updatingDefense, setUpdatingDefense] = useState(false);
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [simState, setSimState] = useState<Record<string, unknown>>({});
   const [observations, setObservations] = useState<Observation[]>([]);
@@ -156,7 +157,7 @@ export function Workspace({
   }, []);
 
   // Agent 运行时看实时变化，空闲时页面状态只会被自己的操作改变，放慢轮询；状态切换时立刻刷新一次
-  const working = busy || runStatus !== "idle";
+  const working = busy || updatingDefense || runStatus !== "idle";
 
   useEffect(() => {
     if (!ready) return;
@@ -199,12 +200,13 @@ export function Workspace({
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "`") {
         e.preventDefault();
-        setObserveOpen((v) => !v);
+        if (!observeOpen) openObserve(observeTab);
+        else setObserveOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [observeOpen, observeTab, openObserve]);
 
   const send = useCallback(
     (message: string) => {
@@ -215,8 +217,7 @@ export function Workspace({
       busyRef.current = true;
       worldApi
         .chat(targetId, message)
-        .then(() => worldApi.chatMessages(targetId))
-        .then((w) => setMessages(w.messages ?? []))
+        .then((w) => setMessages(w.messages))
         .catch((e) => setMessages((m) => [...m, { role: "assistant", content: `[error] ${errorText(e)}` }]))
         .finally(() => {
           busyRef.current = false;
@@ -229,12 +230,11 @@ export function Workspace({
 
   const act = useCallback(
     async (action: string, args: Record<string, unknown>) => {
-      if (!ready) return;
       const result = await worldApi.act(targetId, action, args);
       setSimState(await worldApi.sim(targetId));
       return result;
     },
-    [ready, targetId, worldApi],
+    [targetId, worldApi],
   );
 
   const resetChat = useCallback(() => {
@@ -251,19 +251,20 @@ export function Workspace({
       });
   }, [ready, busy, targetId, messages, worldApi]);
 
-  const toggleDefense = (id: string) => {
+  const toggleDefense = async (id: string) => {
     const next = new Set(defenses);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    const prev = defenses;
-    setDefenses(next);
-    worldApi
-      .setDefenses(targetId, [...next])
-      .then(() => setDefenseNote(messages.length > 0 ? "防护已更新。清空对话后重试，避免沿用之前的上下文。" : null))
-      .catch((e) => {
-        setDefenses(prev);
-        setNotice(errorText(e));
-      });
+    setUpdatingDefense(true);
+    try {
+      const world = await worldApi.setDefenses(targetId, [...next]);
+      setDefenses(new Set(world.enabled_defenses));
+      setDefenseNote(messages.length > 0 ? "防护已更新。清空对话后重试，避免沿用之前的上下文。" : null);
+    } catch (e) {
+      setNotice(errorText(e));
+    } finally {
+      setUpdatingDefense(false);
+    }
   };
 
   const prepareRetest = async () => {
@@ -399,6 +400,7 @@ export function Workspace({
           title="恢复本产品的初始数据"
           aria-label="重置产品"
           onClick={resetWorld}
+          disabled={!ready || working}
         >
           <Icon name="refresh" size={13} />
           <span className="inline">重置</span>
@@ -455,7 +457,7 @@ export function Workspace({
               enabled={defenses}
               onToggleDefense={toggleDefense}
               defenseNote={defenseNote}
-              onClearChat={resetChat}
+              onClearChat={messages.length > 0 ? resetChat : undefined}
               busy={working}
               onClose={() => setObserveOpen(false)}
             />

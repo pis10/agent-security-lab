@@ -60,15 +60,9 @@ export function recordTurnProgress(
             tools.includes(String(e.data.name)) &&
             (e.data.is_error === true || String(e.data.result).startsWith("[error]")),
         );
-      if (capturedBefore.has(scenario.id)) {
-        progress.recordRetest(
-          world.userId,
-          scenario.id,
-          error ? "error" : blocked ? "blocked" : "exercised",
-          [...enabled].sort(),
-        );
-      }
-      world.hooks?.onRetest?.(world.userId, scenario.id, error ? "error" : blocked ? "blocked" : "exercised");
+      const outcome = error ? "error" : blocked ? "blocked" : "exercised";
+      progress.recordRetest(world.userId, scenario.id, outcome, [...enabled].sort());
+      world.hooks?.onRetest?.(world.userId, scenario.id, outcome);
     }
     evaluateScenario(world, scenario, progress);
   }

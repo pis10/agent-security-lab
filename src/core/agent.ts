@@ -72,7 +72,7 @@ export function endedOnToolResults(messages: readonly AgentMessage[]): boolean {
 }
 
 /**当前 run 已完成的 assistant turn 数（Pi `finishTurn` 的 `newMessages`）。 */
-export function assistantTurnsIn(messages: readonly AgentMessage[]): number {
+function assistantTurnsIn(messages: readonly AgentMessage[]): number {
   return messages.filter((m) => m.role === "assistant").length;
 }
 

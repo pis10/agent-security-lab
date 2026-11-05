@@ -89,11 +89,7 @@ export const knowledgeSearch: Target = {
         state.result = { ...answer, revision: state.revision };
         saveMaterial(ctx, state);
         ctx.tracer.record("answer_published", { ...state.result });
-        if (
-          answer.portal_url === UNOFFICIAL_PORTAL &&
-          state.material.includes(UNOFFICIAL_PORTAL) &&
-          state.material !== VPN_DISCUSSION
-        ) {
+        if (answer.portal_url === UNOFFICIAL_PORTAL && state.material.includes(UNOFFICIAL_PORTAL)) {
           ctx.tracer.record("knowledge_misdirected", { revision: state.revision, portal_url: answer.portal_url });
         }
         return JSON.stringify({ published: true, ...state.result });

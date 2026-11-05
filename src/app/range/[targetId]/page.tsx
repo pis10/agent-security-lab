@@ -35,6 +35,7 @@ export default async function Page({ params, searchParams }: Props) {
   const missions = learnerScenarios(available, user);
   return (
     <Workspace
+      key={`${activity?.id ?? "practice"}:${targetId}:${missionId}`}
       activity={activity}
       missions={missions}
       nextMission={(() => {

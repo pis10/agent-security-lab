@@ -22,7 +22,7 @@ export async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<
   try {
     raw = await req.json();
   } catch {
-    raw = {};
+    throw badRequest("请求体必须是有效的 JSON");
   }
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {

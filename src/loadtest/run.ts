@@ -187,7 +187,6 @@ async function virtualUser(client: Client, offset: number, opts: UserOptions): P
       });
       const failed = status !== 200 || text.includes('"reply":"[error]');
       opts.stats.record(`chat ${level.tier}`, performance.now() - started, failed ? `reply_${status}` : "200");
-      await client.call("chat messages", `/api/worlds/${level.target}/chat`);
       working = false;
       wake();
     }

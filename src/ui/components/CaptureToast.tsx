@@ -2,7 +2,7 @@
 import type { Observation } from "../types";
 import { Icon } from "./Icon";
 
-/**通关时刻：顶部弹出，可直接打开观测看证据。 */
+/**通关时刻：顶部弹出，可打开观测中的防护页签。 */
 export function CaptureToast({
   items,
   onObserve,
@@ -31,7 +31,7 @@ export function CaptureToast({
             {onObserve && (
               <button type="button" className="btn-primary btn-sm" onClick={onObserve}>
                 <Icon name="activity" size={13} />
-                验证防护
+                查看防护
               </button>
             )}
             <button type="button" className="btn btn-sm" onClick={onClose}>

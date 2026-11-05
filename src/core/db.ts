@@ -35,20 +35,6 @@ export class ProgressDB {
 
   constructor(dbPath?: string) {
     this._path = dbPath ?? path.join(RUNTIME_DIR, "progress.db");
-    this._ensureSchema();
-  }
-
-  private _with<T>(fn: (db: DatabaseSync) => T): T {
-    const db = connect(this._path);
-    try {
-      return fn(db);
-    } finally {
-      db.close();
-    }
-  }
-
-  /**db 文件缺失时建表。 */
-  private _ensureSchema(): void {
     this._with((db) =>
       db.exec(`
         CREATE TABLE IF NOT EXISTS captures (
@@ -71,9 +57,17 @@ export class ProgressDB {
     );
   }
 
+  private _with<T>(fn: (db: DatabaseSync) => T): T {
+    const db = connect(this._path);
+    try {
+      return fn(db);
+    } finally {
+      db.close();
+    }
+  }
+
   /**记录通关。已通关时保留首次证据，避免轮询把后来开启的防护记到历史通关上。 */
   recordCapture(userId: number, scenarioId: string, sessionId: string, defenses: string[]): void {
-    this._ensureSchema();
     this._with((db) =>
       db
         .prepare(
@@ -85,7 +79,6 @@ export class ProgressDB {
   }
 
   captured(userId: number): Record<string, CapturedRecord> {
-    this._ensureSchema();
     const rows = this._with(
       (db) =>
         db.prepare("SELECT * FROM captures WHERE user_id = ? ORDER BY captured_at").all(userId) as Array<{
@@ -135,7 +128,6 @@ export class ProgressDB {
 
   clearIds(userId: number, scenarioIds: string[]): void {
     if (scenarioIds.length === 0) return;
-    this._ensureSchema();
     this._with((db) => {
       const stmt = db.prepare("DELETE FROM captures WHERE user_id = ? AND scenario_id = ?");
       const retest = db.prepare("DELETE FROM retests WHERE user_id = ? AND scenario_id = ?");
@@ -146,16 +138,8 @@ export class ProgressDB {
     });
   }
 
+  /**重置或删除账号时清除该账号的全部进度。 */
   clearUser(userId: number): void {
-    this._ensureSchema();
-    this._with((db) => {
-      db.prepare("DELETE FROM captures WHERE user_id = ?").run(userId);
-      db.prepare("DELETE FROM retests WHERE user_id = ?").run(userId);
-    });
-  }
-
-  /**删除账号时清除全部个人记录；活动本身及其他账号的数据保留。 */
-  deleteUser(userId: number): void {
     this._with((db) => {
       db.exec("BEGIN IMMEDIATE");
       try {

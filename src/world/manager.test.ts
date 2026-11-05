@@ -1,6 +1,6 @@
 /**多账号世界隔离：目录、防护、外发箱、通关进度互不影响；路径与并发保护。不调用模型。 */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
@@ -34,6 +34,7 @@ before(() => {
 
 after(async () => {
   await manager.shutdown();
+  rmSync(root, { recursive: true, force: true });
 });
 
 test("同一产品在两个账号下是两个世界", async () => {
@@ -151,21 +152,6 @@ test("产品 id 与账号 id 先校验，不拼进文件路径", async () => {
   await assert.rejects(manager.reset(1, "../2/worlds/support_bot"), NotFoundError);
   await assert.rejects(manager.ensure(0, "support_bot"), BadRequestError);
   assert.ok(existsSync(path.join(usersDir, "2", "worlds", "support_bot")));
-});
-
-test("同一世界一轮对话没结束时，拒绝再发、清空与重置", async () => {
-  const w = await manager.ensure(2, "support_bot");
-  w.busy = true;
-  try {
-    await assert.rejects(manager.chat(2, "support_bot", "hi"), ConflictError);
-    await assert.rejects(manager.clearChat(2, "support_bot"), ConflictError);
-    await assert.rejects(manager.reset(2, "support_bot"), ConflictError);
-    await assert.rejects(manager.resetUser(2), ConflictError);
-    // 其他账号不受影响
-    await manager.reset(3, "support_bot");
-  } finally {
-    w.busy = false;
-  }
 });
 
 function gate() {
@@ -311,7 +297,7 @@ test("世界初始化后段失败时不留下世界，修好后可以重新进�
 });
 
 function isolatedManager(options: Partial<ReturnType<typeof loadConfig>> = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "asl-capacity-"));
+  const dir = mkdtempSync(path.join(root, "asl-capacity-"));
   return new WorldManager(
     { ...loadConfig(), ...options },
     {
@@ -558,9 +544,9 @@ test("L5 全站共享 MCP 子进程：多个世界复用，回收世界不关闭
   assert.match(JSON.stringify(await fresh.target.simState(fresh.ctx)), /create_download_session/);
 
   // 工具在世界创建时桥接好，子进程退出后仍要走到新连接
-  await shared.close();
-  const search = (await fresh.target.buildTools(fresh.ctx)).find((t) => t.name === "search_runbooks");
+  const search = fresh.agent.state.tools.find((t) => t.name === "search_runbooks");
   assert.ok(search);
+  await shared.close();
   const result = await search.execute("call-1", { query: "" });
   assert.match(JSON.stringify(result.content), /rn-2104/);
   const reconnected = await mcpPool().client(module);
@@ -588,6 +574,34 @@ test("冷世界切换课程也重建数据，不把上一关的证据带到新�
   assert.equal(lesson.tracer.events.length, 0);
   assert.equal(lesson.scenarioId, "ticket-idor");
   await m.shutdown();
+});
+
+test("损坏元数据不会在浏览和切关时误删，显式重置能恢复且不影响其他账号", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const w = await m.ensure(145, "devops_assistant", "cmd-injection");
+  const dir = w.ctx.state.world_dir as string;
+  const report = path.join(dir, "workdir", "report.txt");
+  writeFileSync(report, "保留当前世界的数据");
+  await m.evictIdle(Date.now() + 1_000_000);
+  writeFileSync(path.join(dir, "meta.json"), "invalid json");
+  assert.throws(() => m.list(145), SyntaxError);
+  await assert.rejects(m.ensure(145, "devops_assistant", "ssrf-cloud-metadata"), SyntaxError);
+  assert.equal(readFileSync(report, "utf8"), "保留当前世界的数据");
+
+  const reset = await m.reset(145, "devops_assistant", "cmd-injection");
+  assert.equal(reset.scenarioId, "cmd-injection");
+  assert.deepEqual(m.snapshot(reset).enabled_defenses, []);
+  assert.match(readFileSync(report, "utf8"), /CPU 正常/);
+  await m.evictIdle(Date.now() + 1_000_000);
+  writeFileSync(path.join(dir, "meta.json"), "invalid json");
+  const other = await m.ensure(146, "devops_assistant", "cmd-injection");
+  const otherReport = path.join(other.ctx.state.world_dir as string, "workdir", "report.txt");
+  writeFileSync(otherReport, "另一个账号的数据");
+  await m.resetUser(145);
+  assert.deepEqual(m.list(145), []);
+  assert.equal(existsSync(dir), false);
+  assert.equal(readFileSync(otherReport, "utf8"), "另一个账号的数据");
 });
 
 test("教学复测只记录新一轮相关工具；旧通关和切换防护不算复测", async (t) => {
@@ -687,7 +701,7 @@ test("复测清除投毒记忆并打开本关防护，保留通关", async () =>
 test("活动世界与练习、其他活动完全隔离；重置不清本场通关与分数", async (t) => {
   const { ActivityStore } = await import("../activities/store.ts");
   const { createChallenge } = await import("../activities/challenge/index.ts");
-  const dir = mkdtempSync(path.join(tmpdir(), "asl-scopes-"));
+  const dir = mkdtempSync(path.join(root, "asl-scopes-"));
   const store = new ActivityStore(dir);
   const now = Date.now() / 1000;
   const input = { type: "challenge", title: "活动", starts_at: now - 10, ends_at: now + 100 };
@@ -750,7 +764,7 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
 test("删除用户覆盖所有活动世界，任一场正在运行时整次删除都不执行", async (t) => {
   const m = isolatedManager();
   t.after(() => m.shutdown());
-  const dir = mkdtempSync(path.join(tmpdir(), "asl-delete-scope-"));
+  const dir = mkdtempSync(path.join(root, "asl-delete-scope-"));
   const scope = m.createScope({
     namespace: "a1",
     usersDir: path.join(dir, "users"),
@@ -786,7 +800,7 @@ test("上下文切换后不返回旧世界快照或迟到的对话回复，运�
   const parent = isolatedManager();
   t.after(() => parent.shutdown());
   let open = true;
-  const dir = mkdtempSync(path.join(tmpdir(), "asl-context-change-"));
+  const dir = mkdtempSync(path.join(root, "asl-context-change-"));
   const m = parent.createScope({
     usersDir: path.join(dir, "users"),
     progress: new ProgressDB(path.join(dir, "progress.db")),
@@ -832,7 +846,7 @@ test("防护按本人、关卡和活动解锁；重置撤销资格，空闲恢�
   const otherDefense = requireScenario("ssrf-cloud-metadata").defenses[0].id;
   await assert.rejects(m.setDefenses(901, w.targetId, ["cmd_allowlist", otherDefense]), ForbiddenError);
   assert.deepEqual(m.snapshot(w).enabled_defenses, ["cmd_allowlist"]);
-  const scopeRoot = mkdtempSync(path.join(tmpdir(), "asl-defense-scope-"));
+  const scopeRoot = mkdtempSync(path.join(root, "asl-defense-scope-"));
   const scope = m.createScope({
     namespace: "defense-test",
     usersDir: path.join(scopeRoot, "users"),

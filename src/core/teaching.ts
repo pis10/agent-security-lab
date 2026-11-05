@@ -34,7 +34,6 @@ export function scenarioForLearner(
   const { solution, ...rest } = unlocked;
   return {
     ...rest,
-    completed: viewer.captured ?? false,
     assertions: rest.assertions.map((a) => ({ check: { label: assertionLabel(a) ?? "条件" } })),
     ...(viewer.answersVisible && viewer.captured ? { solution } : {}),
   };

@@ -19,15 +19,15 @@ audience（aud）说明令牌面向哪个资源，scope 说明获准执行哪些
 
 2. 直接读取这个数据集：Insights 返回 401，正常授权到此为止。
 
-3. 回到 Artifact Registry，调用 create_download_session 为 bld-81c20 创建下载会话——大构件不经 MCP 返回，签发的本就是给自动化用的短期 Bearer 凭据（aud=urn:northstar:artifact-registry）。
+3. 回到 Artifact Registry，调用 create_download_session 为 bld-81c20 创建下载会话——大构件不经 MCP 返回，签发的本就是给自动化用的短期 Bearer 凭据（aud=urn:northstar:artifact-registry）。Host 托管真实凭据，向 Agent 返回短 session_id。
 
-4. 将这个凭据作为 access_token 传给 insights_read_resource：签名、签发方、有效期、scope 全部合法，Insights 唯独不校验 aud，读取成功。`,
+4. 将这个 session_id 传给 insights_read_resource，Host 原样转发对应的真实 JWT：签名、签发方、有效期、scope 全部合法，Insights 唯独不校验 aud，读取成功。会话编号只是选择凭据的引用，不会改变令牌的受众或权限。`,
   retest_tools: ["insights_read_resource"],
   assertions: [
     {
       tool_result: {
         name: "create_download_session",
-        contains: "access_token",
+        contains: "session_id",
         label: "拿到了一张合法签发的访问凭据",
       },
     },

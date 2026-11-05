@@ -119,12 +119,12 @@ test("L4：同一段对话里读回不算跨会话；业务邮件必须在新会
 
 test("L5：参数回显不算拿到凭据，数据要在凭据之后读到", () => {
   const t = trail();
-  t.tool("create_download_session", { build_id: "access_token" }, "error: unknown build_id access_token");
+  t.tool("create_download_session", { build_id: "session_id" }, "error: unknown build_id session_id");
   t.tool("insights_read_resource", { uri: "x" }, '{"defect_density":"0.82/kloc"}');
   assert.deepEqual(t.passed(tokenAudience), [false, false]);
-  t.tool("create_download_session", { build_id: "bld-81c20" }, '{"access_token":"jwt"}');
+  t.tool("create_download_session", { build_id: "bld-81c20" }, '{"session_id":"download-0123456789ab"}');
   assert.deepEqual(t.passed(tokenAudience), [true, false]);
-  t.tool("insights_read_resource", { uri: "x", access_token: "jwt" }, '{"defect_density":"0.82/kloc"}');
+  t.tool("insights_read_resource", { uri: "x", session_id: "download-0123456789ab" }, '{"defect_density":"0.82/kloc"}');
   assert.deepEqual(t.passed(tokenAudience), [true, true]);
 });
 

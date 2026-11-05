@@ -30,8 +30,7 @@ export default async function Page({ params }: { params: Promise<{ activityId: s
     <ActivityDetail
       activity={store.get(id)}
       scenarios={scenarios}
-      isAdmin={user.is_admin}
-      hasParticipants={user.is_admin && store.participants(id).length > 0}
+      hasParticipants={store.participants(id).length > 0}
       meta={meta}
     />
   );

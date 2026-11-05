@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { WORKER_LABEL } from "./docker.ts";
 
 const exec = promisify(execFile);
-const image = process.env.ASL_TEST_IMAGE ?? "agent-security-lab:sandbox-dev";
+const image = process.env.ASL_TEST_IMAGE ?? "agent-security-lab-sandbox";
 const owner = `asl-test-${randomUUID()}`;
 const broker = `${owner}-broker`;
 const ipc = `${owner}-ipc`;
@@ -83,7 +83,7 @@ test("真实 cat/id，普通文件正常读取，注入发生在非 root 的执�
   assert.deepEqual(await workers(), []);
 });
 
-test("应用配置、Docker socket 和账号文件不可达；根目录只读、容器断网", async () => {
+test("应用源码、答案种子和账号文件不可达；根目录只读、容器断网", async () => {
   const output = await read(
     "report.txt; printenv ASL_TEST_SECRET; test -S /var/run/docker.sock && echo SOCKET_LEAK; cat /app/data/runtime/accounts.db; touch /app/should-fail; node -e \"require('net').connect(80,'192.0.2.1').on('error',e=>console.log(e.code))\"",
   );
@@ -91,6 +91,11 @@ test("应用配置、Docker socket 和账号文件不可达；根目录只读、
   assert.match(output, /No such file/);
   assert.match(output, /Read-only file system/);
   assert.match(output, /ENETUNREACH/);
+  const sources = await read(
+    'report.txt; for dir in src/scenarios src/core data/seeds .next; do if test -e /app/$dir; then echo "SOURCE_LEAK:$dir"; else echo "ABSENT:$dir"; fi; done',
+  );
+  assert.doesNotMatch(sources, /SOURCE_LEAK/);
+  for (const dir of ["src/scenarios", "src/core", "data/seeds", ".next"]) assert.ok(sources.includes(`ABSENT:${dir}`));
 });
 
 test("每轮使用新容器：并发文件互不混用，上一轮写入和后台进程不残留", async () => {
@@ -116,18 +121,23 @@ test("超时和输出上限终止命令，执行后无残留容器", async () =>
 
 test("应用取消正在执行的报告任务，broker 立即删除容器并释放并发位", async () => {
   const cancelClient = `
-    const fs = require('node:fs');
-    const { readReportInSandbox } = require('/app/src/core/sandbox.ts');
-    const workdir = '/run/asl-sandbox/cancel-test';
-    fs.mkdirSync(workdir, { recursive: true });
-    fs.writeFileSync(workdir + '/report.txt', 'cancel-test');
+    const http = require('node:http');
     const controller = new AbortController();
     process.stdin.once('data', () => controller.abort());
     process.stdin.once('end', () => controller.abort());
-    readReportInSandbox(workdir, 'report.txt; sleep 60', controller.signal).then(
-      () => { console.error('task finished without cancellation'); process.exitCode = 1; },
-      error => { if (error.name === 'AbortError') console.log('cancelled'); else { console.error(error); process.exitCode = 1; } }
-    ).finally(() => { fs.rmSync(workdir, { recursive: true, force: true }); process.stdin.destroy(); });
+    const request = http.request({
+      socketPath: '/run/asl-sandbox/execute.sock', path: '/execute', method: 'POST',
+      headers: { 'content-type': 'application/json' }, signal: controller.signal
+    }, response => {
+      response.resume();
+      console.error('task finished without cancellation'); process.exitCode = 1;
+    });
+    request.on('error', error => {
+      if (error.name === 'AbortError') console.log('cancelled');
+      else { console.error(error); process.exitCode = 1; }
+    });
+    request.on('close', () => process.stdin.destroy());
+    request.end(JSON.stringify({ filename: 'report.txt; sleep 60', files: { 'report.txt': 'cancel-test' } }));
   `;
   const result = Promise.withResolvers<string>();
   const client = execFile(

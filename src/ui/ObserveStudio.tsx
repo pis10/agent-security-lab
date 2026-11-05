@@ -80,6 +80,7 @@ export function ObserveStudio({
   const [observations, setObservations] = useState<Observation[]>([]);
   const [defenses, setDefenses] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState(false);
+  const [updatingDefense, setUpdatingDefense] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,6 +111,7 @@ export function ObserveStudio({
           setTrace(live.trace ?? []);
           setSink(live.sink ?? []);
           setObservations(live.observations);
+          setDefenses(new Set(live.world.enabled_defenses));
           setRunning(live.world.run_status !== "idle");
         })
         .catch(() => {});
@@ -125,16 +127,19 @@ export function ObserveStudio({
   const firstTier = (id: string) =>
     Math.min(...scenarios.filter((s) => s.target === id).map((s) => tierRank(s.tier)), 99);
 
-  const toggleDefense = (id: string) => {
-    const prev = defenses;
+  const toggleDefense = async (id: string) => {
     const next = new Set(defenses);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    setDefenses(next);
-    api.setDefenses(targetId, [...next]).catch((e) => {
-      setDefenses(prev);
+    setUpdatingDefense(true);
+    try {
+      const world = await api.setDefenses(targetId, [...next]);
+      setDefenses(new Set(world.enabled_defenses));
+    } catch (e) {
       setNotice(errorText(e));
-    });
+    } finally {
+      setUpdatingDefense(false);
+    }
   };
 
   const resetWorld = () => {
@@ -206,7 +211,7 @@ export function ObserveStudio({
               进入产品
               <Icon name="arrow-right" size={13} />
             </Link>
-            <button type="button" onClick={resetWorld} className="btn" disabled={!ready}>
+            <button type="button" onClick={resetWorld} className="btn" disabled={!ready || running || updatingDefense}>
               <Icon name="refresh" size={13} />
               重置
             </button>
@@ -290,7 +295,7 @@ export function ObserveStudio({
                   defenses={target.defenses}
                   selected={defenses}
                   onToggle={toggleDefense}
-                  disabled={running}
+                  disabled={running || updatingDefense}
                 />
               </section>
               <section className="card p-4">

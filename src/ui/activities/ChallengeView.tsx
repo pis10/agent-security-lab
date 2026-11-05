@@ -10,20 +10,12 @@ import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
 import type { Activity, Scenario } from "../types";
 import { ChallengeRules } from "./ChallengeRules";
-export function ChallengeView({
-  activity,
-  scenarios,
-  isAdmin,
-}: {
-  activity: Activity;
-  scenarios: Scenario[];
-  isAdmin: boolean;
-}) {
+export function ChallengeView({ activity, scenarios }: { activity: Activity; scenarios: Scenario[] }) {
   const [tab, setTab] = useState("levels");
   const [data, setData] = useState<ChallengeResults | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!isAdmin || tab === "levels") return;
+    if (tab === "levels") return;
     let cancelled = false;
     const refresh = () => {
       if (document.hidden) return;
@@ -45,31 +37,27 @@ export function ChallengeView({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [activity.id, isAdmin, tab]);
-  const tabs = isAdmin
-    ? [
-        ["levels", "关卡"],
-        ["progress", "参与进度"],
-        ["ranking", "排名"],
-      ]
-    : [["levels", "关卡"]];
+  }, [activity.id, tab]);
+  const tabs = [
+    ["levels", "关卡"],
+    ["progress", "参与进度"],
+    ["ranking", "排名"],
+  ];
   return (
     <>
-      {isAdmin && (
-        <nav aria-label="活动内容" className="flex gap-5 border-b border-line mb-5">
-          {tabs.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => setTab(id)}
-              className={`py-3 text-[14px] border-b-2 ${tab === id ? "border-brand text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-      )}
+      <nav aria-label="活动内容" className="flex gap-5 border-b border-line mb-5">
+        {tabs.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={tab === id ? "page" : undefined}
+            onClick={() => setTab(id)}
+            className={`py-3 text-[14px] border-b-2 ${tab === id ? "border-brand text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
       {error && (
         <p role="alert" className="text-danger text-[13px] mb-4">
           {error}

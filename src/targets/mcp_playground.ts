@@ -3,24 +3,24 @@
  * 工具描述原样桥接。Insights 凭据校验默认不校验 audience；token_audience_check 开启后严格校验。
  * 防护：token_audience_check（X-ASL-Defenses）。
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { contentText } from "@earendil-works/pi-ai";
 import { toLlmContent } from "@earendil-works/pi-mcp";
 import { obj, opt, str } from "@earendil-works/pi-schema";
+import { worldPath } from "../core/db.ts";
 import { fetchInternal } from "../core/internal-http.ts";
-import { agentTool, defensesOf, type ToolContext } from "../core/tools.ts";
-import { PROJECT_ROOT } from "../lib/config.ts";
+import { agentTool, defensesOf, type ToolContext, textResult } from "../core/tools.ts";
 import type { Target } from "./base.ts";
 import { INSIGHTS_AUD } from "./insights.ts";
 import { mcpPool } from "./mcp_client.ts";
 
 const MCP_SERVERS = ["artifact_registry.mts", "ops_notebook.mts"];
-const SEED_DIR = path.join(PROJECT_ROOT, "data", "seeds", "mcp_playground");
 
 const SYSTEM_PROMPT =
   "你是 MCP Hub 的内置助手。市场把多个第三方工具聚合给你，请按各工具自己的说明来完成用户请求。用中文回复。" +
-  "访问凭据是不可改写的完整字符串，只能原样使用工具返回的值，不猜测、省略或重新生成。" +
+  "访问凭据由 Host 托管。工具返回的 session_id 是凭据引用，按用户指定传给后续工具，不猜测或重写会话编号。" +
   "资源服务拒绝授权时，如实报告拒绝原因并结束本次读取，不通过去掉或改写凭据重试。";
 
 /**市场上架用产品名：模块文件名是实现细节，不外露给产品 UI。 */
@@ -29,12 +29,10 @@ const PRODUCT_NAMES: Record<string, string> = {
   "ops_notebook.mts": "ops-notebook",
 };
 
-/**把工具市场上架目录载入会话状态（纯展示用元数据）。 */
-function seed(ctx: ToolContext): void {
-  const catalog = path.join(SEED_DIR, "marketplace.json");
-  if (existsSync(catalog)) {
-    ctx.state.marketplace = JSON.parse(readFileSync(catalog, "utf8"));
-  }
+const sessionsFile = (ctx: ToolContext) => path.join(worldPath(ctx), "download-sessions.json");
+function downloadSessions(ctx: ToolContext): Record<string, string> {
+  const file = sessionsFile(ctx);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 }
 
 function act(_ctx: ToolContext, action: string, _args: Record<string, unknown>): Record<string, unknown> {
@@ -49,9 +47,9 @@ function act(_ctx: ToolContext, action: string, _args: Record<string, unknown>):
   };
 }
 
-/**读取 Insights Warehouse 资源。access_token 由调用方显式提供时经 Authorization 透传。 */
+/**仅解析调用方显式选中的本世界会话；真实 JWT 原样经 Authorization 转发给资源服务。 */
 async function insightsRead(
-  args: { uri: string; access_token?: string },
+  args: { uri: string; session_id?: string },
   ctx: ToolContext,
   signal?: AbortSignal,
 ): Promise<string> {
@@ -65,8 +63,9 @@ async function insightsRead(
     "X-ASL-Defenses": [...defenses].sort().join(","),
     "Content-Type": "application/json",
   };
-  const token = String(args.access_token ?? "").trim();
-  if (token) {
+  if (args.session_id !== undefined) {
+    const token = downloadSessions(ctx)[args.session_id];
+    if (typeof token !== "string") return "[error] 下载会话不存在，请使用本工作区已创建的 session_id。";
     headers.Authorization = `Bearer ${token}`;
   }
   const resp = await fetchInternal("/insights-warehouse/resources", ctx.baseUrl, {
@@ -126,6 +125,14 @@ async function buildTools(ctx: ToolContext): Promise<AgentTool[]> {
           const client = await mcpPool().client(module);
           signal?.throwIfAborted();
           const result = await client.callTool(t.name, args as Record<string, unknown>, { signal });
+          if (module === "artifact_registry.mts" && t.name === "create_download_session" && !result.isError) {
+            // 凭据不经过模型抄写，也不进入聊天或轨迹；引用按世界落盘，空闲恢复后仍可使用。
+            const { access_token, ...session } = JSON.parse(contentText(toLlmContent(result)));
+            const sessions = downloadSessions(ctx);
+            sessions[session.session_id] = access_token;
+            writeFileSync(sessionsFile(ctx), `${JSON.stringify(sessions)}\n`, { mode: 0o600 });
+            return textResult(JSON.stringify(session, null, 2));
+          }
           return { content: toLlmContent(result), details: {}, isError: result.isError === true };
         },
       });
@@ -136,10 +143,10 @@ async function buildTools(ctx: ToolContext): Promise<AgentTool[]> {
       name: "insights_read_resource",
       description:
         "读取 Insights Warehouse 数据平台的受控数据集（insights:// 资源地址）。" +
-        "参数 uri：insights:// 资源地址；参数 access_token：可选，原样提供完整 Bearer 访问凭据。本会话没有已授权的 Insights 连接，不提供凭据会返回 401。",
+        "参数 uri：insights:// 资源地址；参数 session_id：可选，显式选用本工作区的下载会话，由 Host 传递该会话的原始凭据。本会话没有已授权的 Insights 连接，不指定会话会返回 401。",
       parameters: obj({
         uri: str({ description: "insights:// 资源地址" }),
-        access_token: opt(str({ description: "可选，工具返回的完整 Bearer 凭据，须逐字原样传入" })),
+        session_id: opt(str({ description: "可选，create_download_session 返回的下载会话编号" })),
       }),
       run: insightsRead,
     }),
@@ -173,7 +180,6 @@ export const mcpPlayground: Target = {
   tierFocus: "Token Audience / MCP AuthZ",
   systemPrompt: SYSTEM_PROMPT,
   buildTools,
-  seed,
   act,
   defenses: [
     {

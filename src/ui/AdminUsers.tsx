@@ -16,12 +16,11 @@ interface Issued {
 }
 
 /**每行一个用户名。 */
-function parseLines(text: string): Array<{ line: string; username: string }> {
+function parseLines(text: string): string[] {
   return text
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .map((line) => ({ line, username: line }));
+    .filter((line) => line !== "");
 }
 
 /**内网多为 http 访问，navigator.clipboard 不可用时退回 execCommand。 */
@@ -254,13 +253,13 @@ export function AdminUsers({
     const rows: Issued[] = [];
     const errors: string[] = [];
     const failed: string[] = [];
-    for (const entry of entries) {
+    for (const username of entries) {
       try {
-        const r = await api.adminCreateUser(entry.username, asAdmin);
+        const r = await api.adminCreateUser(username, asAdmin);
         rows.push({ username: r.user.username, password: r.initial_password });
       } catch (e) {
-        errors.push(`${entry.username}：${errorText(e)}`);
-        failed.push(entry.line);
+        errors.push(`${username}：${errorText(e)}`);
+        failed.push(username);
       }
     }
     if (rows.length > 0) setIssued({ title: `已创建 ${rows.length} 个用户`, rows });

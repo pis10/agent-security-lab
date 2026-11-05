@@ -17,8 +17,8 @@ export function useMaterialTask({ simState, messages, onAct, onSend, busy }: Sim
     setError("");
     try {
       if (dirty) {
-        const result = await onAct?.("edit_material", { body: draft });
-        if (!result?.ok) throw new Error("保存失败，请重试。");
+        const result = await onAct("edit_material", { body: draft });
+        if (!result.ok) throw new Error("保存失败，请重试。");
       }
       return true;
     } catch (cause) {

@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { loadConfig } from "../lib/config.ts";
 import { ProgressDB, worldPath } from "./db.ts";
 import { ToolContext } from "./tools.ts";
 import { Tracer } from "./trace.ts";
 
+const root = mkdtempSync(path.join(tmpdir(), "asl-progress-tests-"));
+after(() => rmSync(root, { recursive: true, force: true }));
+
 function freshPath(): string {
-  return path.join(mkdtempSync(path.join(tmpdir(), "asl-progress-")), "progress.db");
+  return path.join(mkdtempSync(path.join(root, "asl-progress-")), "progress.db");
 }
 
 test("业务目录必须由世界管理器显式提供，不从会话 id 推导路径", (t) => {

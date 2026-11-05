@@ -69,7 +69,7 @@ export function leaderboardCsv(rows: LeaderboardRow[]): string {
     ["名次", "账号", "总分", "通关", "实际拦截", "个人用时（秒）", "最后得分时间 (UTC)"],
     ...rows.map((r) => [
       String(r.rank),
-      r.username ?? "",
+      r.username,
       String(r.score),
       String(r.captured),
       String(r.blocked),

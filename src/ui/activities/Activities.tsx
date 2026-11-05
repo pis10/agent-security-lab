@@ -7,13 +7,11 @@ import { PhaseTag } from "../components/Activity";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
 import { PageHeader, Shell } from "../components/Shell";
-import { useSessionUser } from "../session";
 import type { Activity, Meta } from "../types";
 import { ActivityForm } from "./ActivityForm";
 import { useActivityRefresh } from "./useActivityRefresh";
 export function Activities({ initial, meta }: { initial: Activity[]; meta: Meta }) {
   useActivityRefresh();
-  const user = useSessionUser();
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -24,7 +22,6 @@ export function Activities({ initial, meta }: { initial: Activity[]; meta: Meta 
         <PageHeader
           title="活动"
           actions={
-            user?.is_admin &&
             !creating && (
               <button className="btn-primary" type="button" onClick={() => setCreating(true)}>
                 <Icon name="plus" size={15} />

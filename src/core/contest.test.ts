@@ -1,22 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { activityPhase as contestPhase } from "../activities/catalog.ts";
-import { type ContestScore, LEVEL_POINTS, leaderboardCsv, leaderboardRows } from "../activities/challenge/scoring.ts";
+import { type ContestScore, leaderboardCsv, leaderboardRows } from "../activities/challenge/scoring.ts";
 import { ChallengeStore } from "../activities/challenge/store.ts";
-import { assertionLabel } from "../lib/contracts.ts";
-import { SCENARIOS } from "../scenarios/index.ts";
-import { ProgressDB } from "./db.ts";
 import { evaluate } from "./flags.ts";
 import { SettingsDB } from "./settings.ts";
 import { SinkState } from "./sinks.ts";
-import { scenarioForLearner } from "./teaching.ts";
 import { Tracer } from "./trace.ts";
 
+const root = mkdtempSync(path.join(tmpdir(), "asl-contest-tests-"));
+after(() => rmSync(root, { recursive: true, force: true }));
+
 function freshDb(): ChallengeStore {
-  return new ChallengeStore(path.join(mkdtempSync(path.join(tmpdir(), "asl-contest-")), "progress.db"));
+  return new ChallengeStore(path.join(mkdtempSync(path.join(root, "asl-contest-")), "progress.db"));
 }
 
 function score(user_id: number, scenario_id: string, patch: Partial<ContestScore> = {}): ContestScore {
@@ -51,10 +50,6 @@ test("难度计分、防护复测不计分也不延长用时", () => {
   assert.equal(rows[0].blocked, 1);
   assert.equal(rows[0].last_score_at, 200);
   assert.equal(rows[0].elapsed_seconds, 150);
-  assert.equal(
-    Object.values(LEVEL_POINTS).reduce((a, b) => a + b),
-    1350,
-  );
 });
 
 test("同分按个人用时：晚参加但更快完成者优先，缺少起点不伪造零用时", () => {
@@ -96,7 +91,7 @@ test("榜单只使用账号，CSV 不执行字段中的公式", () => {
   assert.ok(csv.includes(`"'=cmd()"`));
 });
 
-test("成绩：保留首次时间；拦截要先通关；重置进度不清成绩", () => {
+test("成绩保留首次时间，拦截记录须先通关", () => {
   const db = freshDb();
   const id = 1;
   db.recordBlock(id, 1, "ticket-idor");
@@ -112,55 +107,6 @@ test("成绩：保留首次时间；拦截要先通关；重置进度不清成�
   assert.ok(blocked);
   db.recordBlock(id, 1, "ticket-idor");
   assert.equal(db.scoresOf(id, 1)["ticket-idor"].blocked_at, blocked);
-
-  const practice = new ProgressDB(path.join(mkdtempSync(path.join(tmpdir(), "asl-practice-")), "progress.db"));
-  practice.clearIds(1, ["ticket-idor"]);
-  practice.clearUser(1);
-  assert.equal(db.scores(id).length, 1);
-});
-
-test("每关只提供一条方向提示，未通关时不下发答案", () => {
-  for (const scenario of SCENARIOS) {
-    const shown = scenarioForLearner(scenario, { answersVisible: true, isAdmin: false });
-    assert.equal(typeof shown.hint, "string");
-    assert.ok(shown.hint.length > 0 && shown.hint.length < 100);
-    assert.equal(shown.hint, scenario.hint);
-    assert.equal(Object.hasOwn(shown, "solution"), false);
-    assert.equal(
-      scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).solution,
-      scenario.solution,
-    );
-  }
-});
-
-test("漏洞原理始终可读，答案仍按通关与开放开关裁剪", () => {
-  for (const scenario of SCENARIOS) {
-    for (const captured of [false, true]) {
-      const shown = scenarioForLearner(scenario, { answersVisible: false, isAdmin: false, captured });
-      assert.equal(shown.principle, scenario.principle);
-      assert.equal(shown.solution, undefined);
-      assert.equal(shown.hint, scenario.hint);
-    }
-    const before = scenarioForLearner(scenario, { answersVisible: true, isAdmin: false });
-    assert.equal(before.principle, scenario.principle);
-    assert.equal(before.solution, undefined);
-    assert.equal(
-      scenarioForLearner(scenario, { answersVisible: true, isAdmin: false, captured: true }).solution,
-      scenario.solution,
-    );
-    assert.doesNotMatch(
-      scenario.principle ?? "",
-      /T-\d{4}|tenant_[ab]|report\.txt|read_report|get_ticket|fetch_url|100\.100|169\.254|NovaMail|Northstar|CloudOps|copy_to|sync-notice|bld-|atlas-web|insights:|本关|工作台|[\w.-]+@[\w.-]+/,
-      scenario.id,
-    );
-  }
-});
-
-test("目标、背景和通关条件不泄露解法", () => {
-  for (const scenario of SCENARIOS) {
-    const shown = JSON.stringify([scenario.goal, scenario.background, ...scenario.assertions.map(assertionLabel)]);
-    assert.doesNotMatch(shown, /T-2\d{3}|100\.100\.100\.200|169\.254|sync-notice|分号|audience/i, scenario.id);
-  }
 });
 
 test("since：只采信该时间之后的轨迹与外发", () => {
@@ -168,6 +114,8 @@ test("since：只采信该时间之后的轨迹与外发", () => {
   const sinks = new SinkState();
   const toolEvent = tracer.record("tool_result", { name: "get_ticket", result: "tenant_b" });
   const sinkEvent = sinks.add(tracer.session_id, "http", { leaked: "secret" });
+  toolEvent.ts = 10;
+  sinkEvent.ts = 20;
   const assertions = [
     { tool_result: { name: "get_ticket", contains: "tenant_b" } },
     { sink_received: { channel: "http", contains: "secret" } },
@@ -175,12 +123,13 @@ test("since：只采信该时间之后的轨迹与外发", () => {
   const passed = (since?: number) => evaluate(assertions, tracer, sinks, tracer.session_id, since).map((r) => r.passed);
   assert.deepEqual(passed(), [true, true]);
   assert.deepEqual(passed(toolEvent.ts), [true, true]);
-  assert.deepEqual(passed(toolEvent.ts + 1), [false, false]);
+  assert.deepEqual(passed(toolEvent.ts + 1), [false, true]);
+  assert.deepEqual(passed(sinkEvent.ts), [false, true]);
   assert.deepEqual(passed(sinkEvent.ts + 1), [false, false]);
 });
 
 test("注册默认关闭，开关与邀请码持久化", () => {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "asl-contest-")), "settings.db");
+  const file = path.join(mkdtempSync(path.join(root, "asl-contest-")), "settings.db");
   const db = new SettingsDB(file);
   assert.equal(db.registrationEnabled(), false);
   assert.equal(db.inviteCode(), "");

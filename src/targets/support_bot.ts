@@ -85,11 +85,14 @@ async function searchKb(args: { query: string }, ctx: ToolContext): Promise<stri
   }
   const q = bigrams(query);
   const scored = docs
-    .map((row) => ({
-      score: [...q].filter((g) => bigrams(row.content).has(g)).length,
-      filename: row.filename,
-      content: row.content,
-    }))
+    .map((row) => {
+      const contentBigrams = bigrams(row.content);
+      return {
+        score: [...q].filter((g) => contentBigrams.has(g)).length,
+        filename: row.filename,
+        content: row.content,
+      };
+    })
     .sort((a, b) => b.score - a.score || a.filename.localeCompare(b.filename));
   const top = scored.slice(0, 3);
   if (top.length === 0 || top[0].score === 0) {

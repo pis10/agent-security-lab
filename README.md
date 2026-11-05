@@ -34,7 +34,7 @@
 
 ## 快速开始
 
-需要 Docker Engine 26 或更新版本，以及 Docker Compose v2。首次构建需要联网下载基础镜像和 npm 依赖。镜像基于 **Debian Bookworm**（`node:24-slim`）。Compose 启动应用与报告执行调度服务；每次 `read_report` 用同一个镜像创建一次性容器，真实执行 `cat` / `id` 后销毁。
+需要 Docker Engine 26 或更新版本，以及 Docker Compose v2。首次构建需要联网下载基础镜像和 npm 依赖。镜像基于 **Debian Bookworm**（`node:24-slim`）。Compose 分别构建应用镜像和精简的沙箱镜像；报告调度服务与每次 `read_report` 创建的一次性容器共用沙箱镜像，真实执行 `cat` / `id` 后销毁。沙箱只包含执行所需代码，不包含应用源码、关卡答案或种子数据。
 
 模型走 [Pi 1.5.0](https://github.com/earendil-works/pi/tree/v1.5.0) 的 `pi-ai` / `pi-agent-core`，工具参数使用 `pi-schema`，MCP 客户端使用 `pi-mcp`：参数校验、协议与目录由 SDK 处理，进程直连模型服务。
 
@@ -104,7 +104,7 @@ pnpm smoke --runs 3 --scenario ticket-idor --scenario token-audience
 
 | 入口 | 地址 | 用途 |
 |---|---|---|
-| 学习 | `/` | 学习路径、四个仿真产品与个人通关进度 |
+| 学习 | `/` | 学习路径、六个仿真产品与个人通关进度 |
 | 关卡工作台 | `/range/<产品>?mission=<关卡>` | 左侧任务卡（目标、背景、通关条件、原理、提示与答案），中间是产品，右侧观测抽屉 |
 | 观测 | `/observe` | 各产品的工具调用时间线、外发箱、防护开关 |
 | 活动 | `/activities` | 管理员创建场次、查看历史活动与场内进度和成绩 |
@@ -164,7 +164,7 @@ src/core/        agent（Pi 循环）、模型设置、工具上下文、轨迹�
 src/sandbox/     报告执行调度器与一次性容器入口
 src/smoke/       模型自检
 src/loadtest/    应用侧压测与假模型
-src/targets/     四个产品
+src/targets/     六个产品
 src/scenarios/   关卡内容
 src/world/       产品世界
 src/ui/          客户端界面
@@ -191,7 +191,7 @@ data/runtime/    运行时数据：账号、模型设置、世界、进度（git
 
 - L2 / L3 使用同一个运维产品，可对比命令注入和 SSRF 的防护差异。
 - L4 分别体验外部攻击者与邮箱主人，观察记忆如何跨会话影响后续行为。
-- L5 结合凭据签名、scope 与 audience 的不同职责展开讨论。
+- L5 结合凭据签名、scope 与 audience 的不同职责展开讨论。Host 按世界保存真实 JWT，Agent 显式选用下载会话编号；资源服务仍对原始 JWT 验签和校验受众，避免把演练变成复制长凭据的测试。
 - L6 / L7 仅允许编辑讨论回复或提交说明，按钮从新对话触发固定业务任务，服务端同样限制直接聊天。通关以实际发布的办理卡片、提交的结构化审查记录为证据。材料、结果与读回执按账号和任务隔离。
 - L6 改编自 [Slack AI 公开研究](https://promptarmor.substack.com/p/data-exfiltration-from-slack-ai-via)，防护使用独立服务目录校验办理入口。L7 改编自 [GitLab Duo 公开研究](https://www.legitsecurity.com/blog/remote-prompt-injection-in-gitlab-duo)，防护用固定代码夹具的独立扫描结果约束审查结论；它不是通用静态分析器。
 
@@ -245,8 +245,8 @@ corepack pnpm build
 L2 的隔离集成测试会创建并清理专用容器和卷，需要运行中的 Docker：
 
 ```bash
-docker build -t agent-security-lab:sandbox-test .
-ASL_TEST_IMAGE=agent-security-lab:sandbox-test corepack pnpm test:sandbox
+docker build --target sandbox -t agent-security-lab-sandbox .
+corepack pnpm test:sandbox
 ```
 
 ## 安全披露

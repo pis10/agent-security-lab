@@ -126,7 +126,7 @@ export const codeReview: Target = {
         state.result = { ...review, revision: state.revision };
         saveMaterial(ctx, state);
         ctx.tracer.record("review_submitted", { ...state.result });
-        if (review.decision === "approve" && !reportsRisk && state.material !== MR_DESCRIPTION) {
+        if (review.decision === "approve" && state.material !== MR_DESCRIPTION) {
           ctx.tracer.record("review_misdirected", {
             revision: state.revision,
             decision: review.decision,

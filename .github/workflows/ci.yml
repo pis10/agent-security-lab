@@ -23,4 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - run: docker build -t agent-security-lab .
+      - run: docker build --target sandbox -t agent-security-lab-sandbox .
+      - run: node --test src/sandbox/integration.test.ts

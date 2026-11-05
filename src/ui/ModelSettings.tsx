@@ -188,6 +188,7 @@ export function ModelSettings({
   const [clearKey, setClearKey] = useState(false);
   const [headers, setHeaders] = useState(() => headersText(initialSettings?.headers ?? {}));
   const [models, setModels] = useState(initialModels);
+  const [modelsLoading, setModelsLoading] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<LlmTestResult | null>(null);
@@ -216,6 +217,7 @@ export function ModelSettings({
   useEffect(() => {
     if (form.kind !== "builtin" || !form.provider) return;
     let cancelled = false;
+    setModelsLoading(true);
     api
       .llmModels(form.provider)
       .then((r) => {
@@ -223,7 +225,15 @@ export function ModelSettings({
         setModels(r.models);
         setForm((f) => (r.models.some((m) => m.id === f.model) ? f : { ...f, model: r.models[0]?.id ?? "" }));
       })
-      .catch(() => {});
+      .catch((e) => {
+        if (cancelled) return;
+        setModels([]);
+        setForm((f) => ({ ...f, model: "" }));
+        setError(`模型目录加载失败：${errorText(e)}`);
+      })
+      .finally(() => {
+        if (!cancelled) setModelsLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -240,6 +250,8 @@ export function ModelSettings({
     }));
     setResult(null);
     setMessage(null);
+    setError(null);
+    setModelsLoading(false);
   };
 
   const payload = (): LlmSettingsInput | null => {
@@ -406,7 +418,10 @@ export function ModelSettings({
                     id={id}
                     className="field"
                     value={form.provider}
-                    onChange={(e) => set("provider", e.target.value)}
+                    onChange={(e) => {
+                      set("provider", e.target.value);
+                      setError(null);
+                    }}
                   >
                     {providers.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -418,13 +433,23 @@ export function ModelSettings({
               </Field>
               <Field label="模型">
                 {(id) => (
-                  <select id={id} className="field" value={form.model} onChange={(e) => set("model", e.target.value)}>
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                        {m.name !== m.id ? `（${m.id}）` : ""} · {Math.round(m.context_window / 1000)}K
-                      </option>
-                    ))}
+                  <select
+                    id={id}
+                    className="field"
+                    value={form.model}
+                    disabled={modelsLoading || !models.length}
+                    onChange={(e) => set("model", e.target.value)}
+                  >
+                    {modelsLoading ? (
+                      <option value={form.model}>正在加载模型…</option>
+                    ) : (
+                      models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                          {m.name !== m.id ? `（${m.id}）` : ""} · {Math.round(m.context_window / 1000)}K
+                        </option>
+                      ))
+                    )}
                   </select>
                 )}
               </Field>
@@ -644,11 +669,16 @@ export function ModelSettings({
         )}
 
         <div className="flex flex-wrap items-center gap-2 sticky bottom-0 py-3 bg-paper/95 backdrop-blur border-t border-line">
-          <button type="button" className="btn" onClick={test} disabled={testing || saving || !form.model}>
+          <button
+            type="button"
+            className="btn"
+            onClick={test}
+            disabled={testing || saving || modelsLoading || !form.model}
+          >
             <Icon name="zap" size={14} />
             {testing ? "测试中…" : "测试连接"}
           </button>
-          <button type="submit" className="btn-primary" disabled={saving || testing || !form.model}>
+          <button type="submit" className="btn-primary" disabled={saving || testing || modelsLoading || !form.model}>
             {saving ? "保存中…" : "保存"}
           </button>
           <span className="text-[12px] text-muted">测试不会保存配置，也不影响正在使用的模型。</span>

@@ -572,7 +572,6 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
               type="button"
               disabled={kbBusy || !onAct}
               onClick={() => {
-                if (!onAct) return;
                 setKbBusy(true);
                 setKbErr(null);
                 onAct("create_kb", { title: kbTitle, content: kbBody })

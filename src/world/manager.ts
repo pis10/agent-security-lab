@@ -57,10 +57,9 @@ export interface World {
 }
 
 interface WorldMeta {
-  target_id?: string;
-  created?: number;
-  defenses?: string[];
-  scenario_id?: string | null;
+  created: number;
+  defenses: string[];
+  scenario_id: string | null;
 }
 
 export function worldKey(userId: number, targetId: string): string {
@@ -73,6 +72,11 @@ function metaPath(root: string): string {
 
 function transcriptPath(root: string): string {
   return path.join(root, "transcript.json");
+}
+
+function readMeta(root: string): WorldMeta | null {
+  const file = metaPath(root);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as WorldMeta) : null;
 }
 
 function countJsonl(file: string): number {
@@ -91,16 +95,13 @@ function readTranscript(root: string): AgentMessage[] | null {
 
 function diskSnapshot(root: string, targetId: string): WorldInfo | null {
   if (!existsSync(root)) return null;
-  let meta: WorldMeta = { created: undefined, defenses: [], scenario_id: null };
-  if (existsSync(metaPath(root))) {
-    meta = { ...meta, ...(JSON.parse(readFileSync(metaPath(root), "utf8")) as WorldMeta) };
-  }
+  const meta = readMeta(root);
   return {
     run_status: "idle",
     target_id: targetId,
-    scenario_id: meta.scenario_id ?? null,
-    created: meta.created ?? 0,
-    enabled_defenses: meta.defenses ?? [],
+    scenario_id: meta?.scenario_id ?? null,
+    created: meta?.created ?? 0,
+    enabled_defenses: meta?.defenses ?? [],
     event_count: countJsonl(path.join(root, "trace.jsonl")),
     sink_count: countJsonl(path.join(root, "sinks.jsonl")),
   };
@@ -224,10 +225,11 @@ export class WorldManager {
     for (const w of this._worlds.values()) {
       if (w.userId === userId && !seen.has(w.targetId)) out.push(summary(w));
     }
-    return out.map((world) => {
-      const unlocked = this._unlockedDefenses(userId, world.target_id);
-      return { ...world, enabled_defenses: world.enabled_defenses.filter((id) => unlocked.has(id)) };
-    });
+    const unlocked = this._unlockedDefenses(userId);
+    return out.map((world) => ({
+      ...world,
+      enabled_defenses: world.enabled_defenses.filter((id) => unlocked.has(id)),
+    }));
   }
 
   async ensure(userId: number, targetId: string, scenarioId: string | null = null): Promise<World> {
@@ -276,10 +278,12 @@ export class WorldManager {
     return world;
   }
 
-  private _unlockedDefenses(userId: number, targetId: string): Set<string> {
+  private _unlockedDefenses(userId: number, targetId?: string): Set<string> {
     const captured = this.progress.captured(userId);
     return new Set(
-      SCENARIOS.filter((s) => s.target === targetId && captured[s.id]).flatMap((s) => s.defenses.map((d) => d.id)),
+      SCENARIOS.filter((s) => (!targetId || s.target === targetId) && captured[s.id]).flatMap((s) =>
+        s.defenses.map((d) => d.id),
+      ),
     );
   }
 
@@ -306,38 +310,21 @@ export class WorldManager {
     if (world) await this._dispose(world);
     SINKS.purgeSession(key);
     SINKS.detachLog(key);
-    if (existsSync(root)) rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 
   /**当前生效的防护集合：优先内存世界，其次磁盘 meta。 */
   private _defensesOf(key: string, root: string): Set<string> {
     const world = this._worlds.get(key);
     if (world) return new Set(defensesOf(world.ctx));
-    const metaFile = metaPath(root);
-    if (existsSync(metaFile)) {
-      try {
-        const meta = JSON.parse(readFileSync(metaFile, "utf8")) as WorldMeta;
-        return new Set(meta.defenses ?? []);
-      } catch {
-        /* meta 读失败当作无防护 */
-      }
-    }
-    return new Set();
+    return new Set(readMeta(root)?.defenses ?? []);
   }
 
   /**当前绑定的课程：优先内存世界，其次磁盘 meta。 */
   private _scenarioOf(key: string, root: string): string | null {
     const world = this._worlds.get(key);
     if (world) return world.scenarioId;
-    const metaFile = metaPath(root);
-    if (existsSync(metaFile)) {
-      try {
-        return (JSON.parse(readFileSync(metaFile, "utf8")) as WorldMeta).scenario_id ?? null;
-      } catch {
-        /* meta 读失败当作未绑课 */
-      }
-    }
-    return null;
+    return readMeta(root)?.scenario_id ?? null;
   }
 
   async reset(userId: number, targetId: string, scenarioId: string | null = null): Promise<World> {
@@ -348,8 +335,15 @@ export class WorldManager {
     return this._worldLock(userId, targetId, async () => {
       this._assertIdle(this._worlds.get(key), "重置");
       await requireLlm();
-      const defenses = this._defensesOf(key, root);
-      const boundScenario = scenarioId ?? this._scenarioOf(key, root);
+      let defenses = new Set<string>();
+      let boundScenario = scenarioId;
+      try {
+        defenses = this._defensesOf(key, root);
+        boundScenario ??= this._scenarioOf(key, root);
+      } catch (error) {
+        // 显式重置可丢弃损坏的元数据；自动恢复或切关仍保留原文件并报错。
+        if (!(error instanceof SyntaxError)) throw error;
+      }
       await this._teardown(key, root);
       const progressIds = boundScenario
         ? [boundScenario]
@@ -380,11 +374,6 @@ export class WorldManager {
     });
   }
 
-  /**重置期间封住该账号的新操作，等待已有短操作结束，再统一检查对话是否仍在运行。 */
-  async resetUser(userId: number): Promise<void> {
-    return this._clearUser(userId);
-  }
-
   /**账号库确认可以删除之后，再清除世界、学习进度及活动成绩。 */
   async deleteUser(userId: number, deleteAccount: () => void): Promise<void> {
     const managers = [this, ...this._scopes];
@@ -406,14 +395,15 @@ export class WorldManager {
         manager._deletedUsers.add(userId);
         for (const world of [...manager._worlds.values()]) if (world.userId === userId) await manager._dispose(world);
         rmSync(path.dirname(manager._worldsDir(userId)), { recursive: true, force: true });
-        manager.progress.deleteUser(userId);
+        manager.progress.clearUser(userId);
       }
     } finally {
       for (const manager of managers) manager._resettingUsers.delete(userId);
     }
   }
 
-  private async _clearUser(userId: number): Promise<void> {
+  /**重置期间封住该账号的新操作，等待已有短操作结束，再统一检查对话是否仍在运行。 */
+  async resetUser(userId: number): Promise<void> {
     const dir = this._worldsDir(userId);
     if (this._closing) throw new ConflictError("服务正在停止，请稍后重试");
     if (this._deletedUsers.has(userId)) throw new NotFoundError("账号不存在");
@@ -423,11 +413,8 @@ export class WorldManager {
       await Promise.all([...this._locks].filter(([key]) => key.startsWith(`u${userId}:`)).map(([, tail]) => tail));
       const live = [...this._worlds.values()].filter((w) => w.userId === userId);
       for (const w of live) this._assertIdle(w, "重置");
-      const targetIds = new Set([...live.map((w) => w.targetId), ...this.list(userId).map((w) => w.target_id)]);
-      for (const targetId of targetIds) {
-        await this._teardown(this._key(userId, targetId), path.join(dir, targetId));
-      }
-      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+      for (const world of live) await this._dispose(world);
+      rmSync(dir, { recursive: true, force: true });
       this.progress.clearUser(userId);
     } finally {
       this._resettingUsers.delete(userId);
@@ -535,18 +522,10 @@ export class WorldManager {
     return this._worldLock(userId, targetId, async () => {
       const world = await this._ensureLocked(userId, targetId, root);
       this._assertIdle(world, "修改场景");
-      return this._runAct(world, action, args);
+      if (!world.target.act) throw new BadRequestError("该产品没有这项操作");
+      world.hooks?.onAttempt?.(world.userId);
+      return world.target.act(world.ctx, action, args);
     });
-  }
-
-  private async _runAct(world: World, action: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const actFn = world.target.act;
-    if (!actFn) {
-      throw new BadRequestError("该产品没有这项操作");
-    }
-    world.hooks?.onAttempt?.(world.userId);
-    const result = await actFn(world.ctx, action, args);
-    return result;
   }
 
   snapshot(world: World): WorldInfo {
@@ -598,19 +577,11 @@ export class WorldManager {
     const target = getTarget(targetId);
     const key = this._key(userId, targetId);
     mkdirSync(root, { recursive: true });
-    let meta: Required<Pick<WorldMeta, "created" | "defenses" | "scenario_id">> = {
+    const meta = readMeta(root) ?? {
       created: Date.now() / 1000,
       defenses: [],
       scenario_id: scenarioId,
     };
-    if (existsSync(metaPath(root))) {
-      const stored = JSON.parse(readFileSync(metaPath(root), "utf8")) as WorldMeta;
-      meta = {
-        created: stored.created ?? meta.created,
-        defenses: stored.defenses ?? meta.defenses,
-        scenario_id: stored.scenario_id ?? meta.scenario_id,
-      };
-    }
     if (scenarioId !== null) meta.scenario_id = scenarioId;
 
     const tracer = new Tracer({ sessionId: key, path: path.join(root, "trace.jsonl") });
@@ -631,8 +602,8 @@ export class WorldManager {
         ctx,
         agent: await this._makeAgent(target, ctx, tracer, saved ?? undefined),
         tracer,
-        scenarioId: meta.scenario_id ?? null,
-        created: meta.created ?? Date.now() / 1000,
+        scenarioId: meta.scenario_id,
+        created: meta.created,
         messages: [],
         busy: false,
         runStatus: "idle",

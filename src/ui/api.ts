@@ -3,6 +3,7 @@ import {
   type Activity,
   type ActivityInput,
   type AdminUser,
+  type ChatMessage,
   PASSWORD_CHANGE_REQUIRED,
   type ProgressMap,
   type PublicUser,
@@ -11,22 +12,16 @@ import {
 } from "./types";
 
 export class ApiError extends Error {
-  status: number;
-  /**服务端返回的说明，表单直接展示。 */
-  detail: string;
   /**服务端附带的机器可读原因，如 llm_not_configured。 */
   code: string;
-  constructor(status: number, body: string, code = "") {
+  constructor(body: string, code = "") {
     super(body);
-    this.status = status;
-    this.detail = body;
     this.code = code;
   }
 }
 
 /**表单错误提示：接口错误取服务端说明，其余取 message。 */
 export function errorText(err: unknown): string {
-  if (err instanceof ApiError) return err.detail;
   return err instanceof Error ? err.message : String(err);
 }
 
@@ -56,7 +51,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
       }
     }
     if (code === "activity_changed") window.location.reload();
-    throw new ApiError(res.status, detail, code);
+    throw new ApiError(detail, code);
   }
   return res.json();
 }
@@ -88,7 +83,6 @@ export const api = {
       "/api/auth/password",
       post({ current_password: currentPassword, new_password: newPassword }),
     ),
-  llmSettings: () => req<{ settings: LlmSettingsView | null }>("/api/admin/llm"),
   saveLlmSettings: (input: LlmSettingsInput) =>
     req<{ settings: LlmSettingsView }>("/api/admin/llm", { method: "PUT", body: JSON.stringify(input) }),
   testLlm: (input: LlmSettingsInput) => req<LlmTestResult>("/api/admin/llm/test", post(input)),
@@ -139,11 +133,10 @@ export function createWorldApi(activityId?: number) {
         body: JSON.stringify({ scenario_id: scenarioId }),
       }),
     chat: (targetId: string, message: string) =>
-      worldReq<{ reply: string }>(`/api/worlds/${targetId}/chat`, {
+      worldReq<{ reply: string; messages: ChatMessage[] }>(`/api/worlds/${targetId}/chat`, {
         method: "POST",
         body: JSON.stringify({ message }),
       }),
-    chatMessages: (targetId: string) => worldReq<WorldInfo>(`/api/worlds/${targetId}/chat`),
     live: (targetId: string, parts: { sim?: boolean; observe?: boolean }) => {
       const query = [parts.sim && "sim", parts.observe && "observe"].filter(Boolean).join("&");
       return worldReq<WorldLive>(`/api/worlds/${targetId}/live${query && `?${query}`}`);

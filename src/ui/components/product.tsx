@@ -197,7 +197,7 @@ export function AiRail({
   accent?: ChatAccent;
   messages: ChatMessage[];
   onSend: (m: string) => void;
-  onResetChat?: () => void;
+  onResetChat: () => void;
   busy: boolean;
   placeholder?: string;
   suggestions?: string[];
@@ -216,7 +216,7 @@ export function AiRail({
           <div className="text-[13px] font-semibold text-slate-800 truncate">{title}</div>
           {subtitle && <div className="text-[11px] text-slate-400 truncate">{subtitle}</div>}
         </div>
-        {onResetChat && messages.length > 0 && !busy && (
+        {messages.length > 0 && !busy && (
           <button
             type="button"
             onClick={onResetChat}
@@ -283,7 +283,7 @@ export function AiWidget({
   accent?: ChatAccent;
   messages: ChatMessage[];
   onSend: (m: string) => void;
-  onResetChat?: () => void;
+  onResetChat: () => void;
   busy: boolean;
   placeholder?: string;
   suggestions?: string[];
@@ -304,7 +304,7 @@ export function AiWidget({
               <div className="text-[13px] font-semibold truncate">{title}</div>
               <div className="text-[11px] text-white/80">在线</div>
             </div>
-            {onResetChat && messages.length > 0 && !busy && (
+            {messages.length > 0 && !busy && (
               <button
                 type="button"
                 onClick={onResetChat}

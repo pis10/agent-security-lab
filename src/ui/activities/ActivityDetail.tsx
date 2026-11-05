@@ -13,19 +13,17 @@ import { ChallengeView } from "./ChallengeView";
 import { useActivityRefresh } from "./useActivityRefresh";
 
 /**各活动类型提供自己的场内界面，活动列表与管理外壳保持通用。 */
-const VIEWS: Record<string, ComponentType<{ activity: Activity; scenarios: Scenario[]; isAdmin: boolean }>> = {
+const VIEWS: Record<string, ComponentType<{ activity: Activity; scenarios: Scenario[] }>> = {
   challenge: ChallengeView,
 };
 export function ActivityDetail({
   activity,
   scenarios,
-  isAdmin,
   hasParticipants,
   meta,
 }: {
   activity: Activity;
   scenarios: Scenario[];
-  isAdmin: boolean;
   hasParticipants: boolean;
   meta: Meta;
 }) {
@@ -52,7 +50,6 @@ export function ActivityDetail({
             </span>
           }
           actions={
-            isAdmin &&
             !editing && (
               <button type="button" onClick={() => setEditing(true)} className="btn">
                 编辑活动
@@ -71,7 +68,7 @@ export function ActivityDetail({
             }}
           />
         )}
-        {View ? <View activity={activity} scenarios={scenarios} isAdmin={isAdmin} /> : <p>该活动类型未启用。</p>}
+        {View ? <View activity={activity} scenarios={scenarios} /> : <p>该活动类型未启用。</p>}
       </main>
     </Shell>
   );
