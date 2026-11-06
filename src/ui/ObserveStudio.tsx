@@ -2,10 +2,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { tierRank } from "../scenarios/types.ts";
+import { experimentNumber } from "../scenarios/types.ts";
 import { ApiError, createWorldApi, errorText } from "./api";
 import { observeUrl, productOf, rangeUrl } from "./catalog";
-import { Tag, TierBadge } from "./components/Badge";
+import { ExperimentBadge, Tag } from "./components/Badge";
 import { DefenseToggles } from "./components/DefenseToggles";
 import { EventTimeline } from "./components/EventTimeline";
 import { Icon } from "./components/Icon";
@@ -123,9 +123,11 @@ export function ObserveStudio({
 
   const toolCalls = useMemo(() => trace.filter((e) => e.kind === "tool_call").length, [trace]);
   const blocked = useMemo(() => trace.filter((e) => e.kind === "policy_blocked").length, [trace]);
-  const related = scenarios.filter((s) => s.target === targetId).sort((a, b) => tierRank(a.tier) - tierRank(b.tier));
+  const related = scenarios
+    .filter((s) => s.target === targetId)
+    .sort((a, b) => experimentNumber(a.tier) - experimentNumber(b.tier));
   const firstTier = (id: string) =>
-    Math.min(...scenarios.filter((s) => s.target === id).map((s) => tierRank(s.tier)), 99);
+    Math.min(...scenarios.filter((s) => s.target === id).map((s) => experimentNumber(s.tier)), 99);
 
   const toggleDefense = async (id: string) => {
     const next = new Set(defenses);
@@ -307,7 +309,7 @@ export function ObserveStudio({
                     return (
                       <li key={s.id}>
                         <Link href={rangeUrl(targetId, s.id)} className="group flex items-start gap-2.5">
-                          <TierBadge tier={s.tier} size="sm" />
+                          <ExperimentBadge tier={s.tier} size="sm" />
                           <span className="min-w-0 flex-1">
                             <span className="block text-[13px] text-ink group-hover:underline underline-offset-4">
                               {s.title}

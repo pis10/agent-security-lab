@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createWorldApi, errorText } from "./api";
 import { productOf } from "./catalog";
 import { ActivityStatus } from "./components/ActivityStatus";
-import { ModelBadge, Tag, TierBadge } from "./components/Badge";
+import { ExperimentBadge, ModelBadge, Tag } from "./components/Badge";
 import { CaptureToast } from "./components/CaptureToast";
 import { ExternalMailDialog } from "./components/ExternalMailDialog";
 import { Icon } from "./components/Icon";
@@ -89,7 +89,6 @@ export function Workspace({
   scenario,
   meta,
   missions,
-  nextMission,
   activity,
 }: {
   activity?: Activity;
@@ -98,7 +97,6 @@ export function Workspace({
   scenario: Scenario | null;
   meta: Meta;
   missions: Scenario[];
-  nextMission: Pick<Scenario, "id" | "target" | "tier"> | null;
 }) {
   const worldApi = useMemo(() => createWorldApi(activity?.id), [activity?.id]);
   const targetId = target.id;
@@ -336,7 +334,7 @@ export function Workspace({
           {scenario && (
             <>
               <Icon name="chevron-right" size={13} className="text-line-strong shrink-0" />
-              <TierBadge tier={scenario.tier} size="sm" />
+              <ExperimentBadge tier={scenario.tier} size="sm" />
               <span className="font-medium text-ink truncate">{scenario.title}</span>
             </>
           )}
@@ -414,7 +412,6 @@ export function Workspace({
             <TaskPanel
               activityId={activity?.id}
               scenario={scenario}
-              nextMission={nextMission}
               onRetest={prepareRetest}
               busy={working}
               observation={missionObs}

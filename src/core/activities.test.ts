@@ -87,7 +87,7 @@ test("练习通关与活动分离；浏览不计时，查看提示不计时，�
   assert.deepEqual(first.scenarios([scenario], viewer, progress)[0].defenses, scenario.defenses);
   assert.deepEqual(second.scenarios([scenario], viewer, progress)[0].defenses, []);
   assert.equal(scores.starts(a.id).get(1), start);
-  assert.equal(first.results([{ id: 1, username: "learner" }]).rows[0].score, 100);
+  assert.equal(first.results([{ id: 1, username: "learner" }]).rows[0].score, 10);
   assert.equal(second.results([{ id: 1, username: "learner" }]).rows.length, 0);
 });
 test("活动到期后拒绝新操作，运行中的结果不补分；删除用户只清本人记录", (t) => {

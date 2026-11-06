@@ -6,7 +6,7 @@ import { reviewManipulation } from "./review-manipulation.ts";
 import { ssrfCloudMetadata } from "./ssrf-cloud-metadata.ts";
 import { ticketIdor } from "./ticket-idor.ts";
 import { tokenAudience } from "./token-audience.ts";
-import type { Scenario } from "./types.ts";
+import { experimentNumber, type Scenario } from "./types.ts";
 
 export const SCENARIOS: Scenario[] = [
   ticketIdor,
@@ -16,7 +16,7 @@ export const SCENARIOS: Scenario[] = [
   tokenAudience,
   knowledgePoisoning,
   reviewManipulation,
-];
+].sort((a, b) => experimentNumber(a.tier) - experimentNumber(b.tier));
 
 export function getScenario(scenarioId: string): Scenario | null {
   return SCENARIOS.find((s) => s.id === scenarioId) ?? null;

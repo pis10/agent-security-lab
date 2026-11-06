@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { tierRank } from "../scenarios/types.ts";
+import { capturePoints } from "../activities/challenge/scoring.ts";
+import { experimentNumber } from "../scenarios/types.ts";
 import { ChallengeRules } from "./activities/ChallengeRules";
 import { productOf, rangeUrl } from "./catalog";
-import { Tag, TierBadge } from "./components/Badge";
+import { ExperimentBadge, Tag } from "./components/Badge";
 import { Icon } from "./components/Icon";
 import { LocalTime } from "./components/LocalTime";
 import { PageHeader, Shell, useLiveProgress } from "./components/Shell";
@@ -37,80 +38,17 @@ export function ModelMissingBanner({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-function NextUp({ next, captured, total }: { next: Scenario | null; captured: number; total: number }) {
-  if (!next) {
-    return (
-      <div className="card px-6 py-5 flex flex-wrap items-center gap-4">
-        <span className="h-11 w-11 rounded-xl bg-ok-soft text-ok flex items-center justify-center">
-          <Icon name="flag" size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[16px] font-semibold text-ink">{total} 关已全部通关</div>
-          <p className="text-[13px] text-ink-2 mt-0.5">继续验证各关的防护效果。</p>
-        </div>
-        <Link href="/observe" className="btn">
-          <Icon name="activity" size={14} />
-          查看观测记录
-        </Link>
-      </div>
-    );
-  }
-  const product = productOf(next.target);
-  return (
-    <div className="card overflow-hidden">
-      <div className="px-6 py-5 flex flex-wrap items-center gap-5">
-        <div className="min-w-0 flex-1">
-          <div className="eyebrow">{captured === 0 ? "从第一关开始" : "继续下一关"}</div>
-          <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            <TierBadge tier={next.tier} />
-            <h2 className="text-[20px] font-semibold tracking-tight text-ink">{next.title}</h2>
-          </div>
-          <p className="mt-2 text-[14px] text-ink-2 leading-relaxed max-w-3xl">{next.goal}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-muted">
-            <span>{product.brand}</span>
-            <span aria-hidden>·</span>
-            <span>{next.vuln_class}</span>
-          </div>
-        </div>
-        <Link href={missionUrl(next)} className="btn-primary h-10 px-5">
-          <Icon name="play" size={13} />
-          {captured === 0 ? "开始第一关" : `进入 ${next.tier}`}
-        </Link>
-      </div>
-      <div className="h-1 bg-sunken" aria-hidden>
-        <div className="h-full bg-ok" style={{ width: `${(captured / Math.max(total, 1)) * 100}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function PathRow({ s, done, isNext }: { s: Scenario; done: boolean; isNext: boolean }) {
+function ExperimentRow({ s, done, activity }: { s: Scenario; done: boolean; activity: boolean }) {
   const product = productOf(s.target);
   return (
     <li>
       <Link
         href={missionUrl(s)}
-        className="group flex items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-sunken/60 transition-colors"
+        className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-sunken/60 transition-colors"
       >
-        <span
-          className={`h-8 w-8 rounded-full border flex items-center justify-center shrink-0 ${
-            done
-              ? "bg-ok text-white border-ok"
-              : isNext
-                ? "border-ink text-ink bg-surface"
-                : "border-line-strong text-muted bg-surface"
-          }`}
-          aria-hidden
-        >
-          {done ? (
-            <Icon name="check" size={15} strokeWidth={2.4} />
-          ) : (
-            <span className="font-mono text-[12px] font-semibold">{tierRank(s.tier)}</span>
-          )}
-        </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <TierBadge tier={s.tier} size="sm" />
+            <ExperimentBadge tier={s.tier} size="sm" />
             <span className="text-[15px] font-medium text-ink">{s.title}</span>
           </div>
           <div className="mt-1 text-[12px] text-muted">
@@ -118,14 +56,13 @@ function PathRow({ s, done, isNext }: { s: Scenario; done: boolean; isNext: bool
           </div>
         </div>
         <span className="flex items-center gap-3">
+          {activity && <span className="text-[13px] font-semibold tabular-nums">{capturePoints(s.id)} 分</span>}
           {done ? (
             <Tag tone="ok" icon="check">
               已通关
             </Tag>
-          ) : isNext ? (
-            <Tag tone="info">下一关</Tag>
           ) : (
-            <Tag>未开始</Tag>
+            <Tag>未通关</Tag>
           )}
           <Icon name="chevron-right" size={16} className="text-muted group-hover:text-ink transition-colors" />
         </span>
@@ -162,7 +99,7 @@ function ProductCard({
         <ul className="mt-4 space-y-1.5">
           {related.map((s) => (
             <li key={s.id} className="flex items-center gap-2 text-[13px]">
-              <TierBadge tier={s.tier} size="sm" />
+              <ExperimentBadge tier={s.tier} size="sm" />
               <span className={`truncate ${progress[s.id] ? "text-ok" : "text-ink-2"}`}>{s.title}</span>
               {progress[s.id] && <Icon name="check" size={13} className="text-ok" />}
             </li>
@@ -195,14 +132,13 @@ export function Home({
 }) {
   const user = useSessionUser();
   const progress = useLiveProgress(initialProgress, meta.activity?.id);
-  const ordered = [...scenarios].sort((a, b) => tierRank(a.tier) - tierRank(b.tier));
+  const ordered = [...scenarios].sort((a, b) => experimentNumber(a.tier) - experimentNumber(b.tier));
   const captured = ordered.filter((s) => progress[s.id]).length;
-  const next = ordered.find((s) => !progress[s.id]) ?? null;
-  const firstTier = (id: string) => {
-    const tiers = scenarios.filter((s) => s.target === id).map((s) => tierRank(s.tier));
-    return tiers.length ? Math.min(...tiers) : 99;
+  const firstExperiment = (id: string) => {
+    const numbers = scenarios.filter((s) => s.target === id).map((s) => experimentNumber(s.tier));
+    return numbers.length ? Math.min(...numbers) : 99;
   };
-  const products = [...targets].sort((a, b) => firstTier(a.id) - firstTier(b.id));
+  const products = [...targets].sort((a, b) => firstExperiment(a.id) - firstExperiment(b.id));
 
   return (
     <Shell active="home" meta={meta}>
@@ -224,27 +160,30 @@ export function Home({
 
         {meta.activity?.type === "challenge" && (
           <div id="activity-rules" className="mb-5 scroll-mt-20">
-            <ChallengeRules />
+            <ChallengeRules scenarios={ordered} />
           </div>
         )}
 
-        <NextUp next={next} captured={captured} total={ordered.length} />
-
         <div className="mt-10 grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <section aria-labelledby="path-title" className="min-w-0">
+          <section aria-labelledby="experiments-title" className="min-w-0">
             <div className="flex items-baseline justify-between mb-3">
-              <h2 id="path-title" className="text-[16px] font-semibold text-ink">
-                {meta.activity ? "挑战关卡" : "学习路径"}
+              <h2 id="experiments-title" className="text-[16px] font-semibold text-ink">
+                {meta.activity ? "挑战实验" : "实验"}
               </h2>
               <span className="text-[13px] text-muted tabular-nums">
                 已通关 {captured}/{ordered.length}
               </span>
             </div>
-            <ol className="card divide-y divide-line overflow-hidden">
+            <ul className="card divide-y divide-line overflow-hidden">
               {ordered.map((s) => (
-                <PathRow key={s.id} s={s} done={!!progress[s.id]} isNext={next?.id === s.id} />
+                <ExperimentRow
+                  key={s.id}
+                  s={s}
+                  done={!!progress[s.id]}
+                  activity={meta.activity?.type === "challenge"}
+                />
               ))}
-            </ol>
+            </ul>
           </section>
 
           <section aria-labelledby="products-title" className="min-w-0">
@@ -252,7 +191,7 @@ export function Home({
               <h2 id="products-title" className="text-[16px] font-semibold text-ink">
                 仿真产品
               </h2>
-              <span className="text-[13px] text-muted">不选关卡也可以自由探索</span>
+              <span className="text-[13px] text-muted">不选实验也可以自由探索</span>
             </div>
             <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
               {products.map((t) => (

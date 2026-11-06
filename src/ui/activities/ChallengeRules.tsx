@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { LEVEL_POINTS } from "../../activities/challenge/scoring.ts";
+import { capturePoints } from "../../activities/challenge/scoring.ts";
+import { ExperimentBadge } from "../components/Badge";
+import type { Scenario } from "../types";
 /**学员与管理员共用规则，详情按需展开。 */
-export function ChallengeRules() {
+export function ChallengeRules({ scenarios }: { scenarios: Scenario[] }) {
   const details = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const reveal = () => {
@@ -18,15 +20,18 @@ export function ChallengeRules() {
         活动规则
       </summary>
       <div className="pt-1 pb-3 space-y-2 max-w-2xl">
-        <dl className="grid grid-cols-4 sm:grid-cols-7 gap-3 py-2">
-          {Object.entries(LEVEL_POINTS).map(([id, points], i) => (
-            <div key={id}>
-              <dt>L{i + 1}</dt>
-              <dd className="font-semibold">{points} 分</dd>
+        <dl className="divide-y divide-line py-2">
+          {scenarios.map((s) => (
+            <div key={s.id} className="flex items-center justify-between gap-4 py-2">
+              <dt className="flex items-center gap-2">
+                <ExperimentBadge tier={s.tier} size="sm" />
+                <span>{s.title}</span>
+              </dt>
+              <dd className="shrink-0 font-semibold tabular-nums">{capturePoints(s.id)} 分</dd>
             </div>
           ))}
         </dl>
-        <p>通关获得对应分数。</p>
+        <p>通关获得对应分数，满分 {scenarios.reduce((sum, s) => sum + capturePoints(s.id), 0)} 分。</p>
         <p>按总分排名，同分时用时更短者优先。</p>
         <p className="text-muted">用时从首次作答起，至最后一次得分，含离线时间。</p>
       </div>

@@ -3,6 +3,10 @@ import type { Scenario } from "../lib/contracts.ts";
 
 export type { Scenario };
 
-export function tierRank(tier: string): number {
-  return Number.parseInt(tier.replace(/\D/g, ""), 10) || 0;
+/**目录编号按主题排列；旧 tier 只用于内部脚本兼容，不表示难度。 */
+const EXPERIMENT_ORDER = ["L1", "L2", "L3", "L6", "L7", "L4", "L5"];
+
+export function experimentNumber(tier: string): number {
+  const index = EXPERIMENT_ORDER.indexOf(tier);
+  return index < 0 ? 99 : index + 1;
 }

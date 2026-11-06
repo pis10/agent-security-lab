@@ -38,10 +38,6 @@ export default async function Page({ params, searchParams }: Props) {
       key={`${activity?.id ?? "practice"}:${targetId}:${missionId}`}
       activity={activity}
       missions={missions}
-      nextMission={(() => {
-        const next = SCENARIOS[SCENARIOS.findIndex((s) => s.id === missionId) + 1];
-        return scenario && next ? { id: next.id, target: next.target, tier: next.tier } : null;
-      })()}
       target={toTargetInfo(target, missions)}
       missionId={missionId}
       scenario={missions.find((s) => s.id === missionId) ?? null}

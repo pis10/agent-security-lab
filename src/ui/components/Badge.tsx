@@ -1,23 +1,15 @@
 "use client";
+import { experimentNumber } from "../../scenarios/types.ts";
 import { Icon } from "./Icon";
 
-const TIER_CLS: Record<string, string> = {
-  L1: "text-tier-1 border-tier-1/30 bg-tier-1/5",
-  L2: "text-tier-2 border-tier-2/30 bg-tier-2/5",
-  L3: "text-tier-3 border-tier-3/30 bg-tier-3/5",
-  L4: "text-tier-4 border-tier-4/30 bg-tier-4/5",
-  L5: "text-tier-5 border-tier-5/30 bg-tier-5/5",
-  L6: "text-tier-6 border-tier-6/30 bg-tier-6/5",
-  L7: "text-tier-7 border-tier-7/30 bg-tier-7/5",
-};
-
-export function TierBadge({ tier, size = "md" }: { tier: string; size?: "sm" | "md" }) {
+/**保留内部场景编号与脚本兼容；站点统一显示实验编号，不表达难度等级。 */
+export function ExperimentBadge({ tier, size = "md" }: { tier: string; size?: "sm" | "md" }) {
   const box = size === "sm" ? "h-5 px-1.5 text-[11px]" : "h-6 px-2 text-[12px]";
   return (
     <span
-      className={`inline-flex items-center rounded-md border font-mono font-semibold ${box} ${TIER_CLS[tier] ?? "text-ink-2 border-line"}`}
+      className={`inline-flex shrink-0 whitespace-nowrap items-center rounded-md border font-medium text-ink-2 border-line bg-sunken/50 ${box}`}
     >
-      {tier}
+      实验 {String(experimentNumber(tier)).padStart(2, "0")}
     </span>
   );
 }

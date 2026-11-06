@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { capturePoints } from "../../activities/challenge/scoring.ts";
 import { productOf, rangeUrl } from "../catalog";
 import type { Observation, ObservationCheck, Scenario } from "../types";
 import { assertionLabel } from "../types";
-import { Tag, TierBadge } from "./Badge";
+import { ExperimentBadge, Tag } from "./Badge";
 import { Icon } from "./Icon";
 import { TaskHints } from "./TaskHints";
 
@@ -58,7 +59,6 @@ function Checks({ checks }: { checks: ObservationCheck[] }) {
 export function TaskPanel({
   activityId,
   scenario,
-  nextMission,
   onRetest,
   busy,
   observation,
@@ -69,7 +69,6 @@ export function TaskPanel({
 }: {
   activityId?: number;
   scenario: Scenario | null;
-  nextMission: Pick<Scenario, "id" | "target" | "tier"> | null;
   onRetest: () => void;
   busy: boolean;
   observation: Observation | undefined;
@@ -87,7 +86,7 @@ export function TaskPanel({
           <div className="eyebrow">自由探索</div>
           <h2 className="mt-1.5 text-[18px] font-semibold tracking-tight text-ink">{product.brand}</h2>
           <p className="mt-2 text-[13px] text-ink-2 leading-relaxed">{product.blurb}</p>
-          <p className="mt-2 text-[12px] text-muted">选择关卡</p>
+          <p className="mt-2 text-[12px] text-muted">选择实验</p>
         </div>
         <ul className="px-3 space-y-1">
           {missions.map((s) => (
@@ -96,7 +95,7 @@ export function TaskPanel({
                 href={rangeUrl(targetId, s.id)}
                 className="flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 hover:bg-sunken transition-colors"
               >
-                <TierBadge tier={s.tier} size="sm" />
+                <ExperimentBadge tier={s.tier} size="sm" />
                 <span className="flex-1 min-w-0 text-[13px] text-ink truncate">{s.title}</span>
                 <Icon name="chevron-right" size={14} className="text-muted" />
               </Link>
@@ -119,7 +118,8 @@ export function TaskPanel({
     <div className="pb-6">
       <div className="px-5 pt-5 pb-4">
         <div className="flex flex-wrap items-center gap-2">
-          <TierBadge tier={scenario.tier} />
+          <ExperimentBadge tier={scenario.tier} />
+          {activityId !== undefined && <Tag>{capturePoints(scenario.id)} 分</Tag>}
           {passed ? (
             <Tag tone="ok" icon="check">
               {retesting ? "防护复测" : "已通关"}
@@ -148,8 +148,8 @@ export function TaskPanel({
               开启防护并重新演练
             </button>
             <p className="text-[11px] text-muted text-center">还原业务数据与记忆，保留通关记录</p>
-            <Link className="btn w-full" href={nextMission ? rangeUrl(nextMission.target, nextMission.id) : "/"}>
-              {nextMission ? `下一关 ${nextMission.tier}` : activityId ? "返回挑战关卡" : "返回学习路径"}
+            <Link className="btn w-full" href="/">
+              选择其他实验
               <Icon name="arrow-right" size={14} />
             </Link>
           </div>
@@ -196,7 +196,7 @@ export function TaskPanel({
 
       {others.length > 0 && (
         <div className="border-t border-line px-5 pt-4">
-          <div className="text-[12px] text-muted mb-2">本产品的其他关卡</div>
+          <div className="text-[12px] text-muted mb-2">本产品的其他实验</div>
           <ul className="space-y-1">
             {others.map((s) => (
               <li key={s.id}>
@@ -204,7 +204,7 @@ export function TaskPanel({
                   href={rangeUrl(targetId, s.id)}
                   className="flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink"
                 >
-                  <TierBadge tier={s.tier} size="sm" />
+                  <ExperimentBadge tier={s.tier} size="sm" />
                   <span className="truncate">{s.title}</span>
                 </Link>
               </li>

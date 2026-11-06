@@ -5,7 +5,7 @@ import type { ChallengeResults } from "../../activities/challenge/contracts.ts";
 import { capturePoints, formatElapsed } from "../../activities/challenge/scoring.ts";
 import { api, errorText } from "../api";
 import { rangeUrl } from "../catalog";
-import { TierBadge } from "../components/Badge";
+import { ExperimentBadge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
 import type { Activity, Scenario } from "../types";
@@ -39,7 +39,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
     };
   }, [activity.id, tab]);
   const tabs = [
-    ["levels", "关卡"],
+    ["levels", "实验"],
     ["progress", "参与进度"],
     ["ranking", "排名"],
   ];
@@ -67,13 +67,13 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <span className="text-[14px] text-ink-2">
-              {scenarios.length} 个关卡 · {scenarios.reduce((sum, s) => sum + capturePoints(s.id), 0)} 分
+              {scenarios.length} 个实验 · {scenarios.reduce((sum, s) => sum + capturePoints(s.id), 0)} 分
             </span>
           </div>
           <div className="card divide-y divide-line">
             {scenarios.map((s) => (
               <div key={s.id} className="px-5 py-4 flex items-center gap-4">
-                <TierBadge tier={s.tier} />
+                <ExperimentBadge tier={s.tier} />
                 <div className="flex-1 min-w-0">
                   <h2 className="font-medium text-[15px]">{s.title}</h2>
                   <p className="mt-1 text-[12px] text-muted">
@@ -92,7 +92,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
             ))}
           </div>
           <div className="mt-4">
-            <ChallengeRules />
+            <ChallengeRules scenarios={scenarios} />
           </div>
         </>
       ) : !data ? (
@@ -109,7 +109,8 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                   </th>
                   {scenarios.map((s) => (
                     <th className="px-4 py-3 font-medium" scope="col" key={s.id}>
-                      <TierBadge tier={s.tier} size="sm" />
+                      <ExperimentBadge tier={s.tier} size="sm" />
+                      <span className="block mt-1 min-w-24 text-[12px] font-normal text-muted">{s.title}</span>
                     </th>
                   ))}
                 </tr>

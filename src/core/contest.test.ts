@@ -46,7 +46,7 @@ test("难度计分、防护复测不计分也不延长用时", () => {
     ],
     new Map([[1, 50]]),
   );
-  assert.equal(rows[0].score, 100 + 250);
+  assert.equal(rows[0].score, 10 + 30);
   assert.equal(rows[0].blocked, 1);
   assert.equal(rows[0].last_score_at, 200);
   assert.equal(rows[0].elapsed_seconds, 150);

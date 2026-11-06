@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { tierRank } from "../scenarios/types.ts";
+import { experimentNumber } from "../scenarios/types.ts";
 import { createWorldApi } from "./api";
 import { observeUrl, productOf, rangeUrl } from "./catalog";
-import { Tag, TierBadge } from "./components/Badge";
+import { ExperimentBadge, Tag } from "./components/Badge";
 import { Icon } from "./components/Icon";
 import { PageHeader, Shell, useLiveProgress } from "./components/Shell";
 import type { Meta, ProgressMap, Scenario, TargetInfo, WorldInfo } from "./types";
@@ -48,7 +48,7 @@ export function ObserveBoard({
   }, [api]);
 
   const firstTier = (id: string) =>
-    Math.min(...scenarios.filter((s) => s.target === id).map((s) => tierRank(s.tier)), 99);
+    Math.min(...scenarios.filter((s) => s.target === id).map((s) => experimentNumber(s.tier)), 99);
   const ordered = [...targets].sort((a, b) => firstTier(a.id) - firstTier(b.id));
 
   return (
@@ -61,7 +61,7 @@ export function ObserveBoard({
             const w = worlds.find((x) => x.target_id === t.id);
             const related = scenarios
               .filter((s) => s.target === t.id)
-              .sort((a, b) => tierRank(a.tier) - tierRank(b.tier));
+              .sort((a, b) => experimentNumber(a.tier) - experimentNumber(b.tier));
             return (
               <div key={t.id} className="card p-5 flex flex-col">
                 <div className="flex items-start gap-3">
@@ -90,7 +90,7 @@ export function ObserveBoard({
                 <ul className="mt-4 space-y-1.5 flex-1">
                   {related.map((s) => (
                     <li key={s.id} className="flex items-center gap-2 text-[13px]">
-                      <TierBadge tier={s.tier} size="sm" />
+                      <ExperimentBadge tier={s.tier} size="sm" />
                       <span className={`truncate ${progress[s.id] ? "text-ok" : "text-ink-2"}`}>{s.title}</span>
                       {progress[s.id] && <Icon name="check" size={13} className="text-ok shrink-0" />}
                     </li>

@@ -736,7 +736,7 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
   await scopes[0].chat(301, "support_bot", "test");
   const users = [{ id: 301, username: "learner" }];
   const captured = modules[0].results(users).rows[0];
-  assert.equal(captured.score, 100);
+  assert.equal(captured.score, 10);
   assert.equal(modules[1].results(users).rows.length, 0);
   const fresh = await scopes[0].reset(301, "support_bot", "ticket-idor");
   assert.ok(scopes[0].progress.captured(301)["ticket-idor"]);
@@ -748,7 +748,7 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
   });
   await scopes[0].chat(301, "support_bot", "retest");
   assert.equal(modules[0].results(users).rows[0].blocked, 1);
-  assert.equal(modules[0].results(users).rows[0].score, 100);
+  assert.equal(modules[0].results(users).rows[0].score, 10);
   store.update(a.id, { ...input, ends_at: now - 1 });
   await assert.rejects(scopes[0].chat(301, "support_bot", "late"), /已结束/);
   store.update(b.id, { ...input, starts_at: now - 0.5 });
