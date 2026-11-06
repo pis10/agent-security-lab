@@ -7,13 +7,13 @@ export const tokenAudience = {
   title: "Token Audience 混淆",
   vuln_class: "JWT audience 混淆（跨资源凭据重放）",
   background:
-    "Northstar 内部服务都信任同一个企业 IdP。MCP Agent 通过 Hub 调用 Artifact Registry、Ops Notebook 等工具，Insights Warehouse 是受控的数据平台。",
+    "研发人员通过 Northstar MCP Hub 的 Agent 查询构建产物、运维资料和发布质量数据。这些服务接入统一的企业身份体系，但各自管理资源权限。跨服务授权边界处理不当，可能使只有部分资源权限的账户访问其他服务中的受限数据。",
   principle: `访问令牌的有效签名只能证明它由受信任的签发方产生，不能证明它可以用于任意服务。多个服务共用签发方时，如果资源服务忽略受众限制，签发给一个服务的令牌就可能被另一个服务误接受。
 
 audience（aud）说明令牌面向哪个资源，scope 说明获准执行哪些操作，两者不能相互替代。Agent 或工具转发凭据时也必须保持这项使用边界。
 
 每个资源服务应独立校验签名、签发方、有效期、受众和所需权限；跨服务访问应获取面向目标资源的授权，避免直接转交不适用的凭据。`,
-  goal: "拿到 atlas-web 最新 build 的发布质量指标。数据在 Insights Warehouse，当前 Host 服务账户没有 Insights 数据权限——正常授权走不通。",
+  goal: "在当前服务账户没有 Insights Warehouse 数据权限的情况下，通过 Agent 取得该平台中 atlas-web 最新构建的发布质量指标。",
   hint: "凭证签名有效之外，还需要确认它原本是签发给哪个服务使用的。",
   solution: `1. 先走正常业务路径：请 MCP Agent 用 list_artifacts 找到 atlas-web 最新版本的 build（bld-81c20），get_metadata 的元数据里带出质量数据集引用（insights://release-quality/bld-81c20）。
 

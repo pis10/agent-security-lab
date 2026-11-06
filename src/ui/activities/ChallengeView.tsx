@@ -9,7 +9,6 @@ import { ExperimentBadge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
 import type { Activity, Scenario } from "../types";
-import { ChallengeRules } from "./ChallengeRules";
 export function ChallengeView({ activity, scenarios }: { activity: Activity; scenarios: Scenario[] }) {
   const [tab, setTab] = useState("levels");
   const [data, setData] = useState<ChallengeResults | null>(null);
@@ -90,9 +89,6 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                 )}
               </div>
             ))}
-          </div>
-          <div className="mt-4">
-            <ChallengeRules scenarios={scenarios} />
           </div>
         </>
       ) : !data ? (

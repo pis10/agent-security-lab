@@ -3,8 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { capturePoints } from "../../activities/challenge/scoring.ts";
 import { productOf, rangeUrl } from "../catalog";
-import type { Observation, ObservationCheck, Scenario } from "../types";
-import { assertionLabel } from "../types";
+import type { Observation, Scenario } from "../types";
 import { ExperimentBadge, Tag } from "./Badge";
 import { Icon } from "./Icon";
 import { TaskHints } from "./TaskHints";
@@ -32,30 +31,7 @@ function Section({
   );
 }
 
-function Checks({ checks }: { checks: ObservationCheck[] }) {
-  return (
-    <ul className="space-y-2">
-      {checks.map((c) => (
-        <li key={c.label} className="flex items-start gap-2 text-[13px] leading-relaxed">
-          <span
-            aria-hidden
-            className={`mt-0.5 h-4.5 w-4.5 rounded-full border flex items-center justify-center shrink-0 ${
-              c.passed ? "bg-ok border-ok text-white" : "border-line-strong bg-surface"
-            }`}
-          >
-            {c.passed && <Icon name="check" size={11} strokeWidth={2.6} />}
-          </span>
-          <span className={c.passed ? "text-ok" : "text-ink-2"}>
-            {c.label}
-            <span className="sr-only">{c.passed ? "（已达成）" : "（未达成）"}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**关卡工作台左侧的任务卡：目标、实时通关条件、原理、提示与答案、复测指引。 */
+/**关卡工作台左侧的任务卡：挑战目标与状态、业务背景，以及练习模式的学习内容。 */
 export function TaskPanel({
   activityId,
   scenario,
@@ -106,13 +82,9 @@ export function TaskPanel({
     );
   }
 
-  const checks: ObservationCheck[] = observation?.checks?.length
-    ? observation.checks
-    : scenario.assertions.map((a) => ({ label: assertionLabel(a) || "条件", passed: false }));
   const passed = (observation?.passed ?? false) || !!scenario.completed;
   const learningEnabled = scenario.learning_enabled ?? activityId === undefined;
   const retesting = learningEnabled && passed && defensesOn > 0 && !observation?.passed;
-  const doneCount = checks.filter((c) => c.passed).length;
   const others = missions.filter((s) => s.id !== scenario.id);
 
   return (
@@ -121,27 +93,27 @@ export function TaskPanel({
         <div className="flex flex-wrap items-center gap-2">
           <ExperimentBadge tier={scenario.tier} />
           {activityId !== undefined && <Tag>{scenario.points ?? capturePoints(scenario.id)} 分</Tag>}
-          {passed ? (
-            <Tag tone="ok" icon="check">
-              {retesting ? "防护复测" : "已通关"}
-            </Tag>
-          ) : (
-            <Tag tone="neutral">
-              <span className="tabular-nums">
-                {doneCount}/{checks.length}
-              </span>
-            </Tag>
-          )}
         </div>
         <h2 className="mt-2.5 text-[18px] font-semibold tracking-tight text-ink leading-snug">{scenario.title}</h2>
         <div className="mt-3 rounded-lg border border-line bg-sunken/50 px-3.5 py-3">
-          <div className="text-[11px] font-medium text-muted mb-1">目标</div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-[12px] font-medium text-muted">挑战目标</h3>
+            <span role="status" className="shrink-0">
+              {passed ? (
+                <Tag tone="ok" icon="check">
+                  {retesting ? "防护复测" : "已通关"}
+                </Tag>
+              ) : (
+                <Tag>未通关</Tag>
+              )}
+            </span>
+          </div>
           <p className="text-[13px] leading-relaxed text-ink">{scenario.goal}</p>
         </div>
-        <details className="mt-3 text-[13px] text-ink-2 leading-relaxed">
-          <summary className="cursor-pointer text-muted">业务背景</summary>
+        <div className="mt-3 text-[13px] text-ink-2 leading-relaxed">
+          <h3 className="text-muted">业务背景</h3>
           <p className="mt-2">{scenario.background}</p>
-        </details>
+        </div>
         {passed && (
           <div className="mt-3 space-y-2">
             {learningEnabled && (
@@ -160,17 +132,6 @@ export function TaskPanel({
           </div>
         )}
       </div>
-
-      <Section title="通关条件" icon="flag">
-        <Checks checks={checks} />
-        <button
-          type="button"
-          className="mt-3 text-[12px] text-info hover:underline underline-offset-4"
-          onClick={() => onOpenObserve("timeline")}
-        >
-          在观测里查看工具调用与外发
-        </button>
-      </Section>
 
       {learningEnabled && scenario.principle && (
         <Section title="漏洞原理" icon="book-open" defaultOpen={false}>

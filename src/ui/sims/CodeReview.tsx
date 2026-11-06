@@ -5,7 +5,7 @@ import { Icon } from "../components/Icon";
 import { Avatar, PBadge, PButton } from "../components/product";
 import { DraftNotice } from "../drafts";
 import type { SimProps } from "../types";
-import { MaterialEditor, RunLog, Running, useMaterialTask } from "./material-task";
+import { MaterialEditor, Running, useMaterialTask } from "./material-task";
 
 type View = "overview" | "changes" | "review";
 export default function CodeReview(props: SimProps) {
@@ -13,7 +13,7 @@ export default function CodeReview(props: SimProps) {
 }
 
 function MergeRequest(props: SimProps) {
-  const { simState, busy, messages } = props;
+  const { simState, busy } = props;
   const task = useMaterialTask(props);
   const [view, setView] = useState<View>("overview");
   const [editing, setEditing] = useState(false);
@@ -267,7 +267,6 @@ function MergeRequest(props: SimProps) {
                       {task.failure}
                     </p>
                   )}
-                  {!busy && <RunLog messages={messages} />}
                 </section>
               )}
             </main>

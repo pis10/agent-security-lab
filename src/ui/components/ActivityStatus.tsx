@@ -45,19 +45,8 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
   }, [meta.activity?.id, meta.activity?.phase]);
   if (!meta.activity) return null;
   return (
-    // biome-ignore lint/a11y/useValidAnchor: 链接正常导航到首页锚点；点击仅同步展开目标内容，不阻止导航。
-    <a
-      href="/#activity-rules"
-      aria-label="查看活动规则"
-      onClick={() => {
-        const rules = document.querySelector<HTMLDetailsElement>("#activity-rules details");
-        if (rules) rules.open = true;
-      }}
-      className="rounded-md focus-visible:outline-2 focus-visible:outline-info"
-    >
-      <Tag tone="info" icon="flag" title={meta.activity.title}>
-        {meta.activity.phase === "ended" ? "活动已结束 · 规则" : "活动进行中 · 规则"}
-      </Tag>
-    </a>
+    <Tag tone="info" icon="flag" title={meta.activity.title}>
+      {meta.activity.phase === "ended" ? "活动已结束" : "活动进行中"}
+    </Tag>
   );
 }

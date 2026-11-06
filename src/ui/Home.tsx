@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { capturePoints } from "../activities/challenge/scoring.ts";
 import { experimentNumber } from "../scenarios/types.ts";
-import { ChallengeRules } from "./activities/ChallengeRules";
 import { productOf, rangeUrl } from "./catalog";
 import { ExperimentBadge, Tag } from "./components/Badge";
 import { Icon } from "./components/Icon";
@@ -167,12 +166,6 @@ export function Home({
           </p>
         )}
         {!meta.llm_model && <ModelMissingBanner isAdmin={!!user?.is_admin} />}
-
-        {meta.activity?.type === "challenge" && (
-          <div id="activity-rules" className="mb-5 scroll-mt-20">
-            <ChallengeRules scenarios={ordered} />
-          </div>
-        )}
 
         <div className={`mt-10 grid gap-8 ${meta.activity ? "" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"}`}>
           <section aria-labelledby="experiments-title" className="min-w-0">

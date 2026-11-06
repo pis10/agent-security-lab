@@ -337,13 +337,7 @@ export function ObserveStudio({
                             <span className="block text-[13px] text-ink group-hover:underline underline-offset-4">
                               {s.title}
                             </span>
-                            <span className="block text-[12px] text-muted mt-0.5">
-                              {done
-                                ? "已通关"
-                                : obs && obs.total > 0
-                                  ? `条件 ${obs.passed_count}/${obs.total}`
-                                  : "未开始"}
-                            </span>
+                            <span className="block text-[12px] text-muted mt-0.5">{done ? "已通关" : "未通关"}</span>
                           </span>
                           {done && <Icon name="check" size={14} className="text-ok mt-0.5" />}
                         </Link>

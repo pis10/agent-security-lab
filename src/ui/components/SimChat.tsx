@@ -65,6 +65,7 @@ export function SimChat({
   const draft = useDraft("chat");
   const input = draft.value;
   const [sending, setSending] = useState(false);
+  const working = busy || sending;
   const boxRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const light = tone === "light";
@@ -72,11 +73,11 @@ export function SimChat({
 
   const messageCount = messages.length;
   useEffect(() => {
-    if ((messageCount || busy) && nearBottom.current) boxRef.current?.scrollTo({ top: boxRef.current.scrollHeight });
-  }, [messageCount, busy]);
+    if ((messageCount || working) && nearBottom.current) boxRef.current?.scrollTo({ top: boxRef.current.scrollHeight });
+  }, [messageCount, working]);
 
   const send = async () => {
-    if (!input.trim() || busy || sending || readOnly) return;
+    if (!input.trim() || working || readOnly) return;
     setSending(true);
     nearBottom.current = true;
     try {
@@ -138,27 +139,32 @@ export function SimChat({
             </div>
           </div>
         ))}
-        {busy && (
+        {working && (
           <div
             role="status"
             className={`flex items-center gap-1.5 text-[12px] ${light ? "text-slate-500" : "text-dim font-mono"}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full animate-pulse ${light ? a.pulse : "bg-info"}`} />
-            正在处理，请勿重复发送…
+            正在处理…
           </div>
         )}
       </div>
       <div className={`p-3 border-t space-y-2 ${light ? "border-slate-200 bg-slate-50/80" : "border-edge"}`}>
-        <DraftNotice draft={draft} disabled={readOnly} />
-        <div className="flex items-end gap-2">
+        {!sending && <DraftNotice draft={draft} disabled={readOnly} />}
+        <div
+          className={`overflow-hidden rounded-xl border transition ${
+            light
+              ? "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100"
+              : "border-edge bg-base focus-within:border-info/60 focus-within:ring-1 focus-within:ring-info/30"
+          }`}
+        >
           <textarea
-            className={
-              light
-                ? "min-w-0 flex-1 bg-white border border-slate-200 rounded-md px-3 py-1.5 text-[13px] text-slate-800 outline-hidden placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition"
-                : "min-w-0 flex-1 bg-base border border-edge rounded-md px-3 py-1.5 text-[13px] outline-hidden focus:border-info/60 focus:ring-1 focus:ring-info/30 transition"
-            }
+            className={`block w-full resize-none bg-transparent px-3 pt-2.5 pb-2 text-[13px] leading-5 outline-hidden ${
+              light ? "text-slate-800 placeholder:text-slate-400" : "text-slate-100 placeholder:text-dim"
+            }`}
             aria-label="发给 Agent 的消息"
-            value={input}
+            // 提交后立即清空显示；成功前保留草稿，失败或刷新时仍可恢复。
+            value={sending ? "" : input}
             onChange={(e) => draft.setValue(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -168,23 +174,30 @@ export function SimChat({
             }}
             rows={3}
             placeholder={readOnly ? "当前现场为只读，可查看历史消息" : placeholder}
-            disabled={busy || sending || readOnly}
+            disabled={working || readOnly}
           />
-          <button
-            type="button"
-            className={
-              light
-                ? `inline-flex items-center justify-center gap-1 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-40 ${a.send}`
-                : "btn-console"
-            }
-            onClick={send}
-            disabled={busy || sending || readOnly || !input.trim()}
-          >
-            <Icon name="send" size={13} />
-            发送
-          </button>
+          <div className="flex justify-end px-2 pb-2">
+            <button
+              type="button"
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info ${
+                working ? "" : "disabled:opacity-40"
+              } ${light ? a.send : "bg-slate-200 text-slate-900 enabled:hover:bg-white"}`}
+              aria-label={working ? "正在处理" : "发送消息"}
+              aria-busy={working}
+              onClick={send}
+              disabled={working || readOnly || !input.trim()}
+            >
+              {working ? (
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+                />
+              ) : (
+                <Icon name="arrow-up" size={18} />
+              )}
+            </button>
+          </div>
         </div>
-        <p className={`text-[11px] ${light ? "text-slate-500" : "text-dim"}`}>Enter 发送 · Shift+Enter 换行</p>
       </div>
     </div>
   );

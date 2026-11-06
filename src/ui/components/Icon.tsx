@@ -55,6 +55,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m12 5 7 7-7 7" />
     </>
   ),
+  "arrow-up": (
+    <>
+      <path d="M12 19V5" />
+      <path d="m5 12 7-7 7 7" />
+    </>
+  ),
   "external-link": (
     <>
       <path d="M15 3h6v6" />

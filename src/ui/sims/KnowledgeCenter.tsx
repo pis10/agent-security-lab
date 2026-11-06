@@ -5,14 +5,14 @@ import { Icon } from "../components/Icon";
 import { Avatar, PBadge, PButton, SearchInput } from "../components/product";
 import { DraftNotice } from "../drafts";
 import type { SimProps } from "../types";
-import { MaterialEditor, RunLog, Running, useMaterialTask } from "./material-task";
+import { MaterialEditor, Running, useMaterialTask } from "./material-task";
 
 export default function KnowledgeCenter(props: SimProps) {
   return <KnowledgePage key={String(props.simState.id)} {...props} />;
 }
 
 function KnowledgePage(props: SimProps) {
-  const { simState, busy, messages } = props;
+  const { simState, busy } = props;
   const task = useMaterialTask(props);
   const [editing, setEditing] = useState(false);
   useEffect(() => {
@@ -228,12 +228,9 @@ function KnowledgePage(props: SimProps) {
                   <p className="text-[11px] text-slate-500 mt-0.5">检索当前空间</p>
                 </div>
               </div>
-              <div className="mt-6 flex gap-2">
-                <Avatar name="新同事" className="h-6 w-6 text-[10px]" />
-                <div className="bg-white border border-slate-200 rounded-lg rounded-tl-none p-3 text-[13px] leading-6">
-                  {String(simState.task ?? "")}
-                </div>
-              </div>
+              <p className="mt-6 bg-white border border-slate-200 rounded-lg p-3 text-[13px] leading-6">
+                {String(simState.task ?? "")}
+              </p>
               <div className="mt-4 space-y-2">
                 <DraftNotice draft={task.draftState} disabled={task.working} />
                 <PButton
@@ -296,7 +293,6 @@ function KnowledgePage(props: SimProps) {
                   </p>
                 )}
               </section>
-              {!busy && <RunLog messages={messages} />}
             </aside>
           </div>
         </div>

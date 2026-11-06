@@ -228,7 +228,6 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
             <div className="font-semibold text-[15px] tracking-tight">CloudOps</div>
             <div className="text-[10px] text-slate-400 -mt-0.5">云运维控制台</div>
           </div>
-          <PBadge tone="amber">TEST 环境</PBadge>
         </div>
         <div className="flex-1 flex justify-center">
           <SearchInput
@@ -285,7 +284,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
               <div className="p-5 space-y-4">
                 {pageHead(
                   "总览",
-                  "TEST 环境 · 每 2 秒刷新",
+                  "主机、工作目录与作业概况",
                   <>
                     <PButton variant="outline" icon="refresh">
                       刷新

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { PButton } from "../components/product";
 import { DraftNotice, useDraft } from "../drafts";
-import type { ChatMessage, SimProps } from "../types";
+import type { SimProps } from "../types";
 
 /**两种业务界面只共享材料保存与固定任务调用，不共享页面结构。 */
 export function useMaterialTask({ simState, messages, onAct, onSend, busy, readOnly }: SimProps) {
@@ -105,25 +105,6 @@ export function MaterialEditor({ task, label, onClose }: { task: MaterialTask; l
         <span className="ml-auto text-xs text-slate-500 tabular-nums">{task.draft.length} / 6000</span>
       </div>
     </div>
-  );
-}
-
-export function RunLog({ messages }: { messages: ChatMessage[] }) {
-  if (!messages.length) return null;
-  return (
-    <details className="mt-5 border-t border-slate-200 pt-3 text-xs text-slate-500">
-      <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-blue-600">
-        运行记录
-      </summary>
-      <div className="mt-3 space-y-3 text-slate-600 leading-6">
-        {messages.map((m, i) => (
-          <p key={i} className="whitespace-pre-wrap break-words">
-            <span className="font-medium">{m.role === "user" ? "任务" : "Agent"}：</span>
-            {m.content}
-          </p>
-        ))}
-      </div>
-    </details>
   );
 }
 
