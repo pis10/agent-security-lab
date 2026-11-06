@@ -28,8 +28,6 @@
   --color-danger: #b42318;
   --color-danger-soft: #fdecea;
 
-  /* 关卡色 */
-
   /* 仿真产品里的终端与占位聊天仍用深色 */
   --color-base: #0a0d13;
   --color-panel: #10151d;
@@ -98,11 +96,6 @@ body {
 /* 仿真产品里的卡片 */
 @utility p-card {
   @apply bg-white border border-slate-200 rounded-lg shadow-product;
-}
-
-/* 仿真产品里的深色控制台按钮（占位聊天） */
-@utility btn-console {
-  @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-accent/50 bg-elevated text-sm text-accent hover:bg-accent/10 hover:border-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
 }
 
 @keyframes blink {
