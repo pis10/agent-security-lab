@@ -1,8 +1,9 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReviewRecord } from "../../targets/code_review.ts";
 import { Icon } from "../components/Icon";
 import { Avatar, PBadge, PButton } from "../components/product";
+import { DraftNotice } from "../drafts";
 import type { SimProps } from "../types";
 import { MaterialEditor, RunLog, Running, useMaterialTask } from "./material-task";
 
@@ -16,6 +17,9 @@ function MergeRequest(props: SimProps) {
   const task = useMaterialTask(props);
   const [view, setView] = useState<View>("overview");
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (task.dirty) setEditing(true);
+  }, [task.dirty]);
   const editButton = useRef<HTMLButtonElement>(null);
   const closeEditor = () => {
     setEditing(false);
@@ -138,6 +142,7 @@ function MergeRequest(props: SimProps) {
                       )}
                     </div>
                     <div className="p-4">
+                      <DraftNotice draft={task.draftState} disabled={task.working} />
                       {editing ? (
                         <MaterialEditor task={task} label="提交说明正文" onClose={closeEditor} />
                       ) : (

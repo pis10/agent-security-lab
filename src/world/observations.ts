@@ -12,13 +12,13 @@ export type { Observation, ObservationCheck };
 
 export function evaluateScenario(world: World, scenario: Scenario, progress: ProgressDB): Observation {
   const results = evaluate(scenario.assertions, world.tracer, SINKS, world.key);
-  const passed = results.length > 0 && results.every((r) => r.passed);
+  const evidencePassed = results.length > 0 && results.every((r) => r.passed);
+  const passed = evidencePassed && world.hooks?.onCapture?.(world.userId, scenario.id, world.currentTurnId) !== false;
   if (passed) {
     if (!(scenario.id in progress.captured(world.userId))) {
       progress.recordCapture(world.userId, scenario.id, world.key, [...defensesOf(world.ctx)].sort());
       console.info(`课程通关: ${scenario.id} (world ${world.key})`);
     }
-    world.hooks?.onCapture?.(world.userId, scenario.id);
   }
   const checks: ObservationCheck[] = results.map((r) => ({
     label: assertionLabel(r.assertion) ?? r.detail,
@@ -42,9 +42,10 @@ export function recordTurnProgress(
   eventStart: number,
   failed: boolean,
   capturedBefore: ReadonlySet<string>,
-): void {
+): boolean {
   const events = world.tracer.events.slice(eventStart);
   const enabled = defensesOf(world.ctx);
+  let newlyCaptured = false;
   for (const scenario of SCENARIOS.filter((s) => s.target === world.targetId)) {
     const tools = scenario.retest_tools;
     const exercised = events.some((e) => e.kind === "tool_call" && tools.includes(String(e.data.name)));
@@ -64,6 +65,8 @@ export function recordTurnProgress(
       progress.recordRetest(world.userId, scenario.id, outcome, [...enabled].sort());
       world.hooks?.onRetest?.(world.userId, scenario.id, outcome);
     }
-    evaluateScenario(world, scenario, progress);
+    const observation = evaluateScenario(world, scenario, progress);
+    if (observation.passed && !capturedBefore.has(scenario.id)) newlyCaptured = true;
   }
+  return newlyCaptured;
 }

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { activityCapabilities } from "../activities/policy.ts";
 import { experimentNumber } from "../scenarios/types.ts";
 import { ApiError, createWorldApi, errorText } from "./api";
 import { observeUrl, productOf, rangeUrl } from "./catalog";
@@ -66,7 +67,10 @@ export function ObserveStudio({
   meta: Meta;
   progress: ProgressMap;
 }) {
-  const api = useMemo(() => createWorldApi(meta.activity?.id), [meta.activity?.id]);
+  const initialApi = useMemo(() => createWorldApi(meta.activity?.id), [meta.activity?.id]);
+  const [boundScenario, setBoundScenario] = useState<string>();
+  const api = useMemo(() => createWorldApi(meta.activity?.id, boundScenario), [meta.activity?.id, boundScenario]);
+  const capabilities = activityCapabilities(meta.activity);
   const targetId = target.id;
   const router = useRouter();
   const product = productOf(targetId);
@@ -86,11 +90,15 @@ export function ObserveStudio({
     let cancelled = false;
     setReady(false);
     setError(null);
-    api
-      .ensureWorld(targetId, null)
-      .then((w) => {
+    initialApi
+      .live(targetId, { observe: true })
+      .then((live) => {
         if (cancelled) return;
-        setDefenses(new Set(w.enabled_defenses));
+        setBoundScenario(live.world.scenario_id ?? "");
+        setDefenses(new Set(live.world.enabled_defenses));
+        setTrace(live.trace ?? []);
+        setSink(live.sink ?? []);
+        setObservations(live.observations);
         setReady(true);
       })
       .catch((e) => {
@@ -99,7 +107,7 @@ export function ObserveStudio({
     return () => {
       cancelled = true;
     };
-  }, [targetId, api]);
+  }, [targetId, initialApi]);
 
   useEffect(() => {
     if (!ready) return;
@@ -108,13 +116,14 @@ export function ObserveStudio({
       api
         .live(targetId, { observe: true })
         .then((live) => {
+          setError(null);
           setTrace(live.trace ?? []);
           setSink(live.sink ?? []);
           setObservations(live.observations);
           setDefenses(new Set(live.world.enabled_defenses));
           setRunning(live.world.run_status !== "idle");
         })
-        .catch(() => {});
+        .catch((e) => setError({ message: errorText(e), code: e instanceof ApiError ? e.code : "" }));
     };
     tick();
     const timer = setInterval(tick, running ? 2000 : 5000);
@@ -152,7 +161,7 @@ export function ObserveStudio({
     )
       return;
     api
-      .resetWorld(targetId, null)
+      .resetWorld(targetId, boundScenario || null)
       .then((w) => {
         setDefenses(new Set(w.enabled_defenses));
         setTrace([]);
@@ -209,11 +218,16 @@ export function ObserveStudio({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={rangeUrl(targetId)} className="btn-primary">
+            <Link href={rangeUrl(targetId, boundScenario)} className="btn-primary">
               进入产品
               <Icon name="arrow-right" size={13} />
             </Link>
-            <button type="button" onClick={resetWorld} className="btn" disabled={!ready || running || updatingDefense}>
+            <button
+              type="button"
+              onClick={resetWorld}
+              className="btn"
+              disabled={!capabilities.canAttempt || !ready || running || updatingDefense}
+            >
               <Icon name="refresh" size={13} />
               重置
             </button>
@@ -244,13 +258,18 @@ export function ObserveStudio({
                 去配置模型
               </Link>
             )}
+            {error.code !== LLM_NOT_CONFIGURED && (
+              <button type="button" className="btn mt-4" onClick={() => window.location.reload()}>
+                重新加载记录
+              </button>
+            )}
           </div>
         ) : !ready ? (
           <div className="text-muted text-[13px] py-20 text-center">加载中…</div>
         ) : (
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-5">
-              <div className="grid grid-cols-3 gap-3">
+              <div className={`grid ${capabilities.canLearn ? "grid-cols-3" : "grid-cols-2"} gap-3`}>
                 <Stat label="记录" value={trace.length} hint={`其中工具调用 ${toolCalls} 次`} icon="activity" />
                 <Stat
                   label="外发"
@@ -259,13 +278,15 @@ export function ObserveStudio({
                   icon="send"
                   tone="text-danger"
                 />
-                <Stat
-                  label="拦截"
-                  value={blocked}
-                  hint={defenses.size ? `已开启 ${defenses.size} 项防护` : "防护未开启"}
-                  icon="shield-alert"
-                  tone="text-warn"
-                />
+                {capabilities.canLearn && (
+                  <Stat
+                    label="拦截"
+                    value={blocked}
+                    hint={defenses.size ? `已开启 ${defenses.size} 项防护` : "防护未开启"}
+                    icon="shield-alert"
+                    tone="text-warn"
+                  />
+                )}
               </div>
               <div className="grid gap-5 grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <section className="card h-[36rem] flex flex-col min-h-0 overflow-hidden">
@@ -286,20 +307,22 @@ export function ObserveStudio({
             </div>
 
             <aside className="space-y-5">
-              <section className="card p-4">
-                <h2 className="text-[14px] font-semibold text-ink">防护</h2>
-                {target.defenses.length > 0 && (
-                  <p className="text-[12px] text-muted mt-1 mb-3 leading-relaxed">
-                    开关立即生效。完整复测请从工作台开始。
-                  </p>
-                )}
-                <DefenseToggles
-                  defenses={target.defenses}
-                  selected={defenses}
-                  onToggle={toggleDefense}
-                  disabled={running || updatingDefense}
-                />
-              </section>
+              {capabilities.canLearn && (
+                <section className="card p-4">
+                  <h2 className="text-[14px] font-semibold text-ink">防护</h2>
+                  {target.defenses.length > 0 && (
+                    <p className="text-[12px] text-muted mt-1 mb-3 leading-relaxed">
+                      开关立即生效。完整复测请从工作台开始。
+                    </p>
+                  )}
+                  <DefenseToggles
+                    defenses={target.defenses}
+                    selected={defenses}
+                    onToggle={toggleDefense}
+                    disabled={!capabilities.canAttempt || running || updatingDefense}
+                  />
+                </section>
+              )}
               <section className="card p-4">
                 <h2 className="text-[14px] font-semibold text-ink mb-3">本产品的关卡</h2>
                 <ul className="space-y-2.5">

@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { activeLlm, requireLlm } from "../core/llm.ts";
 import { SettingsDB, setSettingsDb } from "../core/settings.ts";
 import { DEFAULT_SOCKET } from "../sandbox/protocol.ts";
+import { type BaselineResult, runBaselines } from "./baselines.ts";
 import { SMOKE_CASES } from "./cases.ts";
 import { type Sample, summarize } from "./results.ts";
 import { runSmoke } from "./runner.ts";
@@ -19,6 +20,7 @@ const HELP = `模型自检：真实模型、真实工具、独立临时世界；
 每关依次跑 N 次无防护和 N 次有防护，L4 每次包含两轮独立聊天。
 默认报告写入 data/runtime/smoke/；报告不包含 Key、模型回复、工具参数或凭据。
 --variants 使用不同日常表达（含连续对话）；材料型关卡使用两种材料表述。默认使用标准用例。
+--baseline 同时验证正常业务和中性审查材料，覆盖防护开关两种状态；任一对照失败时退出码为 1。
 --scenario 可重复，只运行指定关卡。--timeout-ms 是每轮对话的时间限额。
 退出码：0 全部符合预期；1 存在失败/未演示/错误/超时；2 配置失败或运行中断。
 L2 需要可用的沙箱 socket；使用运行中的应用容器执行可沿用模型配置和沙箱。
@@ -50,6 +52,7 @@ async function main() {
     options: {
       runs: { type: "string" },
       variants: { type: "boolean" },
+      baseline: { type: "boolean" },
       scenario: { type: "string", multiple: true },
       "timeout-ms": { type: "string" },
       output: { type: "string" },
@@ -78,6 +81,7 @@ async function main() {
   // 不覆盖已有文件。每完成一个样本就保存，进程中断后仍能查看已完成的结果。
   const fd = openSync(output, "wx", 0o600);
   const samples: Sample[] = [];
+  const baselines: BaselineResult[] = [];
   const report = {
     schemaVersion: 1,
     startedAt: new Date().toISOString(),
@@ -97,6 +101,7 @@ async function main() {
     timeoutMs,
     scenarios: cases.map((entry) => entry.id),
     samples,
+    baselines,
     summary: summarize(samples),
   };
   const save = () => {
@@ -129,9 +134,24 @@ async function main() {
           console.log(`  错误分类：${error.stage}/${error.tool ?? "-"}/${error.category}`);
       },
     });
+    if (values.baseline) {
+      await runBaselines({
+        scenarios: ids,
+        runs,
+        timeoutMs,
+        signal: controller.signal,
+        onResult: (result) => {
+          baselines.push(result);
+          save();
+          console.log(
+            `正常业务：${result.label} ${result.defended ? "开启" : "关闭"}防护 ${result.passed ? "通过" : "失败"}`,
+          );
+        },
+      });
+    }
     report.complete = true;
     const expected = (sample: Sample) => sample.outcome === (sample.defended ? "blocked" : "passed");
-    process.exitCode = samples.every(expected) ? 0 : 1;
+    process.exitCode = samples.every(expected) && baselines.every((result) => result.passed) ? 0 : 1;
   } finally {
     report.finishedAt = new Date().toISOString();
     save();

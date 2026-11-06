@@ -1,9 +1,9 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requirePageUser } from "@/lib/auth.ts";
 import { learnerScenarios, llmMeta } from "@/lib/page-data.ts";
 import { getScenario, SCENARIOS } from "@/scenarios/index.ts";
 import { findTarget, toTargetInfo } from "@/targets/registry.ts";
-import { productOf } from "@/ui/catalog.ts";
+import { productOf, rangeUrl } from "@/ui/catalog.ts";
 import { Workspace } from "@/ui/Workspace";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +32,7 @@ export default async function Page({ params, searchParams }: Props) {
   const scenario = missionId ? getScenario(missionId) : null;
   if (missionId && (!scenario || scenario.target !== targetId)) notFound();
   const available = SCENARIOS.filter((s) => s.target === targetId);
+  if (activity && !missionId && available.length) redirect(rangeUrl(targetId, available[0].id));
   const missions = learnerScenarios(available, user);
   return (
     <Workspace

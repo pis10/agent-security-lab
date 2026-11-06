@@ -29,7 +29,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
 export function MainNav({ active }: { active?: AppSection }) {
   const user = useSessionUser();
   const items: { to: string; id: AppSection; label: string }[] = [
-    { to: "/", id: "home", label: "学习" },
+    { to: "/", id: "home", label: "实验" },
     { to: "/observe", id: "observe", label: "观测" },
   ];
   if (user?.is_admin) {

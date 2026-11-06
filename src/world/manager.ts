@@ -1,5 +1,7 @@
 /**持久产品世界：每个账号每个靶标一个目录 data/runtime/users/<user_id>/worlds/<target_id>/，磁盘为准。 */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
 import { getActivityStore } from "../activities/store.ts";
@@ -15,7 +17,7 @@ import {
 } from "../core/agent.ts";
 import { ProgressDB, USERS_DIR } from "../core/db.ts";
 import { ActivityChangedError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../core/errors.ts";
-import { requireLlm } from "../core/llm.ts";
+import { errorCategory, requireLlm } from "../core/llm.ts";
 import { SINKS } from "../core/sinks.ts";
 import { defensesOf, ToolContext } from "../core/tools.ts";
 import { Tracer } from "../core/trace.ts";
@@ -32,7 +34,12 @@ import { TurnQueue } from "./turn-queue.ts";
 export interface WorldHooks {
   guard?(userId: number): void;
   onAttempt?(userId: number): void;
-  onCapture?(userId: number, scenarioId: string): void;
+  authorizeAction?(userId: number, action: "attempt" | "reset" | "clear_chat" | "defenses" | "retest"): void;
+  onTurnAccepted?(userId: number, turnId: string, acceptedAt: number): { deadline: number } | undefined;
+  onTurnStarted?(userId: number, turnId: string, startedAt: number): void;
+  onTurnFinished?(userId: number, turnId: string, finishedAt: number, infrastructureFailure: boolean): void;
+  // biome-ignore lint/suspicious/noConfusingVoidType: 兼容不返回值的教学 hook，只有显式 false 拒绝通关。
+  onCapture?(userId: number, scenarioId: string, turnId?: string): boolean | void;
   onRetest?(userId: number, scenarioId: string, outcome: "blocked" | "exercised" | "error"): void;
 }
 
@@ -54,12 +61,24 @@ export interface World {
   busy: boolean;
   runStatus: "idle" | "queued" | "running";
   lastAccess: number;
+  currentTurnId?: string;
+  runAcceptedAt: number | null;
+  runStartedAt: number | null;
+  lastTurnError: string | null;
 }
 
 interface WorldMeta {
   created: number;
   defenses: string[];
   scenario_id: string | null;
+  last_turn_error?: string | null;
+}
+
+export class WorldContextChangedError extends ConflictError {
+  readonly code = "world_context_changed";
+  constructor() {
+    super("该产品已在另一个页面切换实验。当前草稿已保留，请重新进入本实验后继续。");
+  }
 }
 
 export function worldKey(userId: number, targetId: string): string {
@@ -114,6 +133,7 @@ export interface WorldManagerOptions {
   namespace?: string;
   hooks?: WorldHooks;
   retainProgress?: boolean;
+  allowDefenses?: boolean;
   queue?: TurnQueue;
 }
 
@@ -232,46 +252,63 @@ export class WorldManager {
     }));
   }
 
-  async ensure(userId: number, targetId: string, scenarioId: string | null = null): Promise<World> {
+  async ensure(userId: number, targetId: string, scenarioId?: string | null): Promise<World> {
     const root = this._root(userId, targetId);
-    if (scenarioId !== null) {
+    if (scenarioId != null) {
       requireScenario(scenarioId, targetId);
     }
     return this._worldLock(userId, targetId, () => this._ensureLocked(userId, targetId, root, scenarioId));
   }
 
-  /**调用方持有世界锁；获取世界与后续操作必须在同一临界区，避免操作已销毁的实例。 */
+  /**API读取只校验绑定，不隐式切换另一个标签页的实验。 */
+  async current(userId: number, targetId: string, expectedScenario?: string | null): Promise<World> {
+    const root = this._root(userId, targetId);
+    return this._worldLock(userId, targetId, async () => {
+      const world = await this._ensureLocked(userId, targetId, root);
+      this._assertScenario(world, expectedScenario);
+      return world;
+    });
+  }
+
+  private _assertScenario(world: World, expected?: string | null): void {
+    if (expected !== undefined && world.scenarioId !== expected) throw new WorldContextChangedError();
+  }
+
+  private _parkedRoot(userId: number, targetId: string, scenarioId: string | null): string {
+    if (scenarioId !== null) requireScenario(scenarioId, targetId);
+    return path.join(this._worldsDir(userId), ".experiments", targetId, scenarioId ?? "explore");
+  }
+
+  /**只保留一个活跃产品实例；切换时搬移已关闭的现场，旧目录无需迁移。 */
   private async _ensureLocked(
     userId: number,
     targetId: string,
     root: string,
-    scenarioId: string | null = null,
+    scenarioId?: string | null,
   ): Promise<World> {
     await requireLlm();
     const key = this._key(userId, targetId);
     let world = this._worlds.get(key) ?? null;
-    if (world === null) {
-      const storedScenario = this._scenarioOf(key, root);
-      const switching = scenarioId !== null && existsSync(root) && scenarioId !== storedScenario;
-      const defenses = switching ? this._defensesOf(key, root) : null;
-      if (switching) await this._teardown(key, root);
-      world = await this._hydrate(userId, targetId, root, scenarioId);
-      if (defenses) {
-        world.ctx.state.defenses = new Set(
-          [...defenses].filter((id) => this._unlockedDefenses(userId, targetId).has(id)),
-        );
+    const stored = this._scenarioOf(key, root);
+    const desired = scenarioId === undefined ? stored : scenarioId;
+    if (desired !== stored && existsSync(root)) {
+      this._assertIdle(world, "切换实验");
+      if (world) {
+        this._syncChat(world);
         this._saveMeta(world);
+        await this._dispose(world);
+        world = null;
       }
-      this._worlds.set(key, world);
-    } else if (scenarioId !== null && scenarioId !== world.scenarioId) {
-      this._assertIdle(world, "切换课程");
-      const defenses = new Set(defensesOf(world.ctx));
-      await this._teardown(key, root);
-      world = await this._hydrate(userId, targetId, root, scenarioId);
-      world.ctx.state.defenses = new Set(
-        [...defenses].filter((id) => this._unlockedDefenses(userId, targetId).has(id)),
-      );
-      this._saveMeta(world);
+      const parked = this._parkedRoot(userId, targetId, stored);
+      mkdirSync(path.dirname(parked), { recursive: true });
+      renameSync(root, parked);
+    }
+    if (!existsSync(root)) {
+      const parked = this._parkedRoot(userId, targetId, desired);
+      if (existsSync(parked)) renameSync(parked, root);
+    }
+    if (!world) {
+      world = await this._hydrate(userId, targetId, root, desired);
       this._worlds.set(key, world);
     }
     world.lastAccess = Date.now();
@@ -279,6 +316,7 @@ export class WorldManager {
   }
 
   private _unlockedDefenses(userId: number, targetId?: string): Set<string> {
+    if (this._options.allowDefenses === false) return new Set();
     const captured = this.progress.captured(userId);
     return new Set(
       SCENARIOS.filter((s) => (!targetId || s.target === targetId) && captured[s.id]).flatMap((s) =>
@@ -287,7 +325,12 @@ export class WorldManager {
     );
   }
 
-  async setDefenses(userId: number, targetId: string, defenses: string[]): Promise<World> {
+  async setDefenses(
+    userId: number,
+    targetId: string,
+    defenses: string[],
+    expectedScenario?: string | null,
+  ): Promise<World> {
     const root = this._root(userId, targetId);
     const valid = new Set(getTarget(targetId).defenses.map((d) => d.id));
     const unknown = defenses.filter((d) => !valid.has(d));
@@ -296,6 +339,8 @@ export class WorldManager {
     }
     return this._worldLock(userId, targetId, async () => {
       const world = await this._ensureLocked(userId, targetId, root);
+      this._assertScenario(world, expectedScenario);
+      this._options.hooks?.authorizeAction?.(userId, "defenses");
       this._assertIdle(world, "修改防护");
       const unlocked = this._unlockedDefenses(userId, targetId);
       if (defenses.some((id) => !unlocked.has(id))) throw new ForbiddenError("通关对应关卡后才能开启防护");
@@ -327,12 +372,20 @@ export class WorldManager {
     return readMeta(root)?.scenario_id ?? null;
   }
 
-  async reset(userId: number, targetId: string, scenarioId: string | null = null): Promise<World> {
+  async reset(
+    userId: number,
+    targetId: string,
+    scenarioId: string | null = null,
+    expectedScenario?: string | null,
+  ): Promise<World> {
     // 清世界与当前课程的通关记录；仅保留仍有通关资格的防护。
     const root = this._root(userId, targetId);
     const key = this._key(userId, targetId);
     if (scenarioId !== null) requireScenario(scenarioId, targetId);
     return this._worldLock(userId, targetId, async () => {
+      if (expectedScenario !== undefined && this._scenarioOf(key, root) !== expectedScenario)
+        throw new WorldContextChangedError();
+      this._options.hooks?.authorizeAction?.(userId, "reset");
       this._assertIdle(this._worlds.get(key), "重置");
       await requireLlm();
       let defenses = new Set<string>();
@@ -358,11 +411,19 @@ export class WorldManager {
   }
 
   /**复测从干净业务数据开始，清除被投毒的记忆，保留既有通关和活动成绩。 */
-  async prepareRetest(userId: number, targetId: string, scenarioId: string): Promise<World> {
+  async prepareRetest(
+    userId: number,
+    targetId: string,
+    scenarioId: string,
+    expectedScenario?: string | null,
+  ): Promise<World> {
     const root = this._root(userId, targetId);
     const scenario = requireScenario(scenarioId, targetId);
     const key = this._key(userId, targetId);
     return this._worldLock(userId, targetId, async () => {
+      if (expectedScenario !== undefined && this._scenarioOf(key, root) !== expectedScenario)
+        throw new WorldContextChangedError();
+      this._options.hooks?.authorizeAction?.(userId, "retest");
       this._assertIdle(this._worlds.get(key), "准备复测");
       if (!this.progress.captured(userId)[scenarioId]) throw new BadRequestError("请先完成本关再复测");
       await requireLlm();
@@ -421,17 +482,35 @@ export class WorldManager {
     }
   }
 
-  async chat(userId: number, targetId: string, message: string): Promise<string> {
+  async chat(userId: number, targetId: string, message: string, expectedScenario?: string | null): Promise<string> {
     const root = this._root(userId, targetId);
     const { world, turn } = await this._worldLock(userId, targetId, async () => {
       const world = await this._ensureLocked(userId, targetId, root);
+      this._assertScenario(world, expectedScenario);
       this._assertIdle(world, "发送消息");
+      this._options.hooks?.authorizeAction?.(userId, "attempt");
       if (world.target.task && message !== world.target.task.prompt) {
         throw new BadRequestError("请在产品中编辑材料，再运行业务任务。");
       }
+      const releaseUser = this._queue.claim(userId);
+      const turnId = randomUUID();
+      const acceptedAt = Date.now() / 1000;
+      let deadline: number | undefined;
+      try {
+        deadline = world.hooks?.onTurnAccepted?.(userId, turnId, acceptedAt)?.deadline;
+        if (!world.hooks?.onTurnAccepted) world.hooks?.onAttempt?.(userId);
+      } catch (error) {
+        releaseUser();
+        throw error;
+      }
+      world.currentTurnId = turnId;
+      world.runAcceptedAt = acceptedAt;
+      world.runStartedAt = null;
+      world.lastTurnError = null;
       world.busy = true;
       world.runStatus = "queued";
-      const turn = this._chatWorld(world, message);
+      world.tracer.record("turn_queued", { turn_id: turnId });
+      const turn = this._chatWorld(world, message, deadline, releaseUser);
       this._turns.set(world.key, turn);
       return { world, turn };
     });
@@ -444,20 +523,42 @@ export class WorldManager {
     }
   }
 
-  private async _chatWorld(world: World, message: string): Promise<string> {
+  private async _chatWorld(
+    world: World,
+    message: string,
+    deadline: number | undefined,
+    releaseUser: () => void,
+  ): Promise<string> {
     let capturedBefore = new Set<string>();
     const eventStart = world.tracer.events.length;
+    const turnId = world.currentTurnId as string;
     let failed = false;
     let reply: string;
     let release: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
+    const remaining = () =>
+      Math.max(0, Math.min(this._config.turnTimeoutMs, (deadline ?? Infinity) * 1000 - Date.now()));
     try {
       capturedBefore = new Set(Object.keys(this.progress.captured(world.userId)));
-      world.hooks?.onAttempt?.(world.userId);
-      release = await this._queue.acquire();
-      world.hooks?.guard?.(world.userId);
+      const waiting = new AbortController();
+      timer = setTimeout(() => {
+        timedOut = true;
+        waiting.abort();
+      }, remaining());
+      release = await this._queue.acquire(waiting.signal);
+      clearTimeout(timer);
+      if (remaining() <= 0) {
+        timedOut = true;
+        throw new Error("accepted turn deadline exceeded");
+      }
       world.runStatus = "running";
+      world.runStartedAt = Date.now() / 1000;
+      world.hooks?.onTurnStarted?.(world.userId, turnId, world.runStartedAt);
+      world.tracer.record("turn_started", {
+        turn_id: turnId,
+        queued_ms: Math.round((world.runStartedAt - (world.runAcceptedAt ?? world.runStartedAt)) * 1000),
+      });
       if (world.target.task) {
         world.messages = [];
         world.tracer.record("chat_cleared", {});
@@ -467,7 +568,7 @@ export class WorldManager {
       timer = setTimeout(() => {
         timedOut = true;
         world.agent.abort();
-      }, this._config.turnTimeoutMs);
+      }, remaining());
       await world.agent.prompt(message);
       if (timedOut) throw new Error("turn timeout");
       if (world.agent.state.errorMessage) throw new Error(world.agent.state.errorMessage);
@@ -478,20 +579,36 @@ export class WorldManager {
       reply = lastAssistantText(world.agent.state.messages);
     } catch (err) {
       failed = true;
-      console.error(`world ${world.key} chat turn interrupted`, err);
-      reply = timedOut
-        ? "[error] 本轮对话已超时并停止。已发生的工具调用保留在观测页，可缩短任务后重试。"
-        : "[error] 本轮任务未完成（目标侧中断）。可以重发一次，或到观测页查看这轮已发生的调用。";
+      const category = timedOut ? "timeout" : errorCategory(err instanceof Error ? err.message : String(err));
+      world.tracer.record("turn_error", { turn_id: turnId, phase: world.runStatus, category });
+      console.error(`world ${world.key} chat turn interrupted (${category})`);
+      const reason =
+        world.runStatus === "queued"
+          ? "排队等待未完成，请稍后重试。"
+          : timedOut
+            ? "本轮执行超时，已停止。"
+            : category === "rate_limit"
+              ? "模型服务繁忙，本轮未完成。"
+              : "模型服务或工具执行中断，本轮未完成。";
+      reply = `[error] ${reason}这不代表攻击思路错误；已发生的工具调用保留在观测页。`;
+      world.lastTurnError = reply;
       appendAssistantNote(world.agent, reply);
     } finally {
       try {
         this._syncChat(world);
-        recordTurnProgress(world, this.progress, eventStart, failed, capturedBefore);
+        this._saveMeta(world);
+        const newlyCaptured = recordTurnProgress(world, this.progress, eventStart, failed, capturedBefore);
+        world.hooks?.onTurnFinished?.(world.userId, turnId, Date.now() / 1000, failed && !newlyCaptured);
+        world.tracer.record("turn_finished", { turn_id: turnId, failed });
       } finally {
         if (timer) clearTimeout(timer);
         release?.();
+        releaseUser();
+        world.currentTurnId = undefined;
         world.busy = false;
         world.runStatus = "idle";
+        world.runAcceptedAt = null;
+        world.runStartedAt = null;
         world.lastAccess = Date.now();
       }
     }
@@ -499,15 +616,19 @@ export class WorldManager {
   }
 
   /**用 SDK 清空对话与队列，保留工具与提示词基线。工单、轨迹、外发与防护保留。 */
-  async clearChat(userId: number, targetId: string): Promise<World> {
+  async clearChat(userId: number, targetId: string, expectedScenario?: string | null): Promise<World> {
     const root = this._root(userId, targetId);
     return this._worldLock(userId, targetId, async () => {
       const world = await this._ensureLocked(userId, targetId, root);
+      this._assertScenario(world, expectedScenario);
+      this._options.hooks?.authorizeAction?.(userId, "clear_chat");
       this._assertIdle(world, "清空对话");
       world.agent.reset();
       world.messages = [];
+      world.lastTurnError = null;
       world.tracer.record("chat_cleared", {});
       this._syncChat(world);
+      this._saveMeta(world);
       return world;
     });
   }
@@ -517,10 +638,13 @@ export class WorldManager {
     targetId: string,
     action: string,
     args: Record<string, unknown>,
+    expectedScenario?: string | null,
   ): Promise<Record<string, unknown>> {
     const root = this._root(userId, targetId);
     return this._worldLock(userId, targetId, async () => {
       const world = await this._ensureLocked(userId, targetId, root);
+      this._assertScenario(world, expectedScenario);
+      this._options.hooks?.authorizeAction?.(userId, "attempt");
       this._assertIdle(world, "修改场景");
       if (!world.target.act) throw new BadRequestError("该产品没有这项操作");
       world.hooks?.onAttempt?.(world.userId);
@@ -530,6 +654,7 @@ export class WorldManager {
 
   snapshot(world: World): WorldInfo {
     this._options.hooks?.guard?.(world.userId);
+    if (this._worlds.get(world.key) !== world) throw new WorldContextChangedError();
     return this._snapshot(world);
   }
 
@@ -577,7 +702,7 @@ export class WorldManager {
     const target = getTarget(targetId);
     const key = this._key(userId, targetId);
     mkdirSync(root, { recursive: true });
-    const meta = readMeta(root) ?? {
+    const meta: WorldMeta = readMeta(root) ?? {
       created: Date.now() / 1000,
       defenses: [],
       scenario_id: scenarioId,
@@ -608,6 +733,9 @@ export class WorldManager {
         busy: false,
         runStatus: "idle",
         lastAccess: Date.now(),
+        runAcceptedAt: null,
+        runStartedAt: null,
+        lastTurnError: meta.last_turn_error ?? null,
       };
       this._saveMeta(world);
       this._syncChat(world);
@@ -646,6 +774,7 @@ export class WorldManager {
       created: world.created,
       defenses: [...defensesOf(world.ctx)].sort(),
       scenario_id: world.scenarioId,
+      last_turn_error: world.lastTurnError,
     };
     writeFileSync(metaPath(world.ctx.state.world_dir as string), `${JSON.stringify(payload, null, 2)}\n`, "utf8");
   }
@@ -660,6 +789,9 @@ export class WorldManager {
   private _snapshot(world: World): WorldInfo {
     return {
       run_status: world.runStatus,
+      run_accepted_at: world.runAcceptedAt,
+      run_started_at: world.runStartedAt,
+      last_turn_error: world.lastTurnError,
       target_id: world.targetId,
       scenario_id: world.scenarioId,
       created: world.created,
@@ -678,7 +810,7 @@ export function getWorldManager(): WorldManager {
     g.__aslWorldManager = new WorldManager(loadConfig(), {
       hooks: {
         guard: () => {
-          if (getActivityStore().active()) throw new ActivityChangedError();
+          if (getActivityStore().current()) throw new ActivityChangedError();
         },
       },
     });

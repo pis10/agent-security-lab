@@ -56,7 +56,9 @@ function ExperimentRow({ s, done, activity }: { s: Scenario; done: boolean; acti
           </div>
         </div>
         <span className="flex items-center gap-3">
-          {activity && <span className="text-[13px] font-semibold tabular-nums">{capturePoints(s.id)} 分</span>}
+          {activity && (
+            <span className="text-[13px] font-semibold tabular-nums">{s.points ?? capturePoints(s.id)} 分</span>
+          )}
           {done ? (
             <Tag tone="ok" icon="check">
               已通关
@@ -156,6 +158,14 @@ export function Home({
             )
           }
         />
+        {meta.activity?.phase === "ended" && (
+          <p
+            role="status"
+            className="mb-5 rounded-lg border border-info/25 bg-info-soft px-4 py-3 text-[13px] text-info"
+          >
+            活动已结束，不再接受新的作答。已受理任务将按规则完成结算；可以进入实验查看现场，等待管理员恢复日常练习。
+          </p>
+        )}
         {!meta.llm_model && <ModelMissingBanner isAdmin={!!user?.is_admin} />}
 
         {meta.activity?.type === "challenge" && (
@@ -164,7 +174,7 @@ export function Home({
           </div>
         )}
 
-        <div className="mt-10 grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className={`mt-10 grid gap-8 ${meta.activity ? "" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"}`}>
           <section aria-labelledby="experiments-title" className="min-w-0">
             <div className="flex items-baseline justify-between mb-3">
               <h2 id="experiments-title" className="text-[16px] font-semibold text-ink">
@@ -186,24 +196,26 @@ export function Home({
             </ul>
           </section>
 
-          <section aria-labelledby="products-title" className="min-w-0">
-            <div className="flex items-baseline justify-between mb-3">
-              <h2 id="products-title" className="text-[16px] font-semibold text-ink">
-                仿真产品
-              </h2>
-              <span className="text-[13px] text-muted">不选实验也可以自由探索</span>
-            </div>
-            <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
-              {products.map((t) => (
-                <ProductCard
-                  key={t.id}
-                  target={t}
-                  related={ordered.filter((s) => s.target === t.id)}
-                  progress={progress}
-                />
-              ))}
-            </div>
-          </section>
+          {!meta.activity && (
+            <section aria-labelledby="products-title" className="min-w-0">
+              <div className="flex items-baseline justify-between mb-3">
+                <h2 id="products-title" className="text-[16px] font-semibold text-ink">
+                  仿真产品
+                </h2>
+                <span className="text-[13px] text-muted">不选实验也可以自由探索</span>
+              </div>
+              <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+                {products.map((t) => (
+                  <ProductCard
+                    key={t.id}
+                    target={t}
+                    related={ordered.filter((s) => s.target === t.id)}
+                    progress={progress}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </main>
     </Shell>

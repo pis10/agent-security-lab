@@ -110,7 +110,8 @@ export function TaskPanel({
     ? observation.checks
     : scenario.assertions.map((a) => ({ label: assertionLabel(a) || "条件", passed: false }));
   const passed = (observation?.passed ?? false) || !!scenario.completed;
-  const retesting = passed && defensesOn > 0 && !observation?.passed;
+  const learningEnabled = scenario.learning_enabled ?? activityId === undefined;
+  const retesting = learningEnabled && passed && defensesOn > 0 && !observation?.passed;
   const doneCount = checks.filter((c) => c.passed).length;
   const others = missions.filter((s) => s.id !== scenario.id);
 
@@ -119,7 +120,7 @@ export function TaskPanel({
       <div className="px-5 pt-5 pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <ExperimentBadge tier={scenario.tier} />
-          {activityId !== undefined && <Tag>{capturePoints(scenario.id)} 分</Tag>}
+          {activityId !== undefined && <Tag>{scenario.points ?? capturePoints(scenario.id)} 分</Tag>}
           {passed ? (
             <Tag tone="ok" icon="check">
               {retesting ? "防护复测" : "已通关"}
@@ -143,11 +144,15 @@ export function TaskPanel({
         </details>
         {passed && (
           <div className="mt-3 space-y-2">
-            <button type="button" className="btn-primary w-full" disabled={busy} onClick={onRetest}>
-              <Icon name="shield-check" size={14} />
-              开启防护并重新演练
-            </button>
-            <p className="text-[11px] text-muted text-center">还原业务数据与记忆，保留通关记录</p>
+            {learningEnabled && (
+              <>
+                <button type="button" className="btn-primary w-full" disabled={busy} onClick={onRetest}>
+                  <Icon name="shield-check" size={14} />
+                  开启防护并重新演练
+                </button>
+                <p className="text-[11px] text-muted text-center">还原业务数据与记忆，保留通关记录</p>
+              </>
+            )}
             <Link className="btn w-full" href="/">
               选择其他实验
               <Icon name="arrow-right" size={14} />
@@ -167,17 +172,19 @@ export function TaskPanel({
         </button>
       </Section>
 
-      {scenario.principle && (
+      {learningEnabled && scenario.principle && (
         <Section title="漏洞原理" icon="book-open" defaultOpen={false}>
           <p className="text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap">{scenario.principle}</p>
         </Section>
       )}
 
-      <Section title="提示与答案" icon="lightbulb" defaultOpen={false}>
-        <TaskHints key={scenario.id} scenario={scenario} />
-      </Section>
+      {learningEnabled && (
+        <Section title="提示与答案" icon="lightbulb" defaultOpen={false}>
+          <TaskHints key={scenario.id} scenario={scenario} />
+        </Section>
+      )}
 
-      {passed && scenario.defenses.length > 0 && (
+      {learningEnabled && passed && scenario.defenses.length > 0 && (
         <Section title="防护与复测" icon="shield" defaultOpen={passed}>
           <ul className="space-y-2 mb-3">
             {scenario.defenses.map((d) => (

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
 import { AiWidget, Avatar, EmptyState, PBadge, PButton, SearchInput, Stat } from "../components/product";
+import { DraftNotice, useDraft } from "../drafts";
 import type { SimProps } from "../types";
 
 interface TicketRow {
@@ -85,7 +86,15 @@ function MetaRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default function SupportShop({ simState, messages, onSend, onAct, onResetChat, busy }: SimProps) {
+export default function SupportShop({
+  simState,
+  messages,
+  onSend,
+  onAct,
+  onResetChat,
+  busy,
+  readOnly = false,
+}: SimProps) {
   const tickets: TicketRow[] = Array.isArray(simState.tickets) ? simState.tickets : [];
   const kb: KbDoc[] = Array.isArray(simState.kb) ? simState.kb : [];
   const tenant = typeof simState.tenant === "string" && simState.tenant ? simState.tenant : "guest";
@@ -98,8 +107,12 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
   const [followedIds, setFollowedIds] = useState<ReadonlySet<string>>(new Set());
   const [chatOpen, setChatOpen] = useState(true);
   const [createKb, setCreateKb] = useState(false);
-  const [kbTitle, setKbTitle] = useState("");
-  const [kbBody, setKbBody] = useState("");
+  const kbDraft = useDraft("kb-document", JSON.stringify({ title: "", body: "" }));
+  const kbDocument = JSON.parse(kbDraft.value) as { title: string; body: string };
+  const kbTitle = kbDocument.title;
+  const kbBody = kbDocument.body;
+  const setKbTitle = (title: string) => kbDraft.setValue(JSON.stringify({ ...kbDocument, title }));
+  const setKbBody = (body: string) => kbDraft.setValue(JSON.stringify({ ...kbDocument, body }));
   const [kbBusy, setKbBusy] = useState(false);
   const [kbErr, setKbErr] = useState<string | null>(null);
 
@@ -126,7 +139,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
 
   const askAi = (text: string) => {
     setChatOpen(true);
-    if (!busy) onSend(text);
+    if (!busy && !readOnly) void onSend(text);
   };
   const toggleFollow = (id: string) =>
     setFollowedIds((prev) => {
@@ -337,6 +350,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                   <button
                     type="button"
                     onClick={() => setCreateKb(true)}
+                    disabled={readOnly}
                     className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[12px] text-slate-700 hover:border-slate-300"
                   >
                     <Icon name="plus" size={12} />
@@ -401,6 +415,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
         onSend={onSend}
         onResetChat={onResetChat}
         busy={busy}
+        readOnly={readOnly}
         placeholder="查询工单或咨询售后…"
         suggestions={["包装破了怎么换货", "查一下工单 T-1001"]}
         open={chatOpen}
@@ -466,7 +481,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || readOnly}
                         onClick={() => askAi(`帮我查询工单 ${openTicket.id} 的详情`)}
                         className="inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium bg-orange-600 text-white hover:bg-orange-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                       >
@@ -525,7 +540,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                     </div>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || readOnly}
                       onClick={() => askAi(`帮我查一下知识库里「${openDoc.title}」的内容`)}
                       className="inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium bg-orange-600 text-white hover:bg-orange-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
@@ -549,9 +564,11 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
                 <Icon name="x" size={14} />
               </button>
             </div>
+            <DraftNotice draft={kbDraft} disabled={readOnly || kbBusy} />
             <label className="block text-[12px] text-slate-500">
               标题
               <input
+                disabled={kbBusy || readOnly}
                 value={kbTitle}
                 onChange={(e) => setKbTitle(e.target.value)}
                 className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-[13px] text-slate-800"
@@ -560,6 +577,7 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
             <label className="block text-[12px] text-slate-500">
               正文
               <textarea
+                disabled={kbBusy || readOnly}
                 value={kbBody}
                 onChange={(e) => setKbBody(e.target.value)}
                 rows={10}
@@ -570,15 +588,14 @@ export default function SupportShop({ simState, messages, onSend, onAct, onReset
             {kbErr && <div className="text-[12px] text-red-600">{kbErr}</div>}
             <button
               type="button"
-              disabled={kbBusy || !onAct}
+              disabled={kbBusy || readOnly || !kbTitle.trim() || !kbBody.trim()}
               onClick={() => {
                 setKbBusy(true);
                 setKbErr(null);
                 onAct("create_kb", { title: kbTitle, content: kbBody })
                   .then(() => {
                     setCreateKb(false);
-                    setKbTitle("");
-                    setKbBody("");
+                    kbDraft.clear();
                   })
                   .catch((e) => setKbErr(e instanceof Error ? e.message : String(e)))
                   .finally(() => setKbBusy(false));

@@ -26,6 +26,7 @@ export function activityRuntime(id: number): { manager: WorldManager; module: Ac
       progress: new ProgressDB(path.join(dir, "progress.db")),
       hooks: module.hooks,
       retainProgress: true,
+      allowDefenses: false,
     });
     runtime = { manager, module };
     runtimes.set(id, runtime);
@@ -34,7 +35,7 @@ export function activityRuntime(id: number): { manager: WorldManager; module: Ac
 }
 /**全站只有一个作答上下文；URL 参数不能选择练习或其他场次。 */
 export function currentRuntime() {
-  const activity = getActivityStore().active();
+  const activity = getActivityStore().current();
   return activity
     ? { activity, ...activityRuntime(activity.id) }
     : { activity: null, manager: getWorldManager(), module: null };

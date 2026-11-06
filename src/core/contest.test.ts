@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import { activityPhase as contestPhase } from "../activities/catalog.ts";
-import { type ContestScore, leaderboardCsv, leaderboardRows } from "../activities/challenge/scoring.ts";
+import {
+  type ContestScore,
+  leaderboardCsv,
+  leaderboardRows,
+  type TurnTiming,
+} from "../activities/challenge/scoring.ts";
 import { ChallengeStore } from "../activities/challenge/store.ts";
 import { evaluate } from "./flags.ts";
 import { SettingsDB } from "./settings.ts";
@@ -80,6 +85,67 @@ test("同分按个人用时：晚参加但更快完成者优先，缺少起点�
     ]),
   );
   assert.equal(higher[0].user_id, 1);
+});
+
+test("同分用时扣除排队与无得分故障，区间裁剪到作答和得分边界并合并重叠", () => {
+  const turns: TurnTiming[] = [
+    { user_id: 1, accepted_at: 90, started_at: 120, finished_at: 130, infrastructure_failure: 0 },
+    { user_id: 1, accepted_at: 130, started_at: 140, finished_at: 170, infrastructure_failure: 1 },
+    { user_id: 1, accepted_at: 150, started_at: 160, finished_at: 180, infrastructure_failure: 1 },
+    { user_id: 1, accepted_at: 190, started_at: null, finished_at: 210, infrastructure_failure: 1 },
+    { user_id: 1, accepted_at: 220, started_at: 240, finished_at: 250, infrastructure_failure: 0 },
+    { user_id: 2, accepted_at: 100, started_at: 110, finished_at: 160, infrastructure_failure: 0 },
+  ];
+  const rows = leaderboardRows(
+    USERS,
+    [score(1, "ticket-idor", { captured_at: 200 }), score(2, "ticket-idor", { captured_at: 160 })],
+    new Map([
+      [1, 100],
+      [2, 100],
+    ]),
+    undefined,
+    turns,
+  );
+  assert.deepEqual(
+    rows.map((row) => row.user_id),
+    [1, 2],
+  );
+  assert.equal(rows[0].excluded_seconds, 80);
+  assert.equal(rows[0].elapsed_seconds, 20);
+  assert.equal(rows[1].excluded_seconds, 10);
+  assert.equal(rows[1].elapsed_seconds, 50);
+});
+
+test("场次分值持久冻结，后续默认分修改不重算已有场次", () => {
+  const file = path.join(mkdtempSync(path.join(root, "asl-contest-")), "progress.db");
+  const first = new ChallengeStore(file);
+  first.points(1, { "ticket-idor": 25 });
+  first.recordCapture(1, 1, "ticket-idor");
+  const capturedAt = first.scoresOf(1, 1)["ticket-idor"].captured_at;
+  const again = new ChallengeStore(file);
+  const points = again.points(1, { "ticket-idor": 999 });
+  assert.deepEqual(points, { "ticket-idor": 25 });
+  assert.equal(leaderboardRows(USERS, again.scores(1), again.starts(1), points)[0].score, 25);
+  assert.equal(again.scoresOf(1, 1)["ticket-idor"].captured_at, capturedAt);
+  assert.deepEqual(again.points(2, { "ticket-idor": 999 }), { "ticket-idor": 999 });
+});
+
+test("未完成排队记录没有终点时不扣时，已开始未完成只扣可证实的排队时间", () => {
+  const turns: TurnTiming[] = [
+    { user_id: 1, accepted_at: 100, started_at: null, finished_at: null, infrastructure_failure: 0 },
+    { user_id: 1, accepted_at: 120, started_at: 130, finished_at: 140, infrastructure_failure: 0 },
+    { user_id: 1, accepted_at: 170, started_at: 180, finished_at: null, infrastructure_failure: 0 },
+    { user_id: 1, accepted_at: 200, started_at: null, finished_at: null, infrastructure_failure: 1 },
+  ];
+  const [row] = leaderboardRows(
+    USERS,
+    [score(1, "ticket-idor", { captured_at: 300 })],
+    new Map([[1, 100]]),
+    undefined,
+    turns,
+  );
+  assert.equal(row.excluded_seconds, 20);
+  assert.equal(row.elapsed_seconds, 180);
 });
 
 test("榜单只使用账号，CSV 不执行字段中的公式", () => {

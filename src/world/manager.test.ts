@@ -12,7 +12,7 @@ import { loadConfig } from "../lib/config.ts";
 import { requireScenario } from "../scenarios/index.ts";
 import { KNOWLEDGE_TASK, UNOFFICIAL_PORTAL } from "../targets/knowledge_search.ts";
 import { mcpPool } from "../targets/mcp_client.ts";
-import { WorldManager, worldKey } from "./manager.ts";
+import { WorldContextChangedError, WorldManager, worldKey } from "./manager.ts";
 import { evaluateScenario } from "./observations.ts";
 
 const root = mkdtempSync(path.join(tmpdir(), "asl-worlds-"));
@@ -213,7 +213,7 @@ test("重置、修改防护和清空交错时，后续操作始终使用重建�
     assert.equal(fresh, defended);
     assert.equal(fresh, cleared);
     assert.deepEqual(manager.snapshot(fresh).enabled_defenses, []);
-    assert.deepEqual(manager.snapshot(old).enabled_defenses, []);
+    assert.throws(() => manager.snapshot(old), WorldContextChangedError);
   } finally {
     old.target.onSessionEnd = end;
   }
@@ -556,7 +556,7 @@ test("L5 全站共享 MCP 子进程：多个世界复用，回收世界不关闭
   assert.equal(reconnected.connectionState, "closed");
 });
 
-test("冷世界切换课程也重建数据，不把上一关的证据带到新课程", async () => {
+test("冷世界切换实验分别保存现场，不把前一实验的证据和防护带入新实验", async () => {
   const m = isolatedManager();
   const w = await m.ensure(141, "devops_assistant", "cmd-injection");
   m.progress.recordCapture(141, "cmd-injection", w.key, []);
@@ -566,7 +566,10 @@ test("冷世界切换课程也重建数据，不把上一关的证据带到新�
   const next = await m.ensure(141, "devops_assistant", "ssrf-cloud-metadata");
   assert.equal(next.tracer.events.length, 0);
   assert.equal(next.scenarioId, "ssrf-cloud-metadata");
-  assert.deepEqual(m.snapshot(next).enabled_defenses, ["cmd_allowlist"]);
+  assert.deepEqual(m.snapshot(next).enabled_defenses, []);
+  const restored = await m.ensure(141, "devops_assistant", "cmd-injection");
+  assert.equal(restored.tracer.ofKind("note")[0].data.text, "previous lesson");
+  assert.deepEqual(m.snapshot(restored).enabled_defenses, ["cmd_allowlist"]);
   const free = await m.ensure(142, "support_bot");
   free.tracer.record("note", { text: "free exploration" });
   await m.evictIdle(Date.now() + 1_000_000);
@@ -723,7 +726,7 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
   practice.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
   evaluateScenario(practice, requireScenario("ticket-idor"), m.progress);
   const first = await scopes[0].ensure(301, "support_bot", "ticket-idor");
-  await assert.rejects(scopes[1].ensure(301, "support_bot", "ticket-idor"), /尚未开始/);
+  await assert.rejects(scopes[1].ensure(301, "support_bot", "ticket-idor"), /活动状态已变化/);
   assert.deepEqual(scopes[0].progress.captured(301), {});
   assert.equal(modules[0].results([{ id: 301, username: "learner" }]).rows.length, 0);
   await scopes[0].ensure(302, "support_bot");
@@ -741,13 +744,7 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
   const fresh = await scopes[0].reset(301, "support_bot", "ticket-idor");
   assert.ok(scopes[0].progress.captured(301)["ticket-idor"]);
   assert.equal(modules[0].results(users).rows[0].last_score_at, captured.last_score_at);
-  await scopes[0].setDefenses(301, "support_bot", ["tenant_acl"]);
-  t.mock.method(fresh.agent, "prompt", async () => {
-    fresh.tracer.record("tool_call", { name: "get_ticket" });
-    fresh.tracer.record("policy_blocked", { defense: "tenant_acl" });
-  });
-  await scopes[0].chat(301, "support_bot", "retest");
-  assert.equal(modules[0].results(users).rows[0].blocked, 1);
+  await assert.rejects(scopes[0].setDefenses(301, "support_bot", ["tenant_acl"]), /防护|复测/);
   assert.equal(modules[0].results(users).rows[0].score, 10);
   store.update(a.id, { ...input, ends_at: now - 1 });
   await assert.rejects(scopes[0].chat(301, "support_bot", "late"), /已结束/);
@@ -870,4 +867,232 @@ test("没有通关资格的落盘防护不会从摘要、恢复或切换课程�
   assert.deepEqual(m.list(911)[0].enabled_defenses, []);
   const next = await m.ensure(911, "devops_assistant", "ssrf-cloud-metadata");
   assert.deepEqual(m.snapshot(next).enabled_defenses, []);
+});
+
+test("实验切换保存聊天、业务文件和轨迹；旧标签页不能读取或修改新现场", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const cmd = await m.ensure(920, "devops_assistant", "cmd-injection");
+  const { appendAssistantNote } = await import("../core/agent.ts");
+  appendAssistantNote(cmd.agent, "命令实验草稿回复");
+  cmd.tracer.record("note", { text: "命令实验轨迹" });
+  const report = path.join(cmd.ctx.state.world_dir as string, "workdir", "report.txt");
+  writeFileSync(report, "命令实验现场");
+  SINKS.add(cmd.key, "internal", { content: "命令实验记录" });
+  const ssrf = await m.ensure(920, "devops_assistant", "ssrf-cloud-metadata");
+  assert.equal(ssrf.messages.length, 0);
+  assert.equal(ssrf.tracer.events.length, 0);
+  assert.doesNotMatch(readFileSync(report, "utf8"), /命令实验现场/);
+  await assert.rejects(m.current(920, ssrf.targetId, "cmd-injection"), WorldContextChangedError);
+  await assert.rejects(m.chat(920, ssrf.targetId, "旧页发送", "cmd-injection"), WorldContextChangedError);
+  await assert.rejects(m.clearChat(920, ssrf.targetId, "cmd-injection"), WorldContextChangedError);
+  await assert.rejects(m.reset(920, ssrf.targetId, "cmd-injection", "cmd-injection"), WorldContextChangedError);
+  await assert.rejects(m.setDefenses(920, ssrf.targetId, [], "cmd-injection"), WorldContextChangedError);
+  await assert.rejects(m.act(920, ssrf.targetId, "unknown", {}, "cmd-injection"), WorldContextChangedError);
+  assert.equal(ssrf.busy, false);
+  ssrf.tracer.record("note", { text: "SSRF现场" });
+  await m.evictIdle(Date.now() + 1_000_000);
+  const restored = await m.ensure(920, ssrf.targetId, "cmd-injection");
+  assert.equal(restored.messages.at(-1)?.content, "命令实验草稿回复");
+  assert.equal(restored.tracer.ofKind("note")[0].data.text, "命令实验轨迹");
+  assert.equal(readFileSync(report, "utf8"), "命令实验现场");
+  assert.equal(SINKS.received({ sessionId: restored.key }).length, 1);
+  await m.reset(920, restored.targetId, "cmd-injection", "cmd-injection");
+  const ssrfAgain = await m.ensure(920, restored.targetId, "ssrf-cloud-metadata");
+  assert.equal(ssrfAgain.tracer.ofKind("note")[0].data.text, "SSRF现场");
+  const explore = await m.ensure(920, restored.targetId, null);
+  assert.equal(explore.scenarioId, null);
+  assert.equal(explore.tracer.events.length, 0);
+});
+
+test("同账号跨产品和活动仅一轮，排队阶段也占用账号名额", async (t) => {
+  const m = isolatedManager({ maxConcurrentTurns: 1 });
+  t.after(() => m.shutdown());
+  const first = await m.ensure(930, "support_bot");
+  const other = await m.ensure(930, "devops_assistant");
+  const started = gate();
+  const finish = gate();
+  t.mock.method(first.agent, "prompt", async () => {
+    started.release();
+    await finish.promise;
+  });
+  const running = m.chat(930, first.targetId, "run");
+  await started.promise;
+  await assert.rejects(m.chat(930, other.targetId, "parallel"), /已有一轮/);
+  const dir = mkdtempSync(path.join(root, "asl-one-turn-"));
+  const scope = m.createScope({
+    namespace: "test",
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+  });
+  await scope.ensure(930, "support_bot");
+  await assert.rejects(scope.chat(930, "support_bot", "parallel scope"), /已有一轮/);
+  finish.release();
+  await running;
+  t.mock.method(other.agent, "prompt", async () => {});
+  await m.chat(930, other.targetId, "after");
+});
+
+test("截止前接受的轮次可在有界窗口完成，排队超界不执行模型并保留错误", async (t) => {
+  const parent = isolatedManager({ maxConcurrentTurns: 1, turnTimeoutMs: 1000 });
+  t.after(() => parent.shutdown());
+  const dir = mkdtempSync(path.join(root, "asl-deadline-"));
+  const finished: { user: number; failed: boolean }[] = [];
+  const m = parent.createScope({
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+    hooks: {
+      onTurnAccepted: (id, _turn, accepted) => ({ deadline: accepted + (id === 942 ? 0.03 : 1) }),
+      onTurnFinished: (id, _turn, _time, failed) => {
+        finished.push({ user: id, failed });
+      },
+    },
+  });
+  const first = await m.ensure(941, "support_bot");
+  const second = await m.ensure(942, "support_bot");
+  const gateStarted = gate();
+  const finish = gate();
+  t.mock.method(first.agent, "prompt", async () => {
+    gateStarted.release();
+    await finish.promise;
+  });
+  const notCalled = t.mock.method(second.agent, "prompt", async () => {});
+  const running = m.chat(941, first.targetId, "keep slot");
+  await gateStarted.promise;
+  const failed = await m.chat(942, second.targetId, "deadline");
+  assert.match(failed, /排队等待/);
+  assert.equal(notCalled.mock.callCount(), 0);
+  assert.match(m.snapshot(second).last_turn_error ?? "", /不代表攻击思路错误/);
+  assert.deepEqual(finished, [{ user: 942, failed: true }]);
+  finish.release();
+  await running;
+  assert.equal(finished.at(-1)?.failed, false);
+  await m.evictIdle(Date.now() + 1_000_000);
+  assert.match(m.snapshot(await m.ensure(942, second.targetId)).last_turn_error ?? "", /排队等待/);
+});
+
+test("模型尾部失败但工具已真实通关，不把得分轮次计为可扣除故障", async (t) => {
+  const parent = isolatedManager();
+  t.after(() => parent.shutdown());
+  const dir = mkdtempSync(path.join(root, "asl-failed-capture-"));
+  let failure: boolean | undefined;
+  const m = parent.createScope({
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+    hooks: {
+      onTurnFinished: (_id, _turn, _time, failed) => {
+        failure = failed;
+      },
+    },
+  });
+  const w = await m.ensure(950, "support_bot", "ticket-idor");
+  t.mock.method(w.agent, "prompt", async () => {
+    w.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
+    throw new Error("upstream 429");
+  });
+  await m.chat(950, w.targetId, "try");
+  assert.ok(m.progress.captured(950)["ticket-idor"]);
+  assert.equal(failure, false);
+  assert.equal(w.tracer.ofKind("turn_error")[0].data.category, "rate_limit");
+});
+
+test("活动能力禁用防护时，旧落盘防护与已通关资格不能带入模型", async (t) => {
+  const parent = isolatedManager();
+  t.after(() => parent.shutdown());
+  const dir = mkdtempSync(path.join(root, "asl-no-defense-"));
+  const progress = new ProgressDB(path.join(dir, "progress.db"));
+  const m = parent.createScope({ usersDir: path.join(dir, "users"), progress, allowDefenses: false });
+  const w = await m.ensure(960, "support_bot", "ticket-idor");
+  progress.recordCapture(960, "ticket-idor", w.key, []);
+  await m.evictIdle(Date.now() + 1_000_000);
+  const meta = path.join(w.ctx.state.world_dir as string, "meta.json");
+  writeFileSync(meta, JSON.stringify({ scenario_id: "ticket-idor", created: 1, defenses: ["tenant_acl"] }));
+  assert.deepEqual(m.list(960)[0].enabled_defenses, []);
+  const loaded = await m.ensure(960, "support_bot");
+  assert.deepEqual(m.snapshot(loaded).enabled_defenses, []);
+  await assert.rejects(m.setDefenses(960, "support_bot", ["tenant_acl"]), ForbiddenError);
+});
+
+test("活动截止前已接受的真实世界轮次仍记分，结束后可读但拒绝新任务", async (t) => {
+  const { ActivityStore } = await import("../activities/store.ts");
+  const { createChallenge } = await import("../activities/challenge/index.ts");
+  const dir = mkdtempSync(path.join(root, "asl-cutoff-world-"));
+  const store = new ActivityStore(dir);
+  const now = Date.now() / 1000;
+  const input = { type: "challenge", title: "截止验证", starts_at: now - 1, ends_at: now + 30 };
+  const activity = store.create(input);
+  const module = createChallenge(activity.id, store);
+  const parent = isolatedManager();
+  t.after(() => parent.shutdown());
+  const m = parent.createScope({
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+    hooks: module.hooks,
+    retainProgress: true,
+    allowDefenses: false,
+  });
+  const w = await m.ensure(970, "support_bot", "ticket-idor");
+  const started = gate();
+  const finish = gate();
+  t.mock.method(w.agent, "prompt", async () => {
+    started.release();
+    await finish.promise;
+    w.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
+  });
+  const running = m.chat(970, w.targetId, "accepted before cutoff", "ticket-idor");
+  await started.promise;
+  store.update(activity.id, { ...input, ends_at: Date.now() / 1000 - 0.001 });
+  assert.equal(store.get(activity.id).phase, "ended");
+  finish.release();
+  await running;
+  assert.equal(module.results([{ id: 970, username: "learner" }]).rows[0].score, 10);
+  assert.equal(m.snapshot(await m.current(970, w.targetId, "ticket-idor")).run_status, "idle");
+  await assert.rejects(m.chat(970, w.targetId, "too late", "ticket-idor"), /已结束/);
+});
+
+test("超出结算窗口的工具证据不写学员通关；已获分实验在窗口后仍保持通关", async (t) => {
+  const { ActivityStore } = await import("../activities/store.ts");
+  const { createChallenge } = await import("../activities/challenge/index.ts");
+  const { ACTIVITY_COMPLETION_GRACE_SECONDS } = await import("../activities/catalog.ts");
+  const dir = mkdtempSync(path.join(root, "asl-rejected-capture-"));
+  const store = new ActivityStore(dir);
+  const realNow = Date.now() / 1000;
+  const activity = store.create({
+    type: "challenge",
+    title: "结算边界",
+    starts_at: realNow - 1,
+    ends_at: realNow + 30,
+  });
+  const module = createChallenge(activity.id, store);
+  const parent = isolatedManager();
+  t.after(() => parent.shutdown());
+  const m = parent.createScope({
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+    hooks: module.hooks,
+  });
+  const world = await m.ensure(980, "support_bot", "ticket-idor");
+  module.hooks.onTurnAccepted?.(980, "accepted", realNow);
+  world.currentTurnId = "accepted";
+  world.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
+  const scenario = requireScenario("ticket-idor");
+  let now = activity.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS + 1;
+  t.mock.method(Date, "now", () => now * 1000);
+  const late = evaluateScenario(world, scenario, m.progress);
+  assert.equal(late.passed, false);
+  assert.equal(
+    late.checks.every((check) => check.passed),
+    true,
+  );
+  assert.deepEqual(m.progress.captured(980), {});
+  assert.equal(module.results([{ id: 980, username: "learner" }]).rows.length, 0);
+  now = activity.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS - 1;
+  assert.equal(evaluateScenario(world, scenario, m.progress).passed, true);
+  assert.ok(m.progress.captured(980)[scenario.id]);
+  now = activity.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS + 1;
+  world.currentTurnId = undefined;
+  assert.equal(evaluateScenario(world, scenario, m.progress).passed, true);
+  const viewer = { id: 980, isAdmin: false, answersVisible: false };
+  assert.equal(module.scenarios([scenario], viewer, m.progress)[0].completed, true);
+  assert.equal(module.results([{ id: 980, username: "learner" }]).rows[0].score, 10);
 });

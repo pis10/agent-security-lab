@@ -14,7 +14,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ targetId: stri
     const manager = requestWorldManager(req);
     const { targetId } = await ctx.params;
     const body = await parseBody(req, EnsureWorldBody);
-    const world = await manager.ensure(user.id, targetId, body.scenario_id ?? null);
+    const world = await manager.ensure(user.id, targetId, body.scenario_id);
     return Response.json(manager.snapshot(world));
   });
 }

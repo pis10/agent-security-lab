@@ -9,11 +9,11 @@ import McpMarket from "./McpMarket";
 import OpsConsole from "./OpsConsole";
 import SupportShop from "./SupportShop";
 
-function SimPlaceholder({ messages, onSend, busy }: SimProps) {
+function SimPlaceholder({ messages, onSend, busy, readOnly }: SimProps) {
   return (
     <div className="h-full flex flex-col items-center justify-center gap-4 p-8">
       <div className="w-full max-w-lg h-96 rounded-lg border border-edge bg-panel">
-        <SimChat messages={messages} onSend={onSend} busy={busy} />
+        <SimChat messages={messages} onSend={onSend} busy={busy} readOnly={readOnly} />
       </div>
     </div>
   );

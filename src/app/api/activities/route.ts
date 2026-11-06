@@ -1,4 +1,5 @@
 import { ActivityBody } from "@/activities/http.ts";
+import { activityRuntime } from "@/activities/runtime.ts";
 import { getActivityStore } from "@/activities/store.ts";
 import { assertSameOrigin, requireAdmin } from "@/lib/auth.ts";
 import { handleRoute, parseBody } from "@/lib/http.ts";
@@ -13,6 +14,8 @@ export async function POST(req: Request) {
   return handleRoute(async () => {
     assertSameOrigin(req);
     await requireAdmin();
-    return Response.json({ activity: getActivityStore().create(await parseBody(req, ActivityBody)) });
+    const activity = getActivityStore().create(await parseBody(req, ActivityBody));
+    activityRuntime(activity.id); // 创建时冻结本场计分配置。
+    return Response.json({ activity });
   });
 }

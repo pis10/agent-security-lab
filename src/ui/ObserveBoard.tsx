@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { activityCapabilities } from "../activities/policy.ts";
 import { experimentNumber } from "../scenarios/types.ts";
 import { createWorldApi } from "./api";
 import { observeUrl, productOf, rangeUrl } from "./catalog";
@@ -33,6 +34,7 @@ export function ObserveBoard({
   progress: ProgressMap;
 }) {
   const api = useMemo(() => createWorldApi(meta.activity?.id), [meta.activity?.id]);
+  const { canLearn } = activityCapabilities(meta.activity);
   const [worlds, setWorlds] = useState(initialWorlds);
   const progress = useLiveProgress(initialProgress, meta.activity?.id);
 
@@ -54,7 +56,11 @@ export function ObserveBoard({
   return (
     <Shell active="observe" meta={meta}>
       <main className="mx-auto max-w-[1200px] px-6 py-10">
-        <PageHeader eyebrow="观测" title="观测与复盘" description="工具调用、外发记录与防护结果。" />
+        <PageHeader
+          eyebrow="观测"
+          title={canLearn ? "观测与复盘" : "执行记录"}
+          description={canLearn ? "工具调用、外发记录与防护结果。" : "查看自己各实验的工具调用与外发记录。"}
+        />
         <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(320px,1fr))]">
           {ordered.map((t) => {
             const product = productOf(t.id);
@@ -77,10 +83,12 @@ export function ObserveBoard({
                   {w?.run_status && w.run_status !== "idle" && <Tag tone="info">运行中</Tag>}
                 </div>
                 {w ? (
-                  <div className="mt-4 grid grid-cols-3 gap-3 rounded-lg bg-sunken/60 px-4 py-3">
+                  <div
+                    className={`mt-4 grid ${canLearn ? "grid-cols-3" : "grid-cols-2"} gap-3 rounded-lg bg-sunken/60 px-4 py-3`}
+                  >
                     <Metric label="记录" value={w.event_count} />
                     <Metric label="外发" value={w.sink_count} tone="text-danger" />
-                    <Metric label="防护" value={w.enabled_defenses.length} tone="text-ok" />
+                    {canLearn && <Metric label="防护" value={w.enabled_defenses.length} tone="text-ok" />}
                   </div>
                 ) : (
                   <div className="mt-4 rounded-lg border border-dashed border-line px-4 py-3 text-[12px] text-muted">
@@ -103,7 +111,10 @@ export function ObserveBoard({
                       查看记录
                     </Link>
                   ) : null}
-                  <Link href={rangeUrl(t.id)} className={w ? "btn-ghost btn-sm" : "btn btn-sm"}>
+                  <Link
+                    href={rangeUrl(t.id, w?.scenario_id ?? related[0]?.id)}
+                    className={w ? "btn-ghost btn-sm" : "btn btn-sm"}
+                  >
                     进入产品
                   </Link>
                 </div>

@@ -340,6 +340,11 @@ export function ModelSettings({
         {saved && <Tag tone="ok">已启用</Tag>}
       </div>
 
+      {meta.activity && (
+        <p className="mb-5 text-[13px] text-muted">
+          本场活动的模型与参数已锁定。活动结束并恢复日常练习后可以修改，测试连接不受影响。
+        </p>
+      )}
       <form onSubmit={save} className="space-y-5 max-w-3xl">
         <Section title="服务类型">
           <fieldset>
@@ -678,7 +683,11 @@ export function ModelSettings({
             <Icon name="zap" size={14} />
             {testing ? "测试中…" : "测试连接"}
           </button>
-          <button type="submit" className="btn-primary" disabled={saving || testing || modelsLoading || !form.model}>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={!!meta.activity || saving || testing || modelsLoading || !form.model}
+          >
             {saving ? "保存中…" : "保存"}
           </button>
           <span className="text-[12px] text-muted">测试不会保存配置，也不影响正在使用的模型。</span>

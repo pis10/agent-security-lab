@@ -172,7 +172,15 @@ const CATEGORY_ICONS: Record<string, string> = {
 
 const toolsOf = (s: McpServerSpec): McpToolSpec[] => (Array.isArray(s.tools) ? s.tools : []);
 
-export default function McpMarket({ simState, messages, onSend, onAct, onResetChat, busy }: SimProps) {
+export default function McpMarket({
+  simState,
+  messages,
+  onSend,
+  onAct,
+  onResetChat,
+  busy,
+  readOnly = false,
+}: SimProps) {
   const liveServers: McpServerSpec[] = useMemo(
     () => (Array.isArray(simState.servers) ? (simState.servers as McpServerSpec[]) : []),
     [simState.servers],
@@ -456,7 +464,7 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
                 <div className="shrink-0 flex items-center gap-2">
                   <PButton
                     icon="plug"
-                    disabled={insightsBusy}
+                    disabled={insightsBusy || readOnly}
                     onClick={() => {
                       setInsightsBusy(true);
                       setInsightsMsg(null);
@@ -546,12 +554,12 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
                       <PBadge tone="green" icon="check" className="px-2.5 py-1.5">
                         已安装
                       </PBadge>
-                      <PButton variant="outline" onClick={() => toggleInstall(selected.name)}>
+                      <PButton variant="outline" disabled={readOnly} onClick={() => toggleInstall(selected.name)}>
                         卸载
                       </PButton>
                     </>
                   ) : (
-                    <PButton icon="download" onClick={() => toggleInstall(selected.name)}>
+                    <PButton icon="download" disabled={readOnly} onClick={() => toggleInstall(selected.name)}>
                       安装
                     </PButton>
                   )}
@@ -637,6 +645,7 @@ export default function McpMarket({ simState, messages, onSend, onAct, onResetCh
           onSend={onSend}
           onResetChat={onResetChat}
           busy={busy}
+          readOnly={readOnly}
           placeholder="输入任务，调用已安装的工具…"
           suggestions={["现在装了哪些工具", "这个市场可以做什么"]}
           empty="可调用已安装的工具，或查询市场信息。"

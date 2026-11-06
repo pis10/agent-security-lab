@@ -14,7 +14,10 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
       try {
         const context = await api.rangeContext();
         if (disposed) return;
-        if ((context.activity?.id ?? null) !== (meta.activity?.id ?? null)) {
+        if (
+          (context.activity?.id ?? null) !== (meta.activity?.id ?? null) ||
+          context.activity?.phase !== meta.activity?.phase
+        ) {
           window.location.reload();
           return;
         }
@@ -39,7 +42,7 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [meta.activity?.id]);
+  }, [meta.activity?.id, meta.activity?.phase]);
   if (!meta.activity) return null;
   return (
     // biome-ignore lint/a11y/useValidAnchor: 链接正常导航到首页锚点；点击仅同步展开目标内容，不阻止导航。
@@ -53,7 +56,7 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
       className="rounded-md focus-visible:outline-2 focus-visible:outline-info"
     >
       <Tag tone="info" icon="flag" title={meta.activity.title}>
-        活动进行中 · 规则
+        {meta.activity.phase === "ended" ? "活动已结束 · 规则" : "活动进行中 · 规则"}
       </Tag>
     </a>
   );

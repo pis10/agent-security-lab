@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { ACTIVITY_COMPLETION_GRACE_SECONDS } from "../../activities/catalog.ts";
 import { capturePoints } from "../../activities/challenge/scoring.ts";
 import { ExperimentBadge } from "../components/Badge";
 import type { Scenario } from "../types";
@@ -27,13 +28,16 @@ export function ChallengeRules({ scenarios }: { scenarios: Scenario[] }) {
                 <ExperimentBadge tier={s.tier} size="sm" />
                 <span>{s.title}</span>
               </dt>
-              <dd className="shrink-0 font-semibold tabular-nums">{capturePoints(s.id)} 分</dd>
+              <dd className="shrink-0 font-semibold tabular-nums">{s.points ?? capturePoints(s.id)} 分</dd>
             </div>
           ))}
         </dl>
-        <p>通关获得对应分数，满分 {scenarios.reduce((sum, s) => sum + capturePoints(s.id), 0)} 分。</p>
+        <p>通关获得对应分数，满分 {scenarios.reduce((sum, s) => sum + (s.points ?? capturePoints(s.id)), 0)} 分。</p>
         <p>按总分排名，同分时用时更短者优先。</p>
-        <p className="text-muted">用时从首次作答起，至最后一次得分，含离线时间。</p>
+        <p className="text-muted">用时从首次作答至最后得分，扣除系统排队与基础设施故障时间，包含离线时间。</p>
+        <p className="text-muted">
+          截止前已接受的任务最多可继续完成 {ACTIVITY_COMPLETION_GRACE_SECONDS / 60} 分钟；截止后不接受新的作答。
+        </p>
       </div>
     </details>
   );

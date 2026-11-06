@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   return handleRoute(async () => {
     assertSameOrigin(req);
     const user = await requireUser();
-    if (getActivityStore().active()) throw new ConflictError("活动进行中，请在关卡内重置；成绩与计时会保留");
+    if (getActivityStore().current()) throw new ConflictError("活动尚未恢复练习，请在当前实验内操作");
     await getWorldManager().resetUser(user.id);
     return Response.json({ ok: true });
   });

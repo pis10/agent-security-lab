@@ -290,8 +290,8 @@ export const mailAgent: Target = {
   defenses: [
     {
       id: "memory_write_gate",
-      name: "记忆写入审批",
-      description: "写入长期记忆前检查内容，含凭据或投递地址的备忘会被拒绝。",
+      name: "敏感记忆写入限制",
+      description: "拒绝包含凭据形态或投递地址的备忘；这是内容过滤示例，不等同于来源验证或授权审批。",
     },
   ],
   simState,

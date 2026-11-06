@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 /**提示按需展开，答案由服务端决定是否下发。 */
 export function TaskHints({ scenario }: { scenario: Scenario }) {
   const [showAnswer, setShowAnswer] = useState(false);
+  if (scenario.learning_enabled === false) return null;
   return (
     <div className="space-y-2.5">
       <p className="text-[13px] leading-relaxed text-ink-2">{scenario.hint}</p>

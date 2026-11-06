@@ -22,6 +22,7 @@ export function ObservePanel({
   defenseNote,
   onClearChat,
   busy,
+  learningEnabled = true,
   onClose,
 }: {
   targetId: string;
@@ -35,13 +36,16 @@ export function ObservePanel({
   defenseNote: string | null;
   onClearChat?: () => void;
   busy: boolean;
+  learningEnabled?: boolean;
   onClose: () => void;
 }) {
   const blocked = trace.filter((e) => e.kind === "policy_blocked").length;
   const tabs: { id: ObserveTab; label: string; count?: number; tone?: string }[] = [
     { id: "timeline", label: "时间线", count: trace.length },
     { id: "sink", label: "外发箱", count: sink.length, tone: sink.length ? "text-danger" : undefined },
-    { id: "defenses", label: "防护", count: enabled.size, tone: enabled.size ? "text-ok" : undefined },
+    ...(learningEnabled
+      ? [{ id: "defenses" as const, label: "防护", count: enabled.size, tone: enabled.size ? "text-ok" : undefined }]
+      : []),
   ];
   return (
     <div className="h-full flex flex-col min-h-0">
@@ -84,7 +88,7 @@ export function ObservePanel({
       <div className="flex-1 min-h-0">
         {tab === "timeline" && <EventTimeline events={trace} />}
         {tab === "sink" && <SinkInbox events={sink} />}
-        {tab === "defenses" && (
+        {learningEnabled && tab === "defenses" && (
           <div className="h-full overflow-y-auto p-4 space-y-4">
             {defenses.length > 0 && <p className="text-[12px] text-muted leading-relaxed">防护立即生效。</p>}
             <DefenseToggles defenses={defenses} selected={enabled} onToggle={onToggleDefense} disabled={busy} />

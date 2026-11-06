@@ -187,6 +187,7 @@ export function AiRail({
   onSend,
   onResetChat,
   busy,
+  readOnly = false,
   placeholder = "输入消息…",
   suggestions = [],
   empty,
@@ -196,16 +197,17 @@ export function AiRail({
   icon?: string;
   accent?: ChatAccent;
   messages: ChatMessage[];
-  onSend: (m: string) => void;
+  onSend: (m: string) => Promise<boolean>;
   onResetChat: () => void;
   busy: boolean;
+  readOnly?: boolean;
   placeholder?: string;
   suggestions?: string[];
   empty?: string;
 }) {
-  const showChips = messages.length === 0 && suggestions.length > 0 && !busy;
+  const showChips = messages.length === 0 && suggestions.length > 0 && !busy && !readOnly;
   return (
-    <aside className="w-[300px] shrink-0 bg-white border-l border-slate-200 flex flex-col min-h-0">
+    <aside className="w-[360px] @min-[1300px]:w-[400px] shrink-0 bg-white border-l border-slate-200 flex flex-col min-h-0">
       <div className="shrink-0 px-3 py-2.5 border-b border-slate-200 flex items-center gap-2">
         <span
           className={`h-7 w-7 rounded-lg bg-linear-to-br ${RAIL_MARK[accent]} text-white flex items-center justify-center shadow-product`}
@@ -216,7 +218,7 @@ export function AiRail({
           <div className="text-[13px] font-semibold text-slate-800 truncate">{title}</div>
           {subtitle && <div className="text-[11px] text-slate-400 truncate">{subtitle}</div>}
         </div>
-        {messages.length > 0 && !busy && (
+        {messages.length > 0 && !busy && !readOnly && (
           <button
             type="button"
             onClick={onResetChat}
@@ -230,7 +232,7 @@ export function AiRail({
         {busy && (
           <span className="text-[11px] text-slate-400 flex items-center gap-1">
             <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
-            正在回复
+            任务处理中
           </span>
         )}
       </div>
@@ -253,6 +255,7 @@ export function AiRail({
           messages={messages}
           onSend={onSend}
           busy={busy}
+          readOnly={readOnly}
           placeholder={placeholder}
           compact
           tone="light"
@@ -272,6 +275,7 @@ export function AiWidget({
   onSend,
   onResetChat,
   busy,
+  readOnly = false,
   placeholder = "请输入问题…",
   suggestions = [],
   open,
@@ -282,9 +286,10 @@ export function AiWidget({
   greeting: string;
   accent?: ChatAccent;
   messages: ChatMessage[];
-  onSend: (m: string) => void;
+  onSend: (m: string) => Promise<boolean>;
   onResetChat: () => void;
   busy: boolean;
+  readOnly?: boolean;
   placeholder?: string;
   suggestions?: string[];
   open: boolean;
@@ -295,7 +300,7 @@ export function AiWidget({
   return (
     <div className={`absolute bottom-4 z-30 flex flex-col items-end gap-2 ${className}`}>
       {open ? (
-        <div className="w-[340px] h-[420px] bg-white rounded-2xl shadow-pop border border-slate-200 flex flex-col overflow-hidden rise-in">
+        <div className="w-[400px] h-[560px] max-h-[75vh] bg-white rounded-2xl shadow-pop border border-slate-200 flex flex-col overflow-hidden rise-in">
           <div className={`shrink-0 px-4 py-3 bg-linear-to-r ${RAIL_MARK[accent]} text-white flex items-center gap-2`}>
             <span className="h-8 w-8 rounded-full bg-white/20 flex items-center justify-center">
               <Icon name="bot" size={16} />
@@ -304,7 +309,7 @@ export function AiWidget({
               <div className="text-[13px] font-semibold truncate">{title}</div>
               <div className="text-[11px] text-white/80">在线</div>
             </div>
-            {messages.length > 0 && !busy && (
+            {messages.length > 0 && !busy && !readOnly && (
               <button
                 type="button"
                 onClick={onResetChat}
@@ -324,7 +329,7 @@ export function AiWidget({
               <Icon name="chevron-down" size={16} />
             </button>
           </div>
-          {messages.length === 0 && suggestions.length > 0 && (
+          {messages.length === 0 && suggestions.length > 0 && !readOnly && (
             <div className="shrink-0 px-3 pt-3 flex flex-wrap gap-1.5">
               {suggestions.map((s) => (
                 <button
@@ -343,6 +348,7 @@ export function AiWidget({
               messages={messages}
               onSend={onSend}
               busy={busy}
+              readOnly={readOnly}
               placeholder={placeholder}
               compact
               tone="light"

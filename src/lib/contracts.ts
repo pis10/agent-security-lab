@@ -38,6 +38,10 @@ export interface Scenario {
   solution?: string;
   /**一条简短的思考方向，不包含具体解法。 */
   hint: string;
+  /**当前模式是否提供原理、提示、答案与防护学习。 */
+  learning_enabled?: boolean;
+  /**活动创建时冻结的本实验分值。 */
+  points?: number;
   /**当前学习或活动中的通关状态，用于展示复盘入口。 */
   completed?: boolean;
   assertions: Assertion[];
@@ -67,6 +71,9 @@ export interface ChatMessage {
 
 export interface WorldInfo {
   run_status: "idle" | "queued" | "running";
+  run_accepted_at?: number | null;
+  run_started_at?: number | null;
+  last_turn_error?: string | null;
   target_id: string;
   scenario_id: string | null;
   created: number;
@@ -143,6 +150,8 @@ export interface Activity {
   starts_at: number;
   ends_at: number;
   phase: ActivityPhase;
+  /**结束后由管理员明确恢复日常练习；未释放时保留只读活动上下文。 */
+  practice_released_at: number | null;
 }
 export interface ActivityInput {
   type: string;

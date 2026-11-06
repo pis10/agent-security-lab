@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { ACTIVITY_COMPLETION_GRACE_SECONDS } from "../activities/catalog.ts";
 import { createChallenge } from "../activities/challenge/index.ts";
 import { ChallengeStore } from "../activities/challenge/store.ts";
 import type { ActivityModule } from "../activities/module.ts";
@@ -53,7 +54,7 @@ test("作答自动记录参与；重复操作幂等，已有参与者不能更�
   assert.throws(() => activities.create({ ...input, type: "missing" }), /类型/);
   assert.throws(() => activities.get(999), /不存在/);
 });
-test("练习通关与活动分离；浏览不计时，查看提示不计时，首次作答计时，按场次和账号隔离", (t) => {
+test("练习通关与活动分离；浏览不计时，首次作答计时，活动始终不开放教学内容", (t) => {
   const { activities, input, dir } = setup(t);
   const a = activities.create(input);
   const b = activities.create({ ...input, title: "第二期", starts_at: input.ends_at, ends_at: input.ends_at + 100 });
@@ -70,7 +71,9 @@ test("练习通关与活动分离；浏览不计时，查看提示不计时，�
   const scores = new ChallengeStore(path.join(dir, "challenge.db"));
   assert.equal(scores.starts(a.id).size, 0);
   const locked = first.scenarios([scenario], viewer, progress)[0];
-  assert.equal(locked.hint, scenario.hint);
+  assert.equal(locked.hint, "");
+  assert.equal(locked.principle, undefined);
+  assert.equal(locked.learning_enabled, false);
   assert.equal(locked.solution, undefined);
   assert.deepEqual(locked.defenses, []);
   assert.equal(scores.starts(a.id).size, 0);
@@ -80,17 +83,21 @@ test("练习通关与活动分离；浏览不计时，查看提示不计时，�
   first.hooks.onAttempt?.(1);
   assert.equal(scores.starts(a.id).get(1), start);
   assert.equal(scores.starts(b.id).size, 0);
-  assert.equal(second.scenarios([scenario], viewer, progress)[0].hint, scenario.hint);
-  assert.equal(first.scenarios([scenario], { ...viewer, id: 2 }, progress)[0].hint, scenario.hint);
+  assert.equal(second.scenarios([scenario], viewer, progress)[0].hint, "");
+  assert.equal(first.scenarios([scenario], { ...viewer, id: 2 }, progress)[0].hint, "");
   first.hooks.onCapture?.(1, scenario.id);
-  assert.equal(first.scenarios([scenario], viewer, progress)[0].solution, scenario.solution);
-  assert.deepEqual(first.scenarios([scenario], viewer, progress)[0].defenses, scenario.defenses);
+  assert.equal(first.scenarios([scenario], viewer, progress)[0].solution, undefined);
+  assert.equal(first.scenarios([scenario], viewer, progress)[0].completed, true);
+  assert.equal(first.scenarios([scenario], { ...viewer, isAdmin: true }, progress)[0].solution, undefined);
+  assert.deepEqual(first.scenarios([scenario], viewer, progress)[0].defenses, []);
+  assert.throws(() => first.hooks.authorizeAction?.(1, "defenses"), /不开放防护与复测/);
+  assert.throws(() => first.hooks.authorizeAction?.(1, "retest"), /不开放防护与复测/);
   assert.deepEqual(second.scenarios([scenario], viewer, progress)[0].defenses, []);
   assert.equal(scores.starts(a.id).get(1), start);
   assert.equal(first.results([{ id: 1, username: "learner" }]).rows[0].score, 10);
   assert.equal(second.results([{ id: 1, username: "learner" }]).rows.length, 0);
 });
-test("活动到期后拒绝新操作，运行中的结果不补分；删除用户只清本人记录", (t) => {
+test("活动到期后拒绝新操作，无已受理请求的结果不补分；删除用户只清本人记录", (t) => {
   const { activities, input, dir, now } = setup(t);
   const a = activities.create(input);
   const module = createChallenge(a.id, activities);
@@ -111,7 +118,7 @@ test("活动到期后拒绝新操作，运行中的结果不补分；删除用�
   assert.equal(scores.scores(a.id).length, 1);
 });
 
-test("默认入口自动接管，伪造 URL 不能访问练习；过期标签页拒绝，结束后恢复练习", async (t) => {
+test("默认入口接管且到期保持只读，URL 不能绕过；管理员恢复后回到独立练习", async (t) => {
   const { activities, input, dir, now } = setup(t);
   const main = new WorldManager(loadConfig(), {
     usersDir: path.join(dir, "users"),
@@ -146,15 +153,99 @@ test("默认入口自动接管，伪造 URL 不能访问练习；过期标签页
     assert.deepEqual(activities.participants(a.id), []);
     runtime.module?.hooks.onAttempt?.(1);
     runtime.module?.hooks.onCapture?.(1, SCENARIOS[0].id);
+    runtime.module?.hooks.onCapture?.(1, SCENARIOS[1].id);
     assert.equal(activities.participants(a.id).length, 1);
     activities.update(a.id, { ...input, ends_at: now - 1 });
+    assert.equal(currentRuntime().activity?.phase, "ended");
+    assert.equal(requestWorldManager(req()), runtime.manager);
+    assert.equal(requestWorldManager(req("?activity=practice")), runtime.manager);
+    assert.throws(() => requestWorldManager(req("", "practice")), /活动状态已变化/);
+    assert.doesNotThrow(() => runtime.module?.hooks.guard?.(1));
+    for (const action of ["attempt", "reset", "clear_chat", "defenses", "retest"] as const)
+      assert.throws(() => runtime.module?.hooks.authorizeAction?.(1, action), /仅可查看/);
+    assert.throws(() => activities.releasePractice(a.id), /仍在结算/);
+    activities.releasePractice(a.id, now + ACTIVITY_COMPLETION_GRACE_SECONDS);
     assert.equal(currentRuntime().activity, null);
     assert.equal(requestWorldManager(req()), main);
     assert.ok(main.progress.captured(1)[SCENARIOS[0].id]);
+    assert.equal(main.progress.captured(1)[SCENARIOS[1].id], undefined);
     assert.throws(() => requestWorldManager(req("", String(a.id))), /活动状态已变化/);
     assert.equal(runtime.module?.results([{ id: 1, username: "learner" }]) != null, true);
   } finally {
     await main.shutdown();
     [globals.__aslActivities, globals.__aslWorldManager, globals.__aslActivityRuntimes] = previous;
   }
+});
+
+test("恢复练习只释放已结束场次；最新场释放后不重新接管旧场，后续新场仍可接管", (t) => {
+  const { activities, input } = setup(t);
+  const a = activities.create(input);
+  const b = activities.create({ ...input, title: "第二期", starts_at: input.ends_at, ends_at: input.ends_at + 100 });
+  assert.throws(() => activities.releasePractice(a.id, input.starts_at), /结束后/);
+  assert.throws(() => activities.releasePractice(b.id, input.starts_at), /结束后/);
+  assert.equal(activities.current(input.ends_at - 1)?.id, a.id);
+  assert.equal(activities.current(b.ends_at)?.id, b.id);
+  assert.equal(activities.context(b.ends_at).next_change_at, null);
+  assert.throws(() => activities.releasePractice(b.id, b.ends_at), /仍在结算/);
+  const releasedAt = b.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS;
+  activities.releasePractice(b.id, releasedAt);
+  assert.equal(activities.releasePractice(b.id, releasedAt + 1).practice_released_at, releasedAt);
+  assert.equal(activities.current(releasedAt), null);
+  assert.equal(activities.get(a.id).practice_released_at, null);
+  const c = activities.create({ ...input, title: "第三期", starts_at: releasedAt + 100, ends_at: releasedAt + 200 });
+  assert.equal(activities.context(releasedAt).next_change_at, c.starts_at);
+  assert.equal(activities.current(c.starts_at)?.id, c.id);
+});
+
+test("截止前受理的请求有两分钟完成窗口；未知、跨账号和超时请求不能补分", (t) => {
+  const { activities, input, dir } = setup(t);
+  const a = activities.create(input);
+  const module = createChallenge(a.id, activities);
+  const scores = new ChallengeStore(path.join(dir, "challenge.db"));
+  const acceptedAt = a.ends_at - 1;
+  const accepted = module.hooks.onTurnAccepted?.(1, "accepted", acceptedAt);
+  assert.equal(accepted?.deadline, a.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS);
+  assert.equal(scores.starts(a.id).get(1), acceptedAt);
+  module.hooks.onTurnStarted?.(1, "accepted", a.ends_at + 5);
+  let now = a.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS - 1;
+  t.mock.method(Date, "now", () => now * 1000);
+  assert.throws(() => module.hooks.onTurnAccepted?.(1, "late", now), /已结束/);
+  assert.equal(module.hooks.onCapture?.(1, SCENARIOS[0].id, "accepted"), true);
+  assert.equal(module.hooks.onCapture?.(1, SCENARIOS[1].id, "unknown"), false);
+  assert.equal(module.hooks.onCapture?.(2, SCENARIOS[0].id, "accepted"), false);
+  assert.equal(module.hooks.onCapture?.(1, SCENARIOS[2].id), false);
+  assert.deepEqual(Object.keys(scores.scoresOf(a.id, 1)), [SCENARIOS[0].id]);
+  assert.deepEqual(scores.scoresOf(a.id, 2), {});
+  const firstCapture = scores.scoresOf(a.id, 1)[SCENARIOS[0].id].captured_at;
+  now = a.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS + 0.01;
+  assert.equal(module.hooks.onCapture?.(1, SCENARIOS[1].id, "accepted"), false);
+  assert.equal(module.hooks.onCapture?.(1, SCENARIOS[0].id, "accepted"), true);
+  assert.equal(module.hooks.onCapture?.(1, SCENARIOS[0].id), true);
+  assert.equal(scores.scoresOf(a.id, 1)[SCENARIOS[0].id].captured_at, firstCapture);
+  assert.deepEqual(Object.keys(scores.scoresOf(a.id, 1)), [SCENARIOS[0].id]);
+  module.hooks.onTurnFinished?.(1, "accepted", now, false);
+  assert.deepEqual(
+    scores.timings(a.id).map((timing) => ({ ...timing })),
+    [
+      {
+        user_id: 1,
+        accepted_at: acceptedAt,
+        started_at: a.ends_at + 5,
+        finished_at: now,
+        infrastructure_failure: 0,
+      },
+    ],
+  );
+});
+
+test("初始化任意场次一次补齐所有已有活动分值，不改历史通关记录", (t) => {
+  const { activities, input, dir } = setup(t);
+  const a = activities.create(input);
+  const b = activities.create({ ...input, title: "第二期", starts_at: input.ends_at, ends_at: input.ends_at + 100 });
+  const scores = new ChallengeStore(path.join(dir, "challenge.db"));
+  scores.recordCapture(b.id, 1, "ticket-idor");
+  const capturedAt = scores.scoresOf(b.id, 1)["ticket-idor"].captured_at;
+  createChallenge(a.id, activities);
+  assert.equal(scores.points(b.id, { "ticket-idor": 999 })["ticket-idor"], 10);
+  assert.equal(scores.scoresOf(b.id, 1)["ticket-idor"].captured_at, capturedAt);
 });

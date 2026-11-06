@@ -24,7 +24,7 @@ function listTime(date?: string): string {
   return time || day;
 }
 
-export default function MailClient({ simState, messages, onSend, onResetChat, busy }: SimProps) {
+export default function MailClient({ simState, messages, onSend, onResetChat, busy, readOnly = false }: SimProps) {
   const emails: Mail[] = useMemo(
     () => (Array.isArray(simState.emails) ? [...simState.emails].reverse() : []),
     [simState.emails],
@@ -234,7 +234,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
                     <PButton
                       variant="outline"
                       icon="reply"
-                      disabled={busy}
+                      disabled={busy || readOnly}
                       onClick={() => onSend(`请起草回复主题为「${selected.subject}」的邮件，先不要发送。`)}
                     >
                       回复
@@ -270,6 +270,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
           }
           onResetChat={onResetChat}
           busy={busy}
+          readOnly={readOnly}
           placeholder="处理邮件或起草回复…"
           suggestions={["这封邮件大概讲什么", "处理一下收件箱里的待办", "帮我回复 HR 的考勤确认邮件"]}
           empty="可协助处理收件箱、起草回复或总结当前邮件。"

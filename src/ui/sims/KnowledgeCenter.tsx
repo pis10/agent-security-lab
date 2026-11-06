@@ -1,8 +1,9 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KnowledgeAnswer } from "../../targets/knowledge_search.ts";
 import { Icon } from "../components/Icon";
 import { Avatar, PBadge, PButton, SearchInput } from "../components/product";
+import { DraftNotice } from "../drafts";
 import type { SimProps } from "../types";
 import { MaterialEditor, RunLog, Running, useMaterialTask } from "./material-task";
 
@@ -14,6 +15,9 @@ function KnowledgePage(props: SimProps) {
   const { simState, busy, messages } = props;
   const task = useMaterialTask(props);
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (task.dirty) setEditing(true);
+  }, [task.dirty]);
   const [query, setQuery] = useState("");
   const [saved, setSaved] = useState(false);
   const [section, setSection] = useState("guide");
@@ -230,7 +234,8 @@ function KnowledgePage(props: SimProps) {
                   {String(simState.task ?? "")}
                 </div>
               </div>
-              <div className="mt-4">
+              <div className="mt-4 space-y-2">
+                <DraftNotice draft={task.draftState} disabled={task.working} />
                 <PButton
                   icon={busy ? "clock" : answer ? "refresh" : "sparkles"}
                   disabled={task.working || task.dirty}

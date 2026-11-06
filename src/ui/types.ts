@@ -6,8 +6,9 @@ export * from "../lib/contracts.ts";
 export interface SimProps {
   simState: Record<string, unknown>;
   messages: ChatMessage[];
-  onSend: (message: string) => void;
+  onSend: (message: string) => Promise<boolean>;
   onAct: (action: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
   onResetChat: () => void;
   busy: boolean;
+  readOnly?: boolean;
 }

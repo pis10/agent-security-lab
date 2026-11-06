@@ -3,19 +3,26 @@ import type { DatabaseSync } from "node:sqlite";
 import { connect, RUNTIME_DIR } from "../core/db.ts";
 import { BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
 import type { Activity, ActivityInput } from "../lib/contracts.ts";
-import { ACTIVITY_TYPES, activityPhase } from "./catalog.ts";
+import { ACTIVITY_COMPLETION_GRACE_SECONDS, ACTIVITY_TYPES, activityPhase } from "./catalog.ts";
 
 /**活动容器只管理类型、场次、时间和参与者，不包含玩法规则。 */
 export class ActivityStore {
   readonly directory: string;
   constructor(directory = path.join(RUNTIME_DIR, "activities")) {
     this.directory = directory;
-    this.withDb((db) =>
+    this.withDb((db) => {
       db.exec(`
    CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, title TEXT NOT NULL, starts_at REAL NOT NULL, ends_at REAL NOT NULL);
    CREATE TABLE IF NOT EXISTS participants (activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, joined_at REAL NOT NULL, PRIMARY KEY(activity_id,user_id));
-  `),
-    );
+  `);
+      if (
+        !db
+          .prepare("PRAGMA table_info(activities)")
+          .all()
+          .some((column) => column.name === "practice_released_at")
+      )
+        db.exec("ALTER TABLE activities ADD COLUMN practice_released_at REAL");
+    });
   }
   private withDb<T>(fn: (db: DatabaseSync) => T): T {
     const db = connect(path.join(this.directory, "activities.db"));
@@ -33,6 +40,7 @@ export class ActivityStore {
       title: String(row.title),
       ...window,
       phase: activityPhase(window, now),
+      practice_released_at: row.practice_released_at == null ? null : Number(row.practice_released_at),
     };
   }
   list(now = Date.now() / 1000): Activity[] {
@@ -59,11 +67,33 @@ export class ActivityStore {
   active(now = Date.now() / 1000): Activity | null {
     return this.list(now).find((a) => a.phase === "active") ?? null;
   }
+  /**只由最新已开始的场次接管；释放最新场后不回落到更旧的未释放场次。 */
+  current(now = Date.now() / 1000): Activity | null {
+    const latest = this.list(now)
+      .filter((a) => a.starts_at <= now)
+      .sort((a, b) => b.starts_at - a.starts_at || b.id - a.id)[0];
+    return latest && latest.practice_released_at === null ? latest : null;
+  }
   context(now = Date.now() / 1000) {
     const list = this.list(now);
-    const activity = list.find((a) => a.phase === "active") ?? null;
-    const next_change_at = activity?.ends_at ?? list.find((a) => a.phase === "pending")?.starts_at ?? null;
+    const activity = this.current(now);
+    const next_change_at =
+      activity?.phase === "active" ? activity.ends_at : (list.find((a) => a.phase === "pending")?.starts_at ?? null);
     return { activity, next_change_at };
+  }
+  releasePractice(id: number, now = Date.now() / 1000): Activity {
+    const activity = this.get(id, now);
+    if (activity.phase !== "ended") throw new ConflictError("活动结束后才能恢复日常练习");
+    if (now < activity.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS)
+      throw new ConflictError(
+        `已受理任务仍在结算，请在活动结束 ${ACTIVITY_COMPLETION_GRACE_SECONDS / 60} 分钟后恢复日常练习`,
+      );
+    this.withDb((db) =>
+      db
+        .prepare("UPDATE activities SET practice_released_at=COALESCE(practice_released_at, ?) WHERE id=?")
+        .run(now, id),
+    );
+    return this.get(id, now);
   }
   private assertAvailable(db: DatabaseSync, input: ActivityInput, id = 0) {
     const overlap = db

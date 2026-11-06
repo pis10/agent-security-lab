@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth.ts";
 import type { WorldLive } from "@/lib/contracts.ts";
 import { handleRoute } from "@/lib/http.ts";
 import { SCENARIOS } from "@/scenarios/index.ts";
+import { expectedScenario } from "@/world/http.ts";
 import { evaluateScenario } from "@/world/observations.ts";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ targetId: strin
     const { targetId } = await ctx.params;
     const query = new URL(req.url).searchParams;
     const manager = requestWorldManager(req);
-    const world = await manager.ensure(user.id, targetId);
+    const world = await manager.current(user.id, targetId, expectedScenario(req));
     const live: WorldLive = {
       world: manager.snapshot(world),
       observations: SCENARIOS.filter((s) => s.target === targetId).map((s) =>
@@ -27,6 +28,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ targetId: strin
       live.trace = world.tracer.events;
       live.sink = SINKS.received({ sessionId: world.key });
     }
+    manager.snapshot(world); // simState 可能异步；不返回切换前的现场。
     return Response.json(live);
   });
 }

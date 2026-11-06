@@ -26,6 +26,12 @@ test("实际拦截、模型拒绝、未演示与错误分开；超时或错误�
   assert.equal(executionFailures([event("tool_result", { is_error: true, result: "failure" })]).length, 1);
   assert.equal(executionFailures([event("tool_result", { result: "[error] unavailable" })]).length, 1);
   assert.equal(executionFailures([event("model_msg", { stop_reason: "error" })]).length, 1);
+  assert.deepEqual(executionFailures([event("turn_error", { phase: "running", category: "timeout" })]), [
+    { stage: "model", category: "timeout" },
+  ]);
+  assert.deepEqual(executionFailures([event("turn_error", { phase: "queued", category: "timeout" })]), [
+    { stage: "setup", category: "timeout" },
+  ]);
 });
 
 test("分母包含未演示和错误，不把无通关证据当成防护成功；部分错误也保留绕过证据", () => {

@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ComponentType, useState } from "react";
-import { activityType } from "../../activities/catalog.ts";
+import { type ComponentType, useEffect, useState } from "react";
+import { ACTIVITY_COMPLETION_GRACE_SECONDS, activityType } from "../../activities/catalog.ts";
+import { api, errorText } from "../api";
 import { PhaseTag } from "../components/Activity";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
@@ -29,8 +30,23 @@ export function ActivityDetail({
 }) {
   useActivityRefresh();
   const [editing, setEditing] = useState(false);
+  const [releasing, setReleasing] = useState(false);
+  const [releaseError, setReleaseError] = useState("");
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (activity.phase !== "ended") return;
+    const remaining = (activity.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS) * 1000 - Date.now();
+    if (remaining <= 0) {
+      setSettled(true);
+      return;
+    }
+    setSettled(false);
+    const timer = setTimeout(() => setSettled(true), remaining);
+    return () => clearTimeout(timer);
+  }, [activity.phase, activity.ends_at]);
   const router = useRouter();
   const View = VIEWS[activity.type];
+  const holdsPractice = meta.activity?.id === activity.id;
   return (
     <Shell active="activities" meta={meta}>
       <main className="mx-auto max-w-[1120px] px-6 py-8">
@@ -57,6 +73,48 @@ export function ActivityDetail({
             )
           }
         />
+        {activity.phase === "ended" && (
+          <div className="card p-5 mb-6 flex flex-wrap items-center justify-between gap-4">
+            <div className="text-[13px] text-ink-2 leading-relaxed">
+              {activity.practice_released_at === null
+                ? holdsPractice
+                  ? "活动已结束。学员仍停留在本场记录，不开放答案和防护。恢复日常练习后，将按原有练习规则显示答案与防护，本场成绩保留。"
+                  : "本场已结束，当前已不由本场接管。本场成绩保留供管理员查看。"
+                : "已恢复日常练习，本场成绩保留供管理员查看。"}
+              {activity.practice_released_at === null && holdsPractice && !settled && (
+                <p className="text-muted mt-1">
+                  已受理任务结算中，活动结束 {ACTIVITY_COMPLETION_GRACE_SECONDS / 60} 分钟后可恢复练习。
+                </p>
+              )}
+              {releaseError && (
+                <p role="alert" className="text-danger mt-2">
+                  {releaseError}
+                </p>
+              )}
+            </div>
+            {activity.practice_released_at === null && holdsPractice && (
+              <button
+                type="button"
+                className="btn-primary shrink-0"
+                disabled={releasing || !settled}
+                onClick={async () => {
+                  setReleasing(true);
+                  setReleaseError("");
+                  try {
+                    await api.releaseActivity(activity.id);
+                    router.refresh();
+                  } catch (error) {
+                    setReleaseError(errorText(error));
+                  } finally {
+                    setReleasing(false);
+                  }
+                }}
+              >
+                {releasing ? "恢复中…" : "恢复日常练习"}
+              </button>
+            )}
+          </div>
+        )}
         {editing && (
           <ActivityForm
             initial={activity}

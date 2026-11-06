@@ -63,6 +63,29 @@ test("普通练习只按本人通关记录开放答案", () => {
   }
 });
 
+test("活动关闭教学后，角色、通关记录和答案开关都不会下发教学内容或内部判据", () => {
+  for (const scenario of SCENARIOS) {
+    for (const isAdmin of [false, true]) {
+      for (const captured of [false, true]) {
+        for (const answersVisible of [false, true]) {
+          const shown = scenarioForLearner(scenario, { isAdmin, captured, answersVisible, learningEnabled: false });
+          assert.equal(shown.learning_enabled, false);
+          assert.equal(shown.completed, captured);
+          assert.equal(Object.hasOwn(shown, "solution"), false);
+          assert.equal(Object.hasOwn(shown, "principle"), false);
+          assert.equal(shown.hint, "");
+          assert.deepEqual(shown.defenses, []);
+          assert.deepEqual(shown.retest_tools, []);
+          for (const assertion of shown.assertions) {
+            const check = assertion.check as { label: string };
+            assert.deepEqual(assertion, { check: { label: check.label } });
+          }
+        }
+      }
+    }
+  }
+});
+
 test("关卡及产品目录只下发本人已通关关卡的防护，答案开关不影响复测资格", () => {
   for (const isAdmin of [false, true]) {
     const viewer = { isAdmin, answersVisible: false };

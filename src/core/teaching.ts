@@ -12,9 +12,9 @@ export function scenariosForLearner(
   return scenarios.map((s) => scenarioForLearner(s, { ...viewer, captured: Boolean(captures[s.id]) }));
 }
 
-/**答案必须从序列化数据中移除，不能只在浏览器隐藏。管理员带课需要对照答案，不受开关影响。
+/**答案必须从序列化数据中移除，不能只在浏览器隐藏。普通练习中管理员带课需要对照答案，不受开关影响。
  *
- * 原理仅讲通用漏洞成因，始终可读；具体关卡操作只放在通关答案中。
+ * 普通练习原理只讲通用漏洞成因，始终可读；排名活动完全关闭教学内容。
  */
 export function scenarioForLearner(
   scenario: Scenario,
@@ -22,10 +22,24 @@ export function scenarioForLearner(
     answersVisible: boolean;
     isAdmin: boolean;
     captured?: boolean;
+    learningEnabled?: boolean;
   },
 ): Scenario {
+  if (viewer.learningEnabled === false) {
+    const { solution: _solution, principle: _principle, ...rest } = scenario;
+    return {
+      ...rest,
+      learning_enabled: false,
+      completed: viewer.captured ?? false,
+      hint: "",
+      defenses: [],
+      retest_tools: [],
+      assertions: scenario.assertions.map((a) => ({ check: { label: assertionLabel(a) ?? "条件" } })),
+    };
+  }
   const unlocked = {
     ...scenario,
+    learning_enabled: true,
     completed: viewer.captured ?? false,
     defenses: viewer.captured ? scenario.defenses : [],
     retest_tools: viewer.captured ? scenario.retest_tools : [],

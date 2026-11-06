@@ -4,7 +4,7 @@ import { Home } from "@/ui/Home";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "ASL · 学习" };
+export const metadata = { title: "ASL · 实验" };
 
 export default async function Page() {
   const user = await requirePageUser("/");

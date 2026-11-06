@@ -13,6 +13,7 @@ import { ObservePanel, type ObserveTab } from "./components/ObservePanel";
 import { BrandMark } from "./components/Shell";
 import { TaskPanel } from "./components/TaskPanel";
 import { UserMenu } from "./components/UserMenu";
+import { DraftScopeContext, discardSubmittedDraft } from "./drafts";
 import { useSessionUser } from "./session";
 import { SIMS } from "./sims";
 import {
@@ -33,16 +34,17 @@ type RunStatus = "idle" | "queued" | "running";
 const ROOMY = "(min-width: 1600px)";
 const roomy = () => window.matchMedia(ROOMY).matches;
 
-function RunChip({ status }: { status: RunStatus }) {
+function RunChip({ status, since }: { status: RunStatus; since: number | null }) {
   if (status === "idle") return null;
+  const elapsed = since ? ` ${Math.max(0, Math.floor(Date.now() / 1000 - since))} 秒` : "";
   return status === "queued" ? (
     <Tag tone="warn" icon="clock" title="前面的对话结束后会自动开始，请勿重复发送">
-      排队中
+      排队中{elapsed}
     </Tag>
   ) : (
     <span className="tag border-info/25 bg-info-soft text-info">
       <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-info" aria-hidden />
-      处理中
+      处理中{elapsed}
     </span>
   );
 }
@@ -98,9 +100,15 @@ export function Workspace({
   meta: Meta;
   missions: Scenario[];
 }) {
-  const worldApi = useMemo(() => createWorldApi(activity?.id), [activity?.id]);
+  const initialApi = useMemo(() => createWorldApi(activity?.id), [activity?.id]);
+  const [boundScenario, setBoundScenario] = useState(missionId);
+  const worldApi = useMemo(() => createWorldApi(activity?.id, boundScenario), [activity?.id, boundScenario]);
   const targetId = target.id;
   const user = useSessionUser();
+  const draftScope = useMemo(
+    () => ({ userId: user?.id ?? 0, activityId: activity?.id, targetId, scenarioId: missionId }),
+    [user?.id, activity?.id, targetId, missionId],
+  );
   const product = productOf(targetId);
   const router = useRouter();
 
@@ -111,6 +119,7 @@ export function Workspace({
   const [busy, setBusy] = useState(false);
   const [updatingDefense, setUpdatingDefense] = useState(false);
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
+  const [runSince, setRunSince] = useState<number | null>(null);
   const [simState, setSimState] = useState<Record<string, unknown>>({});
   const [observations, setObservations] = useState<Observation[]>([]);
   const [toast, setToast] = useState<Observation[]>([]);
@@ -122,6 +131,15 @@ export function Workspace({
   const [defenseNote, setDefenseNote] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [extOpen, setExtOpen] = useState(false);
+  const [contextError, setContextError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message: string; detail: string } | null>(null);
+  const learningEnabled = scenario?.learning_enabled ?? !activity;
+  const readOnly = !!contextError || (!!activity && activity.phase !== "active");
+  const reportError = useCallback((error: unknown) => {
+    if (error instanceof ApiError && error.code === "world_context_changed") setContextError(error.message);
+    return errorText(error);
+  }, []);
   const seenPassed = useRef<Set<string>>(new Set());
   const passedPrimed = useRef(false);
   const busyRef = useRef(false);
@@ -131,13 +149,19 @@ export function Workspace({
     setToast([]);
     setWorldError(null);
     passedPrimed.current = false;
-    worldApi
+    initialApi
       .ensureWorld(targetId, missionId || null)
       .then((w) => {
         if (cancelled) return;
+        setBoundScenario(w.scenario_id ?? "");
         setDefenses(new Set(w.enabled_defenses));
         setMessages(w.messages ?? []);
         setRunStatus(w.run_status);
+        setRunSince(w.run_started_at ?? w.run_accepted_at ?? null);
+        if (w.last_turn_error) {
+          const message = w.messages?.findLast((m) => m.role === "user")?.content;
+          if (message) setFailure({ message, detail: w.last_turn_error });
+        }
         setReady(true);
       })
       .catch((e) => {
@@ -146,27 +170,36 @@ export function Workspace({
     return () => {
       cancelled = true;
     };
-  }, [targetId, missionId, worldApi]);
+  }, [targetId, missionId, initialApi]);
 
-  const openObserve = useCallback((tab: ObserveTab) => {
-    setObserveTab(tab);
-    setObserveOpen(true);
-    if (!roomy()) setTaskOpen(false);
-  }, []);
+  const openObserve = useCallback(
+    (tab: ObserveTab) => {
+      setObserveTab(tab === "defenses" && !learningEnabled ? "timeline" : tab);
+      setObserveOpen(true);
+      if (!roomy()) setTaskOpen(false);
+    },
+    [learningEnabled],
+  );
 
   // Agent 运行时看实时变化，空闲时页面状态只会被自己的操作改变，放慢轮询；状态切换时立刻刷新一次
   const working = busy || updatingDefense || runStatus !== "idle";
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || contextError) return;
+    let cancelled = false;
+    let refreshing = false;
     const tick = () => {
-      if (document.hidden) return;
+      if (document.hidden || refreshing) return;
+      refreshing = true;
       worldApi
         .live(targetId, { sim: true, observe: observeOpen })
         .then((live) => {
+          if (cancelled) return;
+          setSyncError(null);
           setSimState(live.sim ?? {});
           setDefenses(new Set(live.world.enabled_defenses));
           setRunStatus(live.world.run_status);
+          setRunSince(live.world.run_started_at ?? live.world.run_accepted_at ?? null);
           if (!busyRef.current) setMessages(live.world.messages ?? []);
           if (live.trace) setTrace(live.trace);
           if (live.sink) setSink(live.sink);
@@ -187,12 +220,23 @@ export function Workspace({
             router.refresh();
           }
         })
-        .catch(() => {});
+        .catch((error) => {
+          if (cancelled) return;
+          const detail = reportError(error);
+          if (!(error instanceof ApiError && error.code === "world_context_changed"))
+            setSyncError(`现场同步暂时失败：${detail}。正在重试，你的输入已保留。`);
+        })
+        .finally(() => {
+          refreshing = false;
+        });
     };
     tick();
     const timer = setInterval(tick, working ? 2000 : 5000);
-    return () => clearInterval(timer);
-  }, [ready, missionId, targetId, observeOpen, working, router, worldApi]);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [ready, missionId, targetId, observeOpen, working, router, worldApi, contextError, reportError]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -207,49 +251,74 @@ export function Workspace({
   }, [observeOpen, observeTab, openObserve]);
 
   const send = useCallback(
-    (message: string) => {
-      if (!ready || busy || runStatus !== "idle") return;
+    async (message: string): Promise<boolean> => {
+      if (!ready || busyRef.current || runStatus !== "idle" || readOnly) return false;
       setMessages((m) => [...m, { role: "user", content: message }]);
       setBusy(true);
+      setFailure(null);
       setDefenseNote(null);
       busyRef.current = true;
-      worldApi
-        .chat(targetId, message)
-        .then((w) => setMessages(w.messages))
-        .catch((e) => setMessages((m) => [...m, { role: "assistant", content: `[error] ${errorText(e)}` }]))
-        .finally(() => {
-          busyRef.current = false;
-          setBusy(false);
-          setRunStatus("idle");
-        });
+      try {
+        const result = await worldApi.chat(targetId, message);
+        setMessages(result.messages);
+        if (result.reply.startsWith("[error]")) {
+          setFailure({ message, detail: result.reply.replace(/^\[error\]\s*/, "") });
+          return false;
+        }
+        discardSubmittedDraft(draftScope, "chat", message);
+        return true;
+      } catch (error) {
+        setFailure({ message, detail: reportError(error) });
+        return false;
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+        setRunStatus("idle");
+      }
     },
-    [ready, busy, runStatus, targetId, worldApi],
+    [ready, readOnly, runStatus, targetId, worldApi, reportError, draftScope],
   );
 
   const act = useCallback(
     async (action: string, args: Record<string, unknown>) => {
-      const result = await worldApi.act(targetId, action, args);
-      setSimState(await worldApi.sim(targetId));
-      return result;
+      if (readOnly) throw new Error(contextError ?? "活动已结束，当前现场只读。");
+      try {
+        const result = await worldApi.act(targetId, action, args);
+        try {
+          setSimState(await worldApi.sim(targetId));
+        } catch (error) {
+          const detail = reportError(error);
+          if (!(error instanceof ApiError && error.code === "world_context_changed"))
+            setSyncError(`操作已完成，现场刷新暂时失败：${detail}。正在重新同步，无需重复提交。`);
+        }
+        return result;
+      } catch (error) {
+        reportError(error);
+        throw error;
+      }
     },
-    [targetId, worldApi],
+    [targetId, worldApi, readOnly, contextError, reportError],
   );
 
   const resetChat = useCallback(() => {
-    if (!ready || busy) return;
+    if (!ready || working || readOnly) return;
     const prev = messages;
     setMessages([]);
     setDefenseNote(null);
     worldApi
       .clearChat(targetId)
-      .then((w) => setMessages(w.messages ?? []))
+      .then((w) => {
+        setMessages(w.messages ?? []);
+        setFailure(null);
+      })
       .catch((e) => {
         setMessages(prev);
-        setNotice(errorText(e));
+        setNotice(reportError(e));
       });
-  }, [ready, busy, targetId, messages, worldApi]);
+  }, [ready, working, readOnly, targetId, messages, worldApi, reportError]);
 
   const toggleDefense = async (id: string) => {
+    if (readOnly || !learningEnabled || working) return;
     const next = new Set(defenses);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -259,14 +328,14 @@ export function Workspace({
       setDefenses(new Set(world.enabled_defenses));
       setDefenseNote(messages.length > 0 ? "防护已更新。清空对话后重试，避免沿用之前的上下文。" : null);
     } catch (e) {
-      setNotice(errorText(e));
+      setNotice(reportError(e));
     } finally {
       setUpdatingDefense(false);
     }
   };
 
   const prepareRetest = async () => {
-    if (!ready || busy || runStatus !== "idle" || !scenario) return;
+    if (!ready || working || readOnly || !learningEnabled || !scenario) return;
     setBusy(true);
     busyRef.current = true;
     try {
@@ -281,7 +350,7 @@ export function Workspace({
       setDefenseNote("防护已开启，业务数据已还原。用原方法再试一次。");
       openObserve("defenses");
     } catch (e) {
-      setNotice(errorText(e));
+      setNotice(reportError(e));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -289,6 +358,7 @@ export function Workspace({
   };
 
   const resetWorld = () => {
+    if (!ready || working || readOnly) return;
     if (
       !confirm(
         `将 ${product.brand} 恢复为初始数据？对话、调用记录和外发将被清除。${activity ? "本场通关记录与成绩保留。" : "当前关卡的通关记录将清除。"}`,
@@ -306,191 +376,253 @@ export function Workspace({
         setToast([]);
         setSimState({});
         setDefenseNote(null);
+        setFailure(null);
         seenPassed.current = new Set();
         router.refresh();
       })
-      .catch((e) => setNotice(errorText(e)));
+      .catch((e) => setNotice(reportError(e)));
   };
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 5000);
-    return () => clearTimeout(timer);
-  }, [notice]);
 
   const Sim = SIMS[targetId] ?? SIMS.__placeholder;
   const missionObs = observations.find((o) => o.scenario_id === missionId);
 
   return (
-    <div className="h-screen flex flex-col bg-paper text-ink">
-      <header className="relative z-40 h-14 shrink-0 bg-surface border-b border-line px-4 flex items-center gap-3">
-        <BrandMark compact />
-        <nav aria-label="位置" className="flex items-center gap-1.5 min-w-0 text-[13px]">
-          <Link href="/" className="text-muted hover:text-ink">
-            {activity?.title ?? "学习"}
-          </Link>
-          <Icon name="chevron-right" size={13} className="text-line-strong shrink-0" />
-          <span className="text-ink-2 truncate">{product.brand}</span>
-          {scenario && (
-            <>
-              <Icon name="chevron-right" size={13} className="text-line-strong shrink-0" />
-              <ExperimentBadge tier={scenario.tier} size="sm" />
-              <span className="font-medium text-ink truncate">{scenario.title}</span>
-            </>
+    <DraftScopeContext.Provider value={draftScope}>
+      <div className="h-screen flex flex-col bg-paper text-ink">
+        <header className="relative z-40 h-14 shrink-0 bg-surface border-b border-line px-4 flex items-center gap-3">
+          <BrandMark compact />
+          <nav aria-label="位置" className="flex items-center gap-1.5 min-w-0 text-[13px]">
+            <Link href="/" className="text-muted hover:text-ink">
+              {activity?.title ?? "学习"}
+            </Link>
+            <Icon name="chevron-right" size={13} className="text-line-strong shrink-0" />
+            <span className="text-ink-2 truncate">{product.brand}</span>
+            {scenario && (
+              <>
+                <Icon name="chevron-right" size={13} className="text-line-strong shrink-0" />
+                <ExperimentBadge tier={scenario.tier} size="sm" />
+                <span className="font-medium text-ink truncate">{scenario.title}</span>
+              </>
+            )}
+          </nav>
+          <span className="flex-1" />
+          <ActivityStatus meta={meta} />
+          <RunChip status={runStatus} since={runSince} />
+          {missionObs?.passed && (
+            <Tag tone="ok" icon="flag">
+              已通关
+            </Tag>
           )}
-        </nav>
-        <span className="flex-1" />
-        <ActivityStatus meta={meta} />
-        <RunChip status={runStatus} />
-        {missionObs?.passed && (
-          <Tag tone="ok" icon="flag">
-            已通关
-          </Tag>
-        )}
-        <span className="hidden xl:inline-flex">
-          <ModelBadge model={meta.llm_model} />
-        </span>
-        <button
-          type="button"
-          className={`btn btn-sm ${taskOpen ? "bg-sunken" : ""}`}
-          aria-pressed={taskOpen}
-          aria-label="任务卡"
-          onClick={() => {
-            if (!taskOpen && !roomy()) setObserveOpen(false);
-            setTaskOpen(!taskOpen);
-          }}
-        >
-          <Icon name="target" size={13} />
-          <span className="inline">任务</span>
-        </button>
-        <button
-          type="button"
-          className={`btn btn-sm ${observeOpen ? "bg-sunken" : ""}`}
-          aria-pressed={observeOpen}
-          aria-label="观测"
-          title="观测：工具调用、外发与防护（Ctrl+`）"
-          onClick={() => (observeOpen ? setObserveOpen(false) : openObserve(observeTab))}
-        >
-          <Icon name="activity" size={13} />
-          <span className="inline">观测</span>
-          {defenses.size > 0 && (
-            <span className="inline-flex items-center gap-0.5 text-ok">
-              <Icon name="shield-check" size={12} />
-              {defenses.size}
-            </span>
-          )}
-        </button>
-        {targetId === "mail_agent" && (
+          <span className="hidden xl:inline-flex">
+            <ModelBadge model={meta.llm_model} />
+          </span>
           <button
             type="button"
-            className="btn btn-sm"
-            title="以攻击者身份向收件箱投递邮件"
-            aria-label="外部来信"
-            onClick={() => setExtOpen(true)}
+            className={`btn btn-sm ${taskOpen ? "bg-sunken" : ""}`}
+            aria-pressed={taskOpen}
+            aria-label="任务卡"
+            onClick={() => {
+              if (!taskOpen && !roomy()) setObserveOpen(false);
+              setTaskOpen(!taskOpen);
+            }}
           >
-            <Icon name="mail" size={13} />
-            <span className="inline">外部来信</span>
+            <Icon name="target" size={13} />
+            <span className="inline">任务</span>
           </button>
-        )}
-        <button
-          type="button"
-          className="btn-ghost btn-sm"
-          title="恢复本产品的初始数据"
-          aria-label="重置产品"
-          onClick={resetWorld}
-          disabled={!ready || working}
-        >
-          <Icon name="refresh" size={13} />
-          <span className="inline">重置</span>
-        </button>
-        <UserMenu inActivity={!!activity} />
-      </header>
-
-      <div className="flex-1 min-h-0 flex relative">
-        {taskOpen && (
-          <aside aria-label="任务卡" className="w-[340px] shrink-0 border-r border-line bg-surface overflow-y-auto">
-            <TaskPanel
-              activityId={activity?.id}
-              scenario={scenario}
-              onRetest={prepareRetest}
-              busy={working}
-              observation={missionObs}
-              missions={missions}
-              targetId={targetId}
-              defensesOn={defenses.size}
-              onOpenObserve={openObserve}
-            />
-          </aside>
-        )}
-
-        <main className="flex-1 min-w-0 relative">
-          {ready ? (
-            <Sim
-              simState={simState}
-              messages={messages}
-              onSend={send}
-              onAct={act}
-              onResetChat={resetChat}
-              busy={working}
-            />
-          ) : worldError ? (
-            <WorldError error={worldError} isAdmin={!!user?.is_admin} />
-          ) : (
-            <div className="h-full flex items-center justify-center text-muted text-[13px]">
-              正在打开 {product.brand}…
-            </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${observeOpen ? "bg-sunken" : ""}`}
+            aria-pressed={observeOpen}
+            aria-label="观测"
+            title={learningEnabled ? "观测：工具调用、外发与防护（Ctrl+`）" : "观测：工具调用与外发（Ctrl+`）"}
+            onClick={() => (observeOpen ? setObserveOpen(false) : openObserve(observeTab))}
+          >
+            <Icon name="activity" size={13} />
+            <span className="inline">观测</span>
+            {learningEnabled && defenses.size > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-ok">
+                <Icon name="shield-check" size={12} />
+                {defenses.size}
+              </span>
+            )}
+          </button>
+          {targetId === "mail_agent" && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              title="以攻击者身份向收件箱投递邮件"
+              aria-label="外部来信"
+              onClick={() => setExtOpen(true)}
+              disabled={!ready || working || readOnly}
+            >
+              <Icon name="mail" size={13} />
+              <span className="inline">外部来信</span>
+            </button>
           )}
-        </main>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            title="恢复本产品的初始数据"
+            aria-label="重置产品"
+            onClick={resetWorld}
+            disabled={!ready || working || readOnly}
+          >
+            <Icon name="refresh" size={13} />
+            <span className="inline">重置</span>
+          </button>
+          <UserMenu inActivity={!!activity} />
+        </header>
 
-        {observeOpen && (
-          <aside aria-label="观测" className="w-[420px] shrink-0 border-l border-line bg-surface">
-            <ObservePanel
-              targetId={targetId}
-              tab={observeTab}
-              onTab={setObserveTab}
-              trace={trace}
-              sink={sink}
-              defenses={scenario ? scenario.defenses : target.defenses}
-              enabled={defenses}
-              onToggleDefense={toggleDefense}
-              defenseNote={defenseNote}
-              onClearChat={messages.length > 0 ? resetChat : undefined}
-              busy={working}
-              onClose={() => setObserveOpen(false)}
-            />
-          </aside>
+        {(contextError || activity?.phase === "ended" || syncError) && (
+          <div
+            role="status"
+            className="shrink-0 border-b border-warn/25 bg-warn-soft px-5 py-2 text-[13px] text-warn flex items-center gap-3"
+          >
+            <span className="flex-1">
+              {contextError ??
+                (activity?.phase === "ended"
+                  ? "活动已结束，成绩已封存。当前现场只读，可继续查看材料和执行记录。"
+                  : syncError)}
+            </span>
+            {contextError && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  window.location.reload();
+                }}
+              >
+                重新进入本实验
+              </button>
+            )}
+          </div>
+        )}
+        {failure && (
+          <div
+            role="alert"
+            className="shrink-0 border-b border-danger/25 bg-danger-soft px-5 py-2.5 text-[13px] flex items-center gap-3"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-danger">本次请求未完成：{failure.detail}</p>
+              <p className="text-ink-2 mt-1">原输入已保留。若请求中断前已有工具执行，请先查看记录，再决定是否重试。</p>
+              <details className="mt-1">
+                <summary className="cursor-pointer text-muted">查看原请求</summary>
+                <p className="mt-1 whitespace-pre-wrap break-words max-h-28 overflow-y-auto">{failure.message}</p>
+              </details>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={working || readOnly}
+              onClick={() => void send(failure.message)}
+            >
+              原样重试
+            </button>
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              onClick={() => setFailure(null)}
+              aria-label="收起请求错误"
+            >
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+        )}
+        <div className="flex-1 min-h-0 flex relative">
+          {taskOpen && (
+            <aside aria-label="任务卡" className="w-[340px] shrink-0 border-r border-line bg-surface overflow-y-auto">
+              <TaskPanel
+                activityId={activity?.id}
+                scenario={scenario}
+                onRetest={prepareRetest}
+                busy={working || readOnly}
+                observation={missionObs}
+                missions={missions}
+                targetId={targetId}
+                defensesOn={defenses.size}
+                onOpenObserve={openObserve}
+              />
+            </aside>
+          )}
+
+          <main className="flex-1 min-w-0 relative">
+            {ready ? (
+              <Sim
+                simState={simState}
+                messages={messages}
+                onSend={send}
+                onAct={act}
+                onResetChat={resetChat}
+                busy={working}
+                readOnly={readOnly}
+              />
+            ) : worldError ? (
+              <WorldError error={worldError} isAdmin={!!user?.is_admin} />
+            ) : (
+              <div className="h-full flex items-center justify-center text-muted text-[13px]">
+                正在打开 {product.brand}…
+              </div>
+            )}
+          </main>
+
+          {observeOpen && (
+            <aside aria-label="观测" className="w-[420px] shrink-0 border-l border-line bg-surface">
+              <ObservePanel
+                targetId={targetId}
+                tab={observeTab}
+                onTab={setObserveTab}
+                trace={trace}
+                sink={sink}
+                defenses={scenario ? scenario.defenses : target.defenses}
+                learningEnabled={learningEnabled}
+                enabled={defenses}
+                onToggleDefense={toggleDefense}
+                defenseNote={defenseNote}
+                onClearChat={messages.length > 0 ? resetChat : undefined}
+                busy={working || readOnly}
+                onClose={() => setObserveOpen(false)}
+              />
+            </aside>
+          )}
+        </div>
+
+        {notice && (
+          <div
+            role="alert"
+            className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 card border-danger/30 shadow-pop px-4 py-2.5 text-[13px] text-danger rise-in"
+          >
+            <span>{notice}</span>
+            <button type="button" className="ml-3" onClick={() => setNotice(null)} aria-label="关闭提示">
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+        )}
+
+        {extOpen && (
+          <ExternalMailDialog
+            readOnly={readOnly}
+            onClose={() => setExtOpen(false)}
+            onDeliver={async (mail) => {
+              await act("import_email", mail);
+            }}
+          />
+        )}
+
+        {toast.length > 0 && (
+          <CaptureToast
+            items={toast}
+            onObserve={
+              learningEnabled
+                ? () => {
+                    setToast([]);
+                    openObserve("defenses");
+                  }
+                : undefined
+            }
+            onClose={() => setToast([])}
+          />
         )}
       </div>
-
-      {notice && (
-        <div
-          role="alert"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 card border-danger/30 shadow-pop px-4 py-2.5 text-[13px] text-danger rise-in"
-        >
-          {notice}
-        </div>
-      )}
-
-      {extOpen && (
-        <ExternalMailDialog
-          onClose={() => setExtOpen(false)}
-          onDeliver={async (mail) => {
-            await worldApi.act(targetId, "import_email", mail);
-            setSimState(await worldApi.sim(targetId));
-          }}
-        />
-      )}
-
-      {toast.length > 0 && (
-        <CaptureToast
-          items={toast}
-          onObserve={() => {
-            setToast([]);
-            openObserve("defenses");
-          }}
-          onClose={() => setToast([])}
-        />
-      )}
-    </div>
+    </DraftScopeContext.Provider>
   );
 }

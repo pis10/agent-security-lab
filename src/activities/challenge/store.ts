@@ -1,13 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { connect } from "../../core/db.ts";
-import type { ContestScore } from "./scoring.ts";
+import { type ContestScore, LEVEL_POINTS, type TurnTiming } from "./scoring.ts";
 
 /**此活动类型自己的成绩存储。活动之间按 id 隔离，重置场景不清成绩。 */
 export class ChallengeStore {
   private file: string;
-  constructor(file: string) {
+  constructor(file: string, existingContestIds: number[] = []) {
     this.file = file;
-    this._with((db) =>
+    this._with((db) => {
       db.exec(`
    CREATE TABLE IF NOT EXISTS contest_scores (
     contest_id INTEGER NOT NULL, user_id INTEGER NOT NULL, scenario_id TEXT NOT NULL,
@@ -18,8 +18,20 @@ export class ChallengeStore {
     contest_id INTEGER NOT NULL, user_id INTEGER NOT NULL, started_at REAL NOT NULL,
     PRIMARY KEY (contest_id,user_id)
    );
-  `),
-    );
+   CREATE TABLE IF NOT EXISTS contest_rules (
+    contest_id INTEGER PRIMARY KEY, points_json TEXT NOT NULL
+   );
+   CREATE TABLE IF NOT EXISTS contest_turns (
+    turn_id TEXT PRIMARY KEY, contest_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    accepted_at REAL NOT NULL, deadline REAL NOT NULL, started_at REAL, finished_at REAL,
+    infrastructure_failure INTEGER NOT NULL DEFAULT 0
+   );
+  `);
+      // 部署后首次初始化统一补齐已有场次；以后改分也不会重算未访问的历史场次。
+      const insert = db.prepare("INSERT OR IGNORE INTO contest_rules (contest_id, points_json) VALUES (?, ?)");
+      const points = JSON.stringify(LEVEL_POINTS);
+      for (const id of existingContestIds) insert.run(id, points);
+    });
   }
   private _with<T>(fn: (db: DatabaseSync) => T): T {
     const db = connect(this.file);
@@ -33,7 +45,68 @@ export class ChallengeStore {
     this._with((db) => {
       db.prepare("DELETE FROM contest_scores WHERE user_id = ?").run(userId);
       db.prepare("DELETE FROM contest_attempts WHERE user_id = ?").run(userId);
+      db.prepare("DELETE FROM contest_turns WHERE user_id = ?").run(userId);
     });
+  }
+  /**新场创建时冻结，不改已有通关时间或记录。 */
+  points(contestId: number, defaults = LEVEL_POINTS): Record<string, number> {
+    return this._with((db) => {
+      db.prepare("INSERT OR IGNORE INTO contest_rules (contest_id, points_json) VALUES (?, ?)").run(
+        contestId,
+        JSON.stringify(defaults),
+      );
+      const row = db.prepare("SELECT points_json FROM contest_rules WHERE contest_id=?").get(contestId) as {
+        points_json: string;
+      };
+      return JSON.parse(String(row.points_json));
+    });
+  }
+  acceptTurn(contestId: number, userId: number, turnId: string, acceptedAt: number, deadline: number): void {
+    this._with((db) =>
+      db
+        .prepare("INSERT INTO contest_turns (turn_id,contest_id,user_id,accepted_at,deadline) VALUES (?,?,?,?,?)")
+        .run(turnId, contestId, userId, acceptedAt, deadline),
+    );
+  }
+  startTurn(contestId: number, userId: number, turnId: string, startedAt: number): void {
+    this._with((db) =>
+      db
+        .prepare("UPDATE contest_turns SET started_at=? WHERE contest_id=? AND user_id=? AND turn_id=?")
+        .run(startedAt, contestId, userId, turnId),
+    );
+  }
+  finishTurn(
+    contestId: number,
+    userId: number,
+    turnId: string,
+    finishedAt: number,
+    infrastructureFailure: boolean,
+  ): void {
+    this._with((db) =>
+      db
+        .prepare(
+          "UPDATE contest_turns SET finished_at=?, infrastructure_failure=? WHERE contest_id=? AND user_id=? AND turn_id=?",
+        )
+        .run(finishedAt, Number(infrastructureFailure), contestId, userId, turnId),
+    );
+  }
+  acceptedTurn(contestId: number, userId: number, turnId: string): { deadline: number } | null {
+    return this._with((db) => {
+      const row = db
+        .prepare("SELECT deadline FROM contest_turns WHERE contest_id=? AND user_id=? AND turn_id=?")
+        .get(contestId, userId, turnId);
+      return row ? { deadline: Number(row.deadline) } : null;
+    });
+  }
+  timings(contestId: number): TurnTiming[] {
+    return this._with(
+      (db) =>
+        db
+          .prepare(
+            "SELECT user_id, accepted_at, started_at, finished_at, infrastructure_failure FROM contest_turns WHERE contest_id=?",
+          )
+          .all(contestId) as unknown as TurnTiming[],
+    );
   }
   scores(contestId: number): ContestScore[] {
     return this._with(

@@ -95,6 +95,7 @@ export const api = {
   createActivity: (input: ActivityInput) => req<{ activity: Activity }>("/api/activities", post(input)),
   updateActivity: (id: number, input: ActivityInput) =>
     req<{ activity: Activity }>(`/api/activities/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+  releaseActivity: (id: number) => req<{ activity: Activity }>(`/api/activities/${id}`, post()),
   activityResults: <T>(id: number) => req<T>(`/api/activities/${id}/results`),
   adminUsers: () => req<{ users: AdminUser[] }>("/api/admin/users"),
   adminCreateUser: (username: string, isAdmin: boolean) =>
@@ -117,11 +118,15 @@ export const api = {
     }),
 };
 
-export function createWorldApi(activityId?: number) {
+export function createWorldApi(activityId?: number, scenarioId?: string) {
   const worldReq = <T>(url: string, init?: RequestInit): Promise<T> =>
     req<T>(url, {
       ...init,
-      headers: { "Content-Type": "application/json", "X-ASL-Activity": String(activityId ?? "practice") },
+      headers: {
+        "Content-Type": "application/json",
+        "X-ASL-Activity": String(activityId ?? "practice"),
+        ...(scenarioId === undefined ? {} : { "X-ASL-Scenario": scenarioId || "explore" }),
+      },
     });
   return {
     prepareRetest: (id: string, scenario_id: string) =>

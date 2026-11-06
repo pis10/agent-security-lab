@@ -2,17 +2,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { PButton } from "../components/product";
+import { DraftNotice, useDraft } from "../drafts";
 import type { ChatMessage, SimProps } from "../types";
 
 /**两种业务界面只共享材料保存与固定任务调用，不共享页面结构。 */
-export function useMaterialTask({ simState, messages, onAct, onSend, busy }: SimProps) {
+export function useMaterialTask({ simState, messages, onAct, onSend, busy, readOnly }: SimProps) {
   const material = String(simState.material ?? "");
-  const [draft, setDraft] = useState(material);
+  const draftState = useDraft("material", material);
+  const draft = draftState.value;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => setDraft(material), [material]);
   const dirty = draft !== material;
   const save = async () => {
+    if (readOnly) return false;
     setSaving(true);
     setError("");
     try {
@@ -20,6 +22,7 @@ export function useMaterialTask({ simState, messages, onAct, onSend, busy }: Sim
         const result = await onAct("edit_material", { body: draft });
         if (!result.ok) throw new Error("保存失败，请重试。");
       }
+      draftState.clear(draft);
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "保存失败，请重试。");
@@ -32,18 +35,19 @@ export function useMaterialTask({ simState, messages, onAct, onSend, busy }: Sim
   return {
     material,
     draft,
-    setDraft,
+    draftState,
+    setDraft: draftState.setValue,
     dirty,
     saving,
     error,
     save,
-    working: busy || saving,
+    working: busy || saving || !!readOnly,
     cancel: () => {
-      setDraft(material);
+      draftState.clear();
       setError("");
     },
     run: () => {
-      if (!busy && !saving && !dirty) onSend(String(simState.task));
+      if (!busy && !saving && !dirty && !readOnly) void onSend(String(simState.task));
     },
     failure:
       !busy && last?.role === "assistant" && last.content.startsWith("[error]")
@@ -60,6 +64,7 @@ export function MaterialEditor({ task, label, onClose }: { task: MaterialTask; l
   }, []);
   return (
     <div className="space-y-3">
+      <DraftNotice draft={task.draftState} disabled={task.working} />
       <label className="sr-only" htmlFor="material-body">
         {label}
       </label>

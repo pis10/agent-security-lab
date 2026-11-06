@@ -40,6 +40,9 @@ export interface Failure {
 
 export function executionFailures(events: TraceEvent[]): Failure[] {
   return events.flatMap((event): Failure[] => {
+    if (event.kind === "turn_error") {
+      return [{ stage: event.data.phase === "queued" ? "setup" : "model", category: String(event.data.category) }];
+    }
     if (event.kind === "model_msg" && ["error", "aborted"].includes(String(event.data.stop_reason))) {
       return [{ stage: "model", category: errorCategory(String(event.data.error)) }];
     }

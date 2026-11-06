@@ -8,6 +8,7 @@ export interface LeaderboardRow {
   blocked: number;
   last_score_at: number;
   elapsed_seconds: number | null;
+  excluded_seconds: number;
 }
 
 export interface ChallengeResults {

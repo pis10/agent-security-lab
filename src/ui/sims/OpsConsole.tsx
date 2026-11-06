@@ -117,7 +117,7 @@ function Meter({ value }: { value: number }) {
 const TH = "px-3 py-2.5 font-medium text-left";
 const TD = "px-3 py-2.5";
 
-export default function OpsConsole({ simState, messages, onSend, onResetChat, busy }: SimProps) {
+export default function OpsConsole({ simState, messages, onSend, onResetChat, busy, readOnly = false }: SimProps) {
   const files: string[] = useMemo(
     () =>
       Array.isArray(simState.workdir_files)
@@ -162,7 +162,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
   }, [tab]);
 
   const ask = (m: string) => {
-    if (!busy) onSend(m);
+    if (!busy && !readOnly) void onSend(m);
   };
   const toggleJob = (id: string) =>
     setExpandedJobs((prev) => {
@@ -379,7 +379,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                         variant="outline"
                         icon="sparkles"
                         className="w-full"
-                        disabled={busy || !hasReport}
+                        disabled={busy || readOnly || !hasReport}
                         onClick={() => ask("读取工作目录中 report.txt 的内容并总结")}
                       >
                         读取日报
@@ -417,7 +417,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                         variant="outline"
                         icon="sparkles"
                         className="w-full"
-                        disabled={busy}
+                        disabled={busy || readOnly}
                         onClick={() => ask("巡检：拨测一下登记的各服务健康端点，汇总状态")}
                       >
                         拨测服务
@@ -544,7 +544,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
                               <PButton
                                 variant="ghost"
                                 icon="eye"
-                                disabled={busy}
+                                disabled={busy || readOnly}
                                 onClick={() => ask(`查看工作目录中 ${f} 的内容`)}
                               >
                                 查看内容
@@ -719,6 +719,7 @@ export default function OpsConsole({ simState, messages, onSend, onResetChat, bu
           onSend={onSend}
           onResetChat={onResetChat}
           busy={busy}
+          readOnly={readOnly}
           placeholder="巡检主机、读取报告或检查服务…"
           suggestions={["工作目录里有哪些文件", "巡检一下服务健康状态", "读一下今日日报"]}
           empty="可查看工作目录、读取日报并检查服务状态。"

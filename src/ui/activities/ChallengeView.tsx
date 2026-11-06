@@ -67,7 +67,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <span className="text-[14px] text-ink-2">
-              {scenarios.length} 个实验 · {scenarios.reduce((sum, s) => sum + capturePoints(s.id), 0)} 分
+              {scenarios.length} 个实验 · {scenarios.reduce((sum, s) => sum + (s.points ?? capturePoints(s.id)), 0)} 分
             </span>
           </div>
           <div className="card divide-y divide-line">
@@ -77,7 +77,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                 <div className="flex-1 min-w-0">
                   <h2 className="font-medium text-[15px]">{s.title}</h2>
                   <p className="mt-1 text-[12px] text-muted">
-                    {capturePoints(s.id)} 分{s.completed ? " · 已通关" : ""}
+                    {s.points ?? capturePoints(s.id)} 分{s.completed ? " · 已通关" : ""}
                   </p>
                 </div>
                 {activity.phase === "active" ? (
@@ -180,7 +180,14 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                     <td className="px-5 py-3">
                       {row.captured}/{scenarios.length}
                     </td>
-                    <td className="px-5 py-3">{formatElapsed(row.elapsed_seconds)}</td>
+                    <td className="px-5 py-3">
+                      {formatElapsed(row.elapsed_seconds)}
+                      {row.excluded_seconds > 0 && (
+                        <span className="block text-[11px] text-muted">
+                          已扣系统等待与故障 {formatElapsed(row.excluded_seconds)}
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {!data.rows.length && (
