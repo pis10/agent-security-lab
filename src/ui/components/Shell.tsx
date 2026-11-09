@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { api, onProgressChanged } from "../api";
 import { useSessionUser } from "../session";
+import { useSite } from "../site";
 import type { Meta, ProgressMap } from "../types";
 import { ActivityStatus } from "./ActivityStatus";
 import { ModelBadge } from "./Badge";
@@ -74,9 +75,25 @@ export function useLiveProgress(initial: ProgressMap, activityId?: number): Prog
   return progress;
 }
 
+/**页脚署名：两项都没配置时不渲染。 */
+function SiteFooter() {
+  const { org, feedback } = useSite();
+  if (!org && !feedback) return null;
+  return (
+    <footer className="mx-auto max-w-[1440px] w-full px-6 py-5 flex items-center gap-4 text-[12px] text-muted">
+      {org && (
+        <span>
+          © {new Date().getFullYear()} {org}
+        </span>
+      )}
+      {feedback && <span>问题反馈：{feedback}</span>}
+    </footer>
+  );
+}
+
 export function Shell({ children, active, meta }: { children: ReactNode; active?: AppSection; meta: Meta }) {
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="min-h-screen flex flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line">
         <div className="mx-auto max-w-[1440px] h-14 px-6 flex items-center gap-6">
           <BrandMark />
@@ -89,7 +106,8 @@ export function Shell({ children, active, meta }: { children: ReactNode; active?
           <UserMenu inActivity={!!meta.activity} />
         </div>
       </header>
-      {children}
+      <div className="flex-1">{children}</div>
+      <SiteFooter />
     </div>
   );
 }

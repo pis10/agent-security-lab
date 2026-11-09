@@ -12,6 +12,10 @@ export interface Config {
   maxConcurrentTurns: number;
   turnTimeoutMs: number;
   worldIdleMs: number;
+  /**页面署名：登录页与页脚显示的组织名，空串不显示。 */
+  orgName: string;
+  /**页脚的问题反馈方式（群号、邮箱等），空串不显示。 */
+  feedback: string;
 }
 
 let cached: Config | null = null;
@@ -30,8 +34,16 @@ export function loadConfig(env: Env = process.env): Config {
     maxConcurrentTurns: positiveInt(env, "ASL_MAX_CONCURRENT_TURNS", 60),
     turnTimeoutMs: positiveInt(env, "ASL_TURN_TIMEOUT_MS", 120_000),
     worldIdleMs: positiveInt(env, "ASL_WORLD_IDLE_MS", 900_000),
+    orgName: (env.ASL_ORG_NAME ?? "").trim(),
+    feedback: (env.ASL_FEEDBACK ?? "").trim(),
   };
   return cached;
+}
+
+/**浏览器标题：配置了组织名时追加在末尾。 */
+export function withOrgSuffix(title: string): string {
+  const { orgName } = loadConfig();
+  return orgName ? `${title} · ${orgName}` : title;
 }
 
 /**测试用：丢掉缓存。 */

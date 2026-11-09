@@ -17,3 +17,13 @@ test("模型容量与回收参数有合理默认值，拒绝零、负数、NaN �
     }
   }
 });
+
+test("页面署名默认不显示，配置值去掉首尾空白", () => {
+  const empty = loadConfig({});
+  assert.equal(empty.orgName, "");
+  assert.equal(empty.feedback, "");
+  resetConfigCache();
+  const set = loadConfig({ ASL_ORG_NAME: "  测试团队 ", ASL_FEEDBACK: " 群 123 " });
+  assert.equal(set.orgName, "测试团队");
+  assert.equal(set.feedback, "群 123");
+});
