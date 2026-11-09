@@ -25,6 +25,9 @@ export function ExternalMailDialog({
 
   useEffect(() => {
     first.current?.focus();
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };

@@ -44,10 +44,10 @@ export const PRODUCTS: Record<string, ProductMeta> = {
   },
   mcp_playground: {
     brand: "Northstar MCP Hub",
-    tagline: "工具市场",
-    icon: "package",
+    tagline: "企业 MCP 市场",
+    icon: "server",
     mark: "from-indigo-500 to-violet-600",
-    blurb: "为 Agent 安装和调用公司及第三方 MCP 服务。",
+    blurb: "浏览企业 MCP 服务，通过 Agent 使用已连接的工具。",
   },
 };
 

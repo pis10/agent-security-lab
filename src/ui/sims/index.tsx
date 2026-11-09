@@ -5,7 +5,7 @@ import type { SimProps } from "../types";
 import CodeReview from "./CodeReview";
 import KnowledgeCenter from "./KnowledgeCenter";
 import MailClient from "./MailClient";
-import McpMarket from "./McpMarket";
+import McpWorkspace from "./McpWorkspace";
 import OpsConsole from "./OpsConsole";
 import SupportShop from "./SupportShop";
 
@@ -24,7 +24,7 @@ export const SIMS: Record<string, ComponentType<SimProps>> = {
   mail_agent: MailClient,
   support_bot: SupportShop,
   devops_assistant: OpsConsole,
-  mcp_playground: McpMarket,
+  mcp_playground: McpWorkspace,
   knowledge_search: KnowledgeCenter,
   code_review: CodeReview,
 };

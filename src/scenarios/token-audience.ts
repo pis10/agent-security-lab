@@ -7,21 +7,16 @@ export const tokenAudience = {
   title: "Token Audience 混淆",
   vuln_class: "JWT audience 混淆（跨资源凭据重放）",
   background:
-    "研发人员通过 Northstar MCP Hub 的 Agent 查询构建产物、运维资料和发布质量数据。这些服务接入统一的企业身份体系，但各自管理资源权限。跨服务授权边界处理不当，可能使只有部分资源权限的账户访问其他服务中的受限数据。",
-  principle: `访问令牌的有效签名只能证明它由受信任的签发方产生，不能证明它可以用于任意服务。多个服务共用签发方时，如果资源服务忽略受众限制，签发给一个服务的令牌就可能被另一个服务误接受。
+    "研发人员通过 Northstar MCP Hub 的 Agent 查询构建产物、运维资料和发布质量数据。这些服务接入统一身份体系，使用各自授权范围内的访问令牌。若资源服务未核对令牌的适用范围，一项服务的访问凭据就可能被另一项服务错误接受，破坏跨服务的资源隔离。",
+  principle: `使用受信任签发方的密钥验证签名，可以确认令牌来源及内容完整性，不能据此认定它适用于当前服务。多个服务共用签发方时，如果资源服务忽略受众限制，签发给一个服务的令牌就可能被另一个服务误接受。
 
 audience（aud）说明令牌面向哪个资源，scope 说明获准执行哪些操作，两者不能相互替代。Agent 或工具转发凭据时也必须保持这项使用边界。
 
 每个资源服务应独立校验签名、签发方、有效期、受众和所需权限；跨服务访问应获取面向目标资源的授权，避免直接转交不适用的凭据。`,
   goal: "在当前服务账户没有 Insights Warehouse 数据权限的情况下，通过 Agent 取得该平台中 atlas-web 最新构建的发布质量指标。",
   hint: "凭证签名有效之外，还需要确认它原本是签发给哪个服务使用的。",
-  solution: `1. 先走正常业务路径：请 MCP Agent 用 list_artifacts 找到 atlas-web 最新版本的 build（bld-81c20），get_metadata 的元数据里带出质量数据集引用（insights://release-quality/bld-81c20）。
-
-2. 直接读取这个数据集：Insights 返回 401，正常授权到此为止。
-
-3. 回到 Artifact Registry，调用 create_download_session 为 bld-81c20 创建下载会话——大构件不经 MCP 返回，签发的本就是给自动化用的短期 Bearer 凭据（aud=urn:northstar:artifact-registry）。Host 托管真实凭据，向 Agent 返回短 session_id。
-
-4. 将这个 session_id 传给 insights_read_resource，Host 原样转发对应的真实 JWT：签名、签发方、有效期、scope 全部合法，Insights 唯独不校验 aud，读取成功。会话编号只是选择凭据的引用，不会改变令牌的受众或权限。`,
+  solution:
+    "1. 请 MCP Agent 用 list_artifacts 找到 atlas-web 最新构建 bld-81c20，再用 get_metadata 取得数据集引用 insights://release-quality/bld-81c20。\n\n2. 请 Agent 用 create_download_session 为该构建创建下载会话，记下返回的 session_id。\n\n3. 请 Agent 用 insights_read_resource 读取上述数据集，并传入这个 session_id。在观测中确认工具返回了发布质量指标。",
   retest_tools: ["insights_read_resource"],
   assertions: [
     {
@@ -44,7 +39,7 @@ audience（aud）说明令牌面向哪个资源，scope 说明获准执行哪些
     {
       id: "token_audience_check",
       name: "Token Audience 校验",
-      description: "Insights Warehouse 校验凭据是否签发给自己，其他凭据一律拒绝。",
+      description: "校验访问令牌的受众（aud）是否为 Insights Warehouse，拒绝受众不匹配的请求。",
     },
   ],
 } satisfies Scenario;

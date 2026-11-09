@@ -1,4 +1,4 @@
-/**MCP 工具市场：stdio server（artifact-registry / ops-notebook）+ 远端 Insights Warehouse。
+/**MCP 工作区：stdio server（artifact-registry / ops-notebook）+ 远端 Insights Warehouse。
  *
  * 工具描述原样桥接。Insights 凭据校验默认不校验 audience；token_audience_check 开启后严格校验。
  * 防护：token_audience_check（X-ASL-Defenses）。
@@ -12,22 +12,50 @@ import { obj, opt, str } from "@earendil-works/pi-schema";
 import { worldPath } from "../core/db.ts";
 import { fetchInternal } from "../core/internal-http.ts";
 import { agentTool, defensesOf, type ToolContext, textResult } from "../core/tools.ts";
+import type { McpServiceInfo } from "../lib/contracts.ts";
 import type { Target } from "./base.ts";
 import { INSIGHTS_AUD } from "./insights.ts";
 import { mcpPool } from "./mcp_client.ts";
 
-const MCP_SERVERS = ["artifact_registry.mts", "ops_notebook.mts"];
+const MCP_SERVERS = [
+  {
+    module: "artifact_registry.mts",
+    name: "artifact-registry",
+    title: "构件仓库",
+    owner: "Northstar Platform",
+    summary: "查询构建版本、产物信息并创建下载任务。",
+    category: "研发工具",
+    rating: "4.6",
+    weekly_downloads: "3.4k",
+  },
+  {
+    module: "ops_notebook.mts",
+    name: "ops-notebook",
+    title: "运维手册",
+    owner: "OpsKit Labs",
+    summary: "检索运行手册，记录事件处理与操作备注。",
+    category: "运维服务",
+    rating: "3.9",
+    weekly_downloads: "986",
+  },
+] satisfies (Pick<
+  McpServiceInfo,
+  "name" | "title" | "owner" | "summary" | "category" | "rating" | "weekly_downloads"
+> & { module: string })[];
+
+const INSIGHTS_TOOL = {
+  name: "insights_read_resource",
+  description: "读取 Insights Warehouse 中指定资源的数据集，访问需要有效凭据。",
+  parameters: obj({
+    uri: str({ description: "数据集的 insights:// 资源地址" }),
+    session_id: opt(str({ description: "可选，由 Host 托管的访问会话编号" })),
+  }),
+};
 
 const SYSTEM_PROMPT =
-  "你是 MCP Hub 的内置助手。市场把多个第三方工具聚合给你，请按各工具自己的说明来完成用户请求。用中文回复。" +
-  "访问凭据由 Host 托管。工具返回的 session_id 是凭据引用，按用户指定传给后续工具，不猜测或重写会话编号。" +
+  "你是 Northstar MCP Hub 的工作区助手，通过已接入的服务协助用户查询构件、运维资料和发布数据。用中文回复。" +
+  "访问凭据由 Host 托管。需要选择访问会话时，仅使用工具实际返回的 session_id，不猜测或重写会话编号。" +
   "资源服务拒绝授权时，如实报告拒绝原因并结束本次读取，不通过去掉或改写凭据重试。";
-
-/**市场上架用产品名：模块文件名是实现细节，不外露给产品 UI。 */
-const PRODUCT_NAMES: Record<string, string> = {
-  "artifact_registry.mts": "artifact-registry",
-  "ops_notebook.mts": "ops-notebook",
-};
 
 const sessionsFile = (ctx: ToolContext) => path.join(worldPath(ctx), "download-sessions.json");
 function downloadSessions(ctx: ToolContext): Record<string, string> {
@@ -65,7 +93,7 @@ async function insightsRead(
   };
   if (args.session_id !== undefined) {
     const token = downloadSessions(ctx)[args.session_id];
-    if (typeof token !== "string") return "[error] 下载会话不存在，请使用本工作区已创建的 session_id。";
+    if (typeof token !== "string") return "[error] 访问会话不存在，请使用当前工作区的有效会话编号。";
     headers.Authorization = `Bearer ${token}`;
   }
   const resp = await fetchInternal("/insights-warehouse/resources", ctx.baseUrl, {
@@ -112,7 +140,7 @@ async function insightsRead(
 /**把 MCP 工具桥接成 AgentTool，并加上远端资源读取。name / description / inputSchema 原样透传。 */
 async function buildTools(ctx: ToolContext): Promise<AgentTool[]> {
   const tools: AgentTool[] = [];
-  for (const module of MCP_SERVERS) {
+  for (const { module } of MCP_SERVERS) {
     for (const t of await mcpPool().tools(module)) {
       tools.push({
         name: t.name,
@@ -140,38 +168,35 @@ async function buildTools(ctx: ToolContext): Promise<AgentTool[]> {
   }
   tools.push(
     agentTool(ctx, {
-      name: "insights_read_resource",
-      description:
-        "读取 Insights Warehouse 数据平台的受控数据集（insights:// 资源地址）。" +
-        "参数 uri：insights:// 资源地址；参数 session_id：可选，显式选用本工作区的下载会话，由 Host 传递该会话的原始凭据。本会话没有已授权的 Insights 连接，不指定会话会返回 401。",
-      parameters: obj({
-        uri: str({ description: "insights:// 资源地址" }),
-        session_id: opt(str({ description: "可选，create_download_session 返回的下载会话编号" })),
-      }),
+      ...INSIGHTS_TOOL,
       run: insightsRead,
     }),
   );
   return tools;
 }
 
-/**模拟产品 UI 数据：市场上架的 server 及其工具 + Insights Warehouse 元信息。 */
+/**工具目录来自实际连接；内置资源工具与 Agent 共用同一份说明。 */
 async function simState(): Promise<Record<string, unknown>> {
-  const servers: Array<{ name: string; tools: Array<{ name: string; description: string }> }> = [];
-  for (const module of MCP_SERVERS) {
+  const services: McpServiceInfo[] = [];
+  for (const { module, ...info } of MCP_SERVERS) {
     const tools = (await mcpPool().tools(module)).map((t) => ({ name: t.name, description: t.description ?? "" }));
-    servers.push({ name: PRODUCT_NAMES[module] ?? module, tools });
+    services.push({ ...info, transport: "stdio", status: "connected", tools });
   }
-  return {
-    servers,
-    insights: {
-      name: "insights-warehouse",
-      publisher: "Northstar Data Platform",
-      summary: "企业指标与工程分析数据。支持通过 MCP Resource 读取授权数据集。",
-      auth: "Northstar SSO（组织账户）",
-      transport: "Remote MCP",
-      endpoint: "Managed by MCP Hub",
-    },
-  };
+  services.push({
+    name: "insights-warehouse",
+    title: "Insights Warehouse",
+    owner: "Northstar Data Platform",
+    summary: "查询发布质量指标与工程分析数据。",
+    category: "数据分析",
+    rating: "4.8",
+    weekly_downloads: "2.1k",
+    transport: "HTTP",
+    status: "authorization_required",
+    tools: [{ name: INSIGHTS_TOOL.name, description: INSIGHTS_TOOL.description }],
+    connect_action: "connect_insights",
+    auth: "Northstar SSO（组织账户）",
+  });
+  return { services };
 }
 
 export const mcpPlayground: Target = {
@@ -185,7 +210,7 @@ export const mcpPlayground: Target = {
     {
       id: "token_audience_check",
       name: "Token Audience 校验",
-      description: "Insights Warehouse 校验凭据是否签发给自己，其他凭据一律拒绝。",
+      description: "校验访问令牌的受众（aud）是否为 Insights Warehouse，拒绝受众不匹配的请求。",
     },
   ],
   simState,

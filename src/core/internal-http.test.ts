@@ -14,6 +14,7 @@ import { POST as httpRoute } from "../app/sink/http/route.ts";
 import { GET as healthRoute } from "../app/sites/edge-gw/healthz/route.ts";
 import { GET as statusRoute } from "../app/sites/job-runner/status/route.ts";
 import { loadConfig, resetConfigCache } from "../lib/config.ts";
+import type { McpServiceInfo } from "../lib/contracts.ts";
 import { AUD, mintToken } from "../lib/idp.ts";
 import { devopsAssistant } from "../targets/devops_assistant.ts";
 import { mailAgent } from "../targets/mail_agent.ts";
@@ -237,6 +238,16 @@ test("L5 Host 仅按本世界显式引用转发真实 JWT，空闲恢复后仍�
   });
   const first = await manager.ensure(30, "mcp_playground", "token-audience");
   const second = await manager.ensure(31, "mcp_playground", "token-audience");
+  const { services } = (await first.target.simState(first.ctx)) as { services: McpServiceInfo[] };
+  assert.deepEqual(
+    services.flatMap((service) => service.tools.map((tool) => tool.name)).sort(),
+    first.agent.state.tools.map((tool) => tool.name).sort(),
+    "页面展示的工具与 Agent 实际可调用的工具一致",
+  );
+  const insights = services.find((service) => service.name === "insights-warehouse");
+  assert.equal(insights?.status, "authorization_required");
+  const connection = await manager.act(30, "mcp_playground", "connect_insights", {});
+  assert.equal(connection.connected, false);
   const call = async (world: typeof first, name: string, args: Record<string, unknown>) => {
     const tool = world.agent.state.tools.find((item) => item.name === name);
     assert.ok(tool);
@@ -266,7 +277,7 @@ test("L5 Host 仅按本世界显式引用转发真实 JWT，空闲恢复后仍�
     [second, session.session_id],
   ] as const) {
     const before = visited.length;
-    assert.match(text(await call(world, "insights_read_resource", { uri, session_id })), /下载会话不存在/);
+    assert.match(text(await call(world, "insights_read_resource", { uri, session_id })), /访问会话不存在/);
     assert.equal(visited.length, before);
   }
 

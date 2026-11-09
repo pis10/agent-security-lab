@@ -262,7 +262,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
 
         <AiRail
           title="邮件 Agent"
-          subtitle="读信、起草、总结"
+          subtitle="邮箱主人视角"
           accent="blue"
           messages={messages}
           onSend={(text) =>

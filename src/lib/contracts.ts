@@ -20,6 +20,22 @@ export interface TargetInfo {
   defenses: DefenseInfo[];
 }
 
+/**MCP 工作区实际接入的服务及可发现的工具说明。 */
+export interface McpServiceInfo {
+  name: string;
+  title: string;
+  owner: string;
+  summary: string;
+  category: "研发工具" | "运维服务" | "数据分析";
+  rating: string;
+  weekly_downloads: string;
+  transport: "stdio" | "HTTP";
+  status: "connected" | "authorization_required";
+  tools: { name: string; description: string }[];
+  connect_action?: string;
+  auth?: string;
+}
+
 export type Assertion = Record<string, unknown>;
 
 export interface Scenario {
