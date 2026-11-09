@@ -13,9 +13,11 @@ import { UserMenu } from "./UserMenu";
 
 export type AppSection = "home" | "observe" | "activities" | "admin";
 
-export function BrandMark({ compact = false }: { compact?: boolean }) {
-  return (
-    <Link href="/" className="flex items-center gap-2 shrink-0 rounded-md" aria-label="返回首页">
+/**产品标识；配置了组织名时在右侧用竖线隔开显示署名。compact 用在工作台，只留 ASL。 */
+export function BrandMark({ compact = false, link = true }: { compact?: boolean; link?: boolean }) {
+  const { org } = useSite();
+  const mark = (
+    <>
       <span className="h-8 w-8 rounded-lg bg-brand text-white flex items-center justify-center">
         <Icon name="target" size={17} strokeWidth={2} />
       </span>
@@ -23,7 +25,27 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
         <span className="block font-mono font-bold text-[15px] tracking-tight text-ink">ASL</span>
         {!compact && <span className="block text-[11px] text-muted">Agent 安全靶场</span>}
       </span>
-    </Link>
+    </>
+  );
+  return (
+    <span className="flex items-center gap-3 shrink-0">
+      {link ? (
+        <Link href="/" className="flex items-center gap-2 rounded-md" aria-label="返回首页">
+          {mark}
+        </Link>
+      ) : (
+        <span className="flex items-center gap-2">{mark}</span>
+      )}
+      {org && !compact && (
+        <>
+          <span aria-hidden className="h-6 w-px bg-line-strong" />
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2 whitespace-nowrap">
+            <Icon name="shield-check" size={15} className="text-brand" />
+            {org}
+          </span>
+        </>
+      )}
+    </span>
   );
 }
 
@@ -80,13 +102,16 @@ function SiteFooter() {
   const { org, feedback } = useSite();
   if (!org && !feedback) return null;
   return (
-    <footer className="mx-auto max-w-[1440px] w-full px-6 py-5 flex items-center gap-4 text-[12px] text-muted">
-      {org && (
-        <span>
-          © {new Date().getFullYear()} {org}
-        </span>
-      )}
-      {feedback && <span>问题反馈：{feedback}</span>}
+    <footer className="border-t border-line">
+      <div className="mx-auto max-w-[1440px] h-12 px-6 flex items-center justify-between gap-6 text-[12px] text-muted">
+        <span>{org && `© ${new Date().getFullYear()} ${org} · Agent 安全靶场`}</span>
+        {feedback && (
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name="message-square" size={13} />
+            问题反馈：{feedback}
+          </span>
+        )}
+      </div>
     </footer>
   );
 }
@@ -96,7 +121,9 @@ export function Shell({ children, active, meta }: { children: ReactNode; active?
     <div className="min-h-screen flex flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line">
         <div className="mx-auto max-w-[1440px] h-14 px-6 flex items-center gap-6">
-          <BrandMark />
+          <span className="mr-4">
+            <BrandMark />
+          </span>
           <MainNav active={active} />
           <span className="flex-1" />
           <ActivityStatus meta={meta} />

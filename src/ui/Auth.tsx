@@ -4,22 +4,16 @@ import type { FormEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { Icon } from "./components/Icon";
-import { useSite } from "./site";
+import { BrandMark } from "./components/Shell";
 import { MIN_PASSWORD_LENGTH, type PublicUser } from "./types";
 
 /**登录与改密：居中的紧凑表单，面向内部技术人员，不做宣传页。 */
 function AuthLayout({ children, note }: { children: ReactNode; note?: string }) {
-  const { org } = useSite();
   return (
     <main className="min-h-screen bg-paper flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-[360px]">
-        <div className="flex items-center gap-2 mb-5">
-          <span className="h-7 w-7 rounded-md bg-brand text-white flex items-center justify-center">
-            <Icon name="target" size={15} strokeWidth={2} />
-          </span>
-          <span className="font-mono font-bold text-[15px] tracking-tight">ASL</span>
-          <span className="text-[13px] text-muted">Agent 安全靶场</span>
-          {org && <span className="text-[13px] text-muted">· {org}</span>}
+        <div className="mb-5">
+          <BrandMark link={false} />
         </div>
         <div className="card p-6">{children}</div>
         <p className="mt-4 text-[12px] text-muted">{note ?? "账号由管理员创建，忘记密码请联系管理员重置。"}</p>
