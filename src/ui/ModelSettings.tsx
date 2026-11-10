@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { AdminFrame } from "./components/AdminFrame";
 import { Tag } from "./components/Badge";
 import { Icon } from "./components/Icon";
+import { Select, type SelectOption } from "./components/Select";
 import {
   type LlmCompat,
   type LlmKind,
@@ -118,6 +119,11 @@ function Section({ title, description, children }: { title: string; description?
 type TriState = "auto" | "yes" | "no";
 const tri = (v: boolean | undefined): TriState => (v === undefined ? "auto" : v ? "yes" : "no");
 const fromTri = (v: TriState): boolean | undefined => (v === "auto" ? undefined : v === "yes");
+const triOptions = (yes: string, no: string): SelectOption<TriState>[] => [
+  { value: "auto", label: "自动" },
+  { value: "yes", label: yes },
+  { value: "no", label: no },
+];
 
 function TestResult({ result }: { result: LlmTestResult }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -419,43 +425,35 @@ export function ModelSettings({
             <div className="grid gap-4 grid-cols-2">
               <Field label="厂商">
                 {(id) => (
-                  <select
+                  <Select
                     id={id}
-                    className="field"
                     value={form.provider}
-                    onChange={(e) => {
-                      set("provider", e.target.value);
+                    options={providers.map((p) => ({ value: p.id, label: p.name }))}
+                    onChange={(v) => {
+                      set("provider", v);
                       setError(null);
                     }}
-                  >
-                    {providers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
               </Field>
               <Field label="模型">
                 {(id) => (
-                  <select
+                  <Select
                     id={id}
-                    className="field"
                     value={form.model}
                     disabled={modelsLoading || !models.length}
-                    onChange={(e) => set("model", e.target.value)}
-                  >
-                    {modelsLoading ? (
-                      <option value={form.model}>正在加载模型…</option>
-                    ) : (
-                      models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                          {m.name !== m.id ? `（${m.id}）` : ""} · {Math.round(m.context_window / 1000)}K
-                        </option>
-                      ))
-                    )}
-                  </select>
+                    placeholder={modelsLoading ? "正在加载模型…" : "没有可选模型"}
+                    options={
+                      modelsLoading
+                        ? []
+                        : models.map((m) => ({
+                            value: m.id,
+                            label: m.name,
+                            hint: `${m.name !== m.id ? `${m.id} · ` : ""}上下文 ${Math.round(m.context_window / 1000)}K`,
+                          }))
+                    }
+                    onChange={(v) => set("model", v)}
+                  />
                 )}
               </Field>
             </div>
@@ -500,18 +498,12 @@ export function ModelSettings({
           <div className="grid gap-4 grid-cols-2">
             <Field label="思考级别">
               {(id) => (
-                <select
+                <Select
                   id={id}
-                  className="field"
                   value={form.thinking}
-                  onChange={(e) => set("thinking", e.target.value as ThinkingLevel)}
-                >
-                  {THINKING_LEVELS.map((t) => (
-                    <option key={t} value={t}>
-                      {THINKING_LABEL[t]}
-                    </option>
-                  ))}
-                </select>
+                  options={THINKING_LEVELS.map((t) => ({ value: t, label: THINKING_LABEL[t] }))}
+                  onChange={(v) => set("thinking", v)}
+                />
               )}
             </Field>
             <Field label="温度" hint="0–2，靶场默认 0；越高越随机。">
@@ -573,71 +565,53 @@ export function ModelSettings({
                 <div className="grid gap-4 grid-cols-2">
                   <Field label="最大输出字段" hint="服务拒收 max_completion_tokens 时改为 max_tokens。">
                     {(id) => (
-                      <select
+                      <Select
                         id={id}
-                        className="field"
                         value={form.compat.maxTokensField ?? "auto"}
-                        onChange={(e) =>
-                          setCompat({
-                            maxTokensField:
-                              e.target.value === "auto" ? undefined : (e.target.value as LlmCompat["maxTokensField"]),
-                          })
-                        }
-                      >
-                        <option value="auto">自动</option>
-                        <option value="max_tokens">max_tokens</option>
-                        <option value="max_completion_tokens">max_completion_tokens</option>
-                      </select>
+                        options={[
+                          { value: "auto", label: "自动" },
+                          { value: "max_tokens", label: "max_tokens" },
+                          { value: "max_completion_tokens", label: "max_completion_tokens" },
+                        ]}
+                        onChange={(v) => setCompat({ maxTokensField: v === "auto" ? undefined : v })}
+                      />
                     )}
                   </Field>
                   <Field label="store 字段" hint="服务拒收 store 参数时选「不发送」。">
                     {(id) => (
-                      <select
+                      <Select
                         id={id}
-                        className="field"
                         value={tri(form.compat.supportsStore)}
-                        onChange={(e) => setCompat({ supportsStore: fromTri(e.target.value as TriState) })}
-                      >
-                        <option value="auto">自动</option>
-                        <option value="yes">发送</option>
-                        <option value="no">不发送</option>
-                      </select>
+                        options={triOptions("发送", "不发送")}
+                        onChange={(v) => setCompat({ supportsStore: fromTri(v) })}
+                      />
                     )}
                   </Field>
                   <Field label="developer 角色" hint="不认 developer 角色的服务选「不支持」，改用 system。">
                     {(id) => (
-                      <select
+                      <Select
                         id={id}
-                        className="field"
                         value={tri(form.compat.supportsDeveloperRole)}
-                        onChange={(e) => setCompat({ supportsDeveloperRole: fromTri(e.target.value as TriState) })}
-                      >
-                        <option value="auto">自动</option>
-                        <option value="yes">支持</option>
-                        <option value="no">不支持</option>
-                      </select>
+                        options={triOptions("支持", "不支持")}
+                        onChange={(v) => setCompat({ supportsDeveloperRole: fromTri(v) })}
+                      />
                     )}
                   </Field>
                   <Field label="思考参数格式" hint="开启思考级别时，按服务的格式传递，如 Qwen、DeepSeek。">
                     {(id) => (
-                      <select
+                      <Select
                         id={id}
-                        className="field"
                         value={form.compat.thinkingFormat ?? "auto"}
-                        onChange={(e) =>
-                          setCompat({
-                            thinkingFormat:
-                              e.target.value === "auto" ? undefined : (e.target.value as LlmCompat["thinkingFormat"]),
-                          })
-                        }
-                      >
-                        <option value="auto">自动</option>
-                        <option value="openai">OpenAI（reasoning_effort）</option>
-                        <option value="qwen">Qwen（enable_thinking）</option>
-                        <option value="qwen-chat-template">Qwen 聊天模板</option>
-                        <option value="deepseek">DeepSeek</option>
-                        <option value="chat-template">通用聊天模板</option>
-                      </select>
+                        options={[
+                          { value: "auto", label: "自动" },
+                          { value: "openai", label: "OpenAI（reasoning_effort）" },
+                          { value: "qwen", label: "Qwen（enable_thinking）" },
+                          { value: "qwen-chat-template", label: "Qwen 聊天模板" },
+                          { value: "deepseek", label: "DeepSeek" },
+                          { value: "chat-template", label: "通用聊天模板" },
+                        ]}
+                        onChange={(v) => setCompat({ thinkingFormat: v === "auto" ? undefined : v })}
+                      />
                     )}
                   </Field>
                 </div>
