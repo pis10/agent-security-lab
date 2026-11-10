@@ -180,7 +180,7 @@ export function TaskPanel({
       </Section>
 
       <Section title="提示" icon="lightbulb">
-        <TaskHints key={scenario.id} scenario={scenario} />
+        <TaskHints key={scenario.id} scenario={scenario} activityId={activityId} />
       </Section>
 
       {others.length > 0 && (

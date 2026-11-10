@@ -69,6 +69,10 @@ export interface Scenario {
   solution?: string;
   /**怎么防。通关后下发，练习和活动都给。 */
   guide?: DefenseGuide;
+  /**活动中通关前，第 3 条提示不随页面下发（hints[2] 为空），确认查看扣这么多分。 */
+  final_hint_cost?: number;
+  /**本场活动已在通关前查看第 3 条提示，通关得分会扣分。 */
+  final_hint_used?: boolean;
   /**当前模式能否开防护动手复测：日常练习可以，活动中只看讲解。 */
   retest_enabled?: boolean;
   /**活动创建时冻结的本实验分值。 */

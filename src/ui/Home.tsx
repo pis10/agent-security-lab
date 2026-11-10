@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { capturePoints } from "../activities/challenge/scoring.ts";
+import { capturePoints, HINT_PENALTY } from "../activities/challenge/scoring.ts";
 import { experimentNumber } from "../scenarios/types.ts";
 import { productOf, rangeUrl } from "./catalog";
 import { ExperimentBadge, Tag } from "./components/Badge";
@@ -169,6 +169,7 @@ export function Home({
             meta.activity ? (
               <span>
                 截止时间 <LocalTime ts={meta.activity.ends_at} />
+                。按总分和用时排名，通关前查看第 3 条提示，该实验得分减 {HINT_PENALTY} 分。
               </span>
             ) : (
               "在仿真业务中复现漏洞，并了解对应的防护方法。"

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { connect } from "../../core/db.ts";
-import { type ContestScore, LEVEL_POINTS, type TurnTiming } from "./scoring.ts";
+import { type ContestHint, type ContestScore, LEVEL_POINTS, type TurnTiming } from "./scoring.ts";
 
 /**此活动类型自己的成绩存储。活动之间按 id 隔离，重置场景不清成绩。 */
 export class ChallengeStore {
@@ -26,6 +26,10 @@ export class ChallengeStore {
     accepted_at REAL NOT NULL, deadline REAL NOT NULL, started_at REAL, finished_at REAL,
     infrastructure_failure INTEGER NOT NULL DEFAULT 0
    );
+   CREATE TABLE IF NOT EXISTS contest_hints (
+    contest_id INTEGER NOT NULL, user_id INTEGER NOT NULL, scenario_id TEXT NOT NULL, revealed_at REAL NOT NULL,
+    PRIMARY KEY (contest_id,user_id,scenario_id)
+   );
   `);
       // 部署后首次初始化统一补齐已有场次；以后改分也不会重算未访问的历史场次。
       const insert = db.prepare("INSERT OR IGNORE INTO contest_rules (contest_id, points_json) VALUES (?, ?)");
@@ -46,6 +50,7 @@ export class ChallengeStore {
       db.prepare("DELETE FROM contest_scores WHERE user_id = ?").run(userId);
       db.prepare("DELETE FROM contest_attempts WHERE user_id = ?").run(userId);
       db.prepare("DELETE FROM contest_turns WHERE user_id = ?").run(userId);
+      db.prepare("DELETE FROM contest_hints WHERE user_id = ?").run(userId);
     });
   }
   /**新场创建时冻结，不改已有通关时间或记录。 */
@@ -160,6 +165,26 @@ export class ChallengeStore {
            DO UPDATE SET captured_at = COALESCE(captured_at, excluded.captured_at)`,
         )
         .run(contestId, userId, scenarioId, Date.now() / 1000),
+    );
+  }
+
+  /**记录首次查看第 3 条提示的时间；重复查看不改时间。 */
+  recordHint(contestId: number, userId: number, scenarioId: string, now = Date.now() / 1000): void {
+    this._with((db) =>
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO contest_hints (contest_id, user_id, scenario_id, revealed_at) VALUES (?, ?, ?, ?)",
+        )
+        .run(contestId, userId, scenarioId, now),
+    );
+  }
+
+  hints(contestId: number): ContestHint[] {
+    return this._with(
+      (db) =>
+        db
+          .prepare("SELECT user_id, scenario_id, revealed_at FROM contest_hints WHERE contest_id = ?")
+          .all(contestId) as unknown as ContestHint[],
     );
   }
 

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ChallengeResults } from "../../activities/challenge/contracts.ts";
-import { capturePoints, formatElapsed } from "../../activities/challenge/scoring.ts";
+import { capturePoints, formatElapsed, HINT_PENALTY } from "../../activities/challenge/scoring.ts";
 import { api, errorText } from "../api";
 import { rangeUrl } from "../catalog";
 import { ExperimentBadge } from "../components/Badge";
@@ -68,6 +68,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
             <span className="text-[14px] text-ink-2">
               {scenarios.length} 个实验 · {scenarios.reduce((sum, s) => sum + (s.points ?? capturePoints(s.id)), 0)} 分
             </span>
+            <span className="text-[12px] text-muted">通关前查看第 3 条提示，该实验得分减 {HINT_PENALTY} 分</span>
           </div>
           <div className="card divide-y divide-line">
             {scenarios.map((s) => (
@@ -130,6 +131,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                             <LocalTime ts={l.captured_at} />
                           </span>
                         )}
+                        {l.hinted_at && <span className="block text-[11px] text-warn mt-1">看过提示 3</span>}
                         {l.blocked_at && <span className="block text-[12px] text-ok mt-1">防护已拦截</span>}
                       </td>
                     ))}
@@ -172,7 +174,12 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                     <th scope="row" className="px-5 py-3 font-mono font-medium">
                       {row.username}
                     </th>
-                    <td className="px-5 py-3 font-semibold">{row.score}</td>
+                    <td className="px-5 py-3">
+                      <span className="font-semibold">{row.score}</span>
+                      {row.hint_penalty > 0 && (
+                        <span className="block text-[11px] text-muted">含提示扣分 −{row.hint_penalty}</span>
+                      )}
+                    </td>
                     <td className="px-5 py-3">
                       {row.captured}/{scenarios.length}
                     </td>

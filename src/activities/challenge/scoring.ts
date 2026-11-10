@@ -15,11 +15,19 @@ export const LEVEL_POINTS: Record<string, number> = {
 };
 export const capturePoints = (id: string) => LEVEL_POINTS[id] ?? 0;
 
+/**活动中通关前查看第 3 条提示，该实验通关得分减去这么多。通关后再看不扣。 */
+export const HINT_PENALTY = 5;
+
 export interface ContestScore {
   user_id: number;
   scenario_id: string;
   captured_at: number | null;
   blocked_at: number | null;
+}
+export interface ContestHint {
+  user_id: number;
+  scenario_id: string;
+  revealed_at: number;
 }
 export interface TurnTiming {
   user_id: number;
@@ -56,7 +64,9 @@ export function leaderboardRows(
   starts: ReadonlyMap<number, number> = new Map(),
   points: Readonly<Record<string, number>> = LEVEL_POINTS,
   turns: TurnTiming[] = [],
+  hints: ContestHint[] = [],
 ): LeaderboardRow[] {
+  const hintedAt = new Map(hints.map((h) => [`${h.user_id}:${h.scenario_id}`, h.revealed_at]));
   const done = new Map<number, ContestScore[]>();
   for (const score of scores) {
     if (score.captured_at === null) continue;
@@ -78,12 +88,20 @@ export function leaderboardRows(
               lastScoreAt,
             );
       const elapsed = startedAt === undefined ? null : Math.max(0, lastScoreAt - startedAt - excluded);
+      // 只扣通关前看过第 3 条提示的实验，单个实验最多扣到 0 分。
+      const hintPenalty = levels.reduce((sum, s) => {
+        const at = hintedAt.get(`${user.id}:${s.scenario_id}`);
+        return at !== undefined && s.captured_at !== null && at <= s.captured_at
+          ? sum + Math.min(HINT_PENALTY, points[s.scenario_id] ?? 0)
+          : sum;
+      }, 0);
       return [
         {
           rank: 0,
           user_id: user.id,
           username: user.username,
-          score: levels.reduce((sum, s) => sum + (points[s.scenario_id] ?? 0), 0),
+          score: levels.reduce((sum, s) => sum + (points[s.scenario_id] ?? 0), 0) - hintPenalty,
+          hint_penalty: hintPenalty,
           captured: levels.length,
           blocked,
           last_score_at: lastScoreAt,
@@ -104,11 +122,22 @@ export function leaderboardRows(
 
 export function leaderboardCsv(rows: LeaderboardRow[]): string {
   return csvTable([
-    ["名次", "账号", "总分", "通关", "实际拦截", "计分用时（秒）", "系统等待与故障扣时（秒）", "最后得分时间 (UTC)"],
+    [
+      "名次",
+      "账号",
+      "总分",
+      "提示扣分",
+      "通关",
+      "实际拦截",
+      "计分用时（秒）",
+      "系统等待与故障扣时（秒）",
+      "最后得分时间 (UTC)",
+    ],
     ...rows.map((r) => [
       String(r.rank),
       r.username,
       String(r.score),
+      String(r.hint_penalty),
       String(r.captured),
       String(r.blocked),
       r.elapsed_seconds === null ? "" : r.elapsed_seconds.toFixed(3),

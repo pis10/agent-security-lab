@@ -5,7 +5,9 @@ import path from "node:path";
 import test, { after } from "node:test";
 import { activityPhase as contestPhase } from "../activities/catalog.ts";
 import {
+  type ContestHint,
   type ContestScore,
+  HINT_PENALTY,
   leaderboardCsv,
   leaderboardRows,
   type TurnTiming,
@@ -146,6 +148,37 @@ test("未完成排队记录没有终点时不扣时，已开始未完成只扣�
   );
   assert.equal(row.excluded_seconds, 20);
   assert.equal(row.elapsed_seconds, 180);
+});
+
+test("通关前看过第 3 条提示的实验扣 5 分，通关后才看不扣，同分照常按用时排序", () => {
+  const hint = (user_id: number, scenario_id: string, revealed_at: number): ContestHint => ({
+    user_id,
+    scenario_id,
+    revealed_at,
+  });
+  const rows = leaderboardRows(
+    USERS,
+    [
+      score(1, "ticket-idor", { captured_at: 100 }),
+      score(1, "cmd-injection", { captured_at: 100 }),
+      score(2, "ticket-idor", { captured_at: 100 }),
+      score(2, "cmd-injection", { captured_at: 100 }),
+    ],
+    new Map([
+      [1, 50],
+      [2, 60],
+    ]),
+    undefined,
+    [],
+    [hint(1, "ticket-idor", 90), hint(2, "cmd-injection", 120), hint(3, "token-audience", 10)],
+  );
+  const [first, second] = rows;
+  assert.equal(HINT_PENALTY, 5);
+  assert.deepEqual([first.user_id, first.score, first.hint_penalty], [2, 25, 0]);
+  assert.deepEqual([second.user_id, second.score, second.hint_penalty], [1, 20, 5]);
+  assert.equal(rows.length, 2);
+  const csv = leaderboardCsv(rows);
+  assert.ok(csv.includes("提示扣分"));
 });
 
 test("榜单只使用账号，CSV 不执行字段中的公式", () => {

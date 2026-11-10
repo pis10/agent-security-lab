@@ -71,7 +71,8 @@ test("练习通关与活动分离；浏览不计时，首次作答计时；活�
   const scores = new ChallengeStore(path.join(dir, "challenge.db"));
   assert.equal(scores.starts(a.id).size, 0);
   const locked = first.scenarios([scenario], viewer, progress)[0];
-  assert.deepEqual(locked.hints, scenario.hints);
+  assert.deepEqual(locked.hints, [scenario.hints[0], scenario.hints[1], ""]);
+  assert.equal(locked.final_hint_cost, 5);
   assert.equal(locked.principle, scenario.principle);
   assert.equal(locked.retest_enabled, false);
   assert.equal(locked.solution, undefined);
@@ -90,6 +91,8 @@ test("练习通关与活动分离；浏览不计时，首次作答计时；活�
   assert.equal(second.scenarios([scenario], viewer, progress)[0].guide, undefined);
   assert.equal(first.scenarios([scenario], viewer, progress)[0].solution, undefined);
   assert.equal(first.scenarios([scenario], viewer, progress)[0].completed, true);
+  assert.deepEqual(first.scenarios([scenario], viewer, progress)[0].hints, scenario.hints);
+  assert.equal(first.scenarios([scenario], viewer, progress)[0].final_hint_cost, undefined);
   assert.equal(first.scenarios([scenario], { ...viewer, isAdmin: true }, progress)[0].solution, undefined);
   assert.deepEqual(first.scenarios([scenario], viewer, progress)[0].defenses, []);
   assert.throws(() => first.hooks.authorizeAction?.(1, "defenses"), /不开放防护复测/);
@@ -299,4 +302,52 @@ test("恢复练习时把本场通关带进练习进度，解锁答案与防护�
   assert.equal(unlocked.solution, SCENARIOS[0].solution);
   assert.deepEqual(unlocked.defenses, SCENARIOS[0].defenses);
   assert.equal(unlocked.retest_enabled, true);
+});
+
+test("活动中第 3 条提示通关前不下发，确认查看后记录并扣 5 分；通关后、结束后查看不记录", (t) => {
+  const { activities, input, dir } = setup(t);
+  const a = activities.create(input);
+  const module = createChallenge(a.id, activities);
+  const progress = new ProgressDB(path.join(dir, "activity.db"));
+  const viewer = { id: 1, isAdmin: false, answersVisible: true };
+  const [first, second] = SCENARIOS;
+  const users = [
+    { id: 1, username: "learner" },
+    { id: 2, username: "other" },
+  ];
+
+  module.revealFinalHint(1, first.id);
+  module.revealFinalHint(1, first.id);
+  const revealed = module.scenarios([first], viewer, progress)[0];
+  assert.deepEqual(revealed.hints, first.hints);
+  assert.equal(revealed.final_hint_used, true);
+  assert.equal(revealed.final_hint_cost, undefined);
+  // 别人看过提示不影响本人
+  assert.equal(module.scenarios([first], { ...viewer, id: 2 }, progress)[0].hints[2], "");
+
+  module.hooks.onAttempt?.(1);
+  module.hooks.onCapture?.(1, first.id);
+  module.hooks.onCapture?.(1, second.id);
+  // 通关后再看第 3 条不扣分
+  module.revealFinalHint(1, second.id);
+  assert.equal(module.scenarios([second], viewer, progress)[0].final_hint_used, undefined);
+  const [row] = module.results(users).rows;
+  assert.equal(row.hint_penalty, 5);
+  assert.equal(row.score, 10 + 15 - 5);
+  const levels = module.results(users).participants.find((p) => p.user_id === 1)?.levels ?? [];
+  assert.ok(levels.find((l) => l.scenario_id === first.id)?.hinted_at);
+  assert.equal(levels.find((l) => l.scenario_id === second.id)?.hinted_at, null);
+  assert.match(module.export(users), /提示扣分/);
+
+  // 结束后查看不再记录
+  activities.endNow(a.id);
+  module.revealFinalHint(2, first.id);
+  const ended = module.scenarios([first], { ...viewer, id: 2 }, progress)[0];
+  assert.equal(ended.final_hint_used, undefined);
+  assert.equal(ended.final_hint_cost, undefined);
+  assert.deepEqual(ended.hints, first.hints);
+
+  // 删除账号连同提示记录一起清掉
+  module.deleteUser(1);
+  assert.equal(module.scenarios([first], viewer, progress)[0].final_hint_used, undefined);
 });

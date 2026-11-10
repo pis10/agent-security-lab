@@ -111,6 +111,11 @@ export const api = {
   adminAction: (userId: number, action: "reset_password" | "disable" | "enable" | "grant_admin" | "revoke_admin") =>
     req<{ user: AdminUser; initial_password?: string }>(`/api/admin/users/${userId}`, post({ action })),
   rangeContext: () => req<{ activity: Activity | null; next_change_at: number | null }>("/api/range-context"),
+  revealHint: (scenarioId: string, activityId?: number) =>
+    req<{ hint: string }>("/api/hints", {
+      ...post({ scenario_id: scenarioId }),
+      headers: { "Content-Type": "application/json", "X-ASL-Activity": String(activityId ?? "practice") },
+    }),
   progress: (activityId?: number) =>
     req<ProgressMap>("/api/progress", { headers: { "X-ASL-Activity": String(activityId ?? "practice") } }),
   resetAll: () =>
