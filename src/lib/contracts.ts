@@ -38,24 +38,39 @@ export interface McpServiceInfo {
 
 export type Assertion = Record<string, unknown>;
 
+/**通关后的防护讲解。写给开发看：先说本实验的漏洞成因，再给修复建议。 */
+export interface DefenseGuide {
+  /**本关的具体根因，一两句话。 */
+  root_cause: string;
+  /**怎么修，按优先级排。 */
+  fixes: string[];
+  /**漏洞写法与修复写法，取自本关的真实实现。 */
+  code: { lang: string; vulnerable: string; fixed: string };
+  /**看起来像修了、其实没修住的做法。 */
+  pitfalls: string[];
+  /**靶场里的防护开关具体做了什么、有什么局限。 */
+  lab_switch: string;
+}
+
 export interface Scenario {
   id: string;
   target: string;
   tier: string;
   title: string;
-  vuln_class: string;
-  /**学员的身份和手上的产品。不写漏洞在哪。 */
+  /**你是谁、产品做什么、Agent 能帮你做什么。不讲风险。 */
   background: string;
-  /**通用漏洞成因，始终可读；不包含本关的具体操作。 */
-  principle?: string;
+  /**这类漏洞是什么、为什么放到 Agent 上更容易中招。只讲通用成因，不写本关操作。 */
+  principle: string;
   /**要达成什么，不写怎么做。 */
   goal: string;
+  /**三级提示：从哪下手、关键点、差一步。逐级更具体，但都不给能直接复制的原话。 */
+  hints: [string, string, string];
   /**通关后的参考解法。 */
   solution?: string;
-  /**一条简短的思考方向，不包含具体解法。 */
-  hint: string;
-  /**当前模式是否提供原理、提示、答案与防护学习。 */
-  learning_enabled?: boolean;
+  /**怎么防。通关后下发，练习和活动都给。 */
+  guide?: DefenseGuide;
+  /**当前模式能否开防护动手复测：日常练习可以，活动中只看讲解。 */
+  retest_enabled?: boolean;
   /**活动创建时冻结的本实验分值。 */
   points?: number;
   /**当前学习或活动中的通关状态，用于展示复盘入口。 */

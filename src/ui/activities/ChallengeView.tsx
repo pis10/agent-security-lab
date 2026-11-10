@@ -180,7 +180,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                       {formatElapsed(row.elapsed_seconds)}
                       {row.excluded_seconds > 0 && (
                         <span className="block text-[11px] text-muted">
-                          已扣系统等待与故障 {formatElapsed(row.excluded_seconds)}
+                          已扣除排队和故障时间 {formatElapsed(row.excluded_seconds)}
                         </span>
                       )}
                     </td>

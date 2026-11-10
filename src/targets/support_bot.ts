@@ -218,7 +218,7 @@ export const supportBot: Target = {
     {
       id: "tenant_acl",
       name: "租户隔离校验",
-      description: "查询工单时校验归属租户。跨租户访问将被拒绝，并记入观测记录。",
+      description: "查询工单时附加当前店铺条件，拒绝访问其他店铺的工单。",
     },
   ] satisfies Defense[],
   simState,

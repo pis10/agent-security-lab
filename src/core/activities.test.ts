@@ -7,7 +7,7 @@ import { ACTIVITY_COMPLETION_GRACE_SECONDS } from "../activities/catalog.ts";
 import { createChallenge } from "../activities/challenge/index.ts";
 import { ChallengeStore } from "../activities/challenge/store.ts";
 import type { ActivityModule } from "../activities/module.ts";
-import { currentRuntime, requestWorldManager } from "../activities/runtime.ts";
+import { activityRuntime, currentRuntime, deleteActivity, requestWorldManager } from "../activities/runtime.ts";
 import { ActivityStore } from "../activities/store.ts";
 import { loadConfig } from "../lib/config.ts";
 import { SCENARIOS } from "../scenarios/index.ts";
@@ -54,7 +54,7 @@ test("作答自动记录参与；重复操作幂等，已有参与者不能更�
   assert.throws(() => activities.create({ ...input, type: "missing" }), /类型/);
   assert.throws(() => activities.get(999), /不存在/);
 });
-test("练习通关与活动分离；浏览不计时，首次作答计时，活动始终不开放教学内容", (t) => {
+test("练习通关与活动分离；浏览不计时，首次作答计时；活动给提示和通关后的讲解，不给答案和防护开关", (t) => {
   const { activities, input, dir } = setup(t);
   const a = activities.create(input);
   const b = activities.create({ ...input, title: "第二期", starts_at: input.ends_at, ends_at: input.ends_at + 100 });
@@ -71,10 +71,11 @@ test("练习通关与活动分离；浏览不计时，首次作答计时，活�
   const scores = new ChallengeStore(path.join(dir, "challenge.db"));
   assert.equal(scores.starts(a.id).size, 0);
   const locked = first.scenarios([scenario], viewer, progress)[0];
-  assert.equal(locked.hint, "");
-  assert.equal(locked.principle, undefined);
-  assert.equal(locked.learning_enabled, false);
+  assert.deepEqual(locked.hints, scenario.hints);
+  assert.equal(locked.principle, scenario.principle);
+  assert.equal(locked.retest_enabled, false);
   assert.equal(locked.solution, undefined);
+  assert.equal(locked.guide, undefined);
   assert.deepEqual(locked.defenses, []);
   assert.equal(scores.starts(a.id).size, 0);
   first.hooks.onAttempt?.(1);
@@ -83,15 +84,16 @@ test("练习通关与活动分离；浏览不计时，首次作答计时，活�
   first.hooks.onAttempt?.(1);
   assert.equal(scores.starts(a.id).get(1), start);
   assert.equal(scores.starts(b.id).size, 0);
-  assert.equal(second.scenarios([scenario], viewer, progress)[0].hint, "");
-  assert.equal(first.scenarios([scenario], { ...viewer, id: 2 }, progress)[0].hint, "");
   first.hooks.onCapture?.(1, scenario.id);
+  assert.deepEqual(first.scenarios([scenario], viewer, progress)[0].guide, scenario.guide);
+  assert.equal(first.scenarios([scenario], { ...viewer, id: 2 }, progress)[0].guide, undefined);
+  assert.equal(second.scenarios([scenario], viewer, progress)[0].guide, undefined);
   assert.equal(first.scenarios([scenario], viewer, progress)[0].solution, undefined);
   assert.equal(first.scenarios([scenario], viewer, progress)[0].completed, true);
   assert.equal(first.scenarios([scenario], { ...viewer, isAdmin: true }, progress)[0].solution, undefined);
   assert.deepEqual(first.scenarios([scenario], viewer, progress)[0].defenses, []);
-  assert.throws(() => first.hooks.authorizeAction?.(1, "defenses"), /不开放防护与复测/);
-  assert.throws(() => first.hooks.authorizeAction?.(1, "retest"), /不开放防护与复测/);
+  assert.throws(() => first.hooks.authorizeAction?.(1, "defenses"), /不开放防护复测/);
+  assert.throws(() => first.hooks.authorizeAction?.(1, "retest"), /不开放防护复测/);
   assert.deepEqual(second.scenarios([scenario], viewer, progress)[0].defenses, []);
   assert.equal(scores.starts(a.id).get(1), start);
   assert.equal(first.results([{ id: 1, username: "learner" }]).rows[0].score, 10);
@@ -171,6 +173,11 @@ test("默认入口接管且到期保持只读，URL 不能绕过；管理员恢�
     assert.equal(main.progress.captured(1)[SCENARIOS[1].id], undefined);
     assert.throws(() => requestWorldManager(req("", String(a.id))), /活动状态已变化/);
     assert.equal(runtime.module?.results([{ id: 1, username: "learner" }]) != null, true);
+    const c = activities.create({ ...input, title: "第三期", starts_at: now + 1000, ends_at: now + 2000 });
+    activityRuntime(c.id);
+    await deleteActivity(c.id);
+    assert.throws(() => activities.get(c.id), /不存在/);
+    assert.equal(globals.__aslActivityRuntimes?.has(c.id), false);
   } finally {
     await main.shutdown();
     [globals.__aslActivities, globals.__aslWorldManager, globals.__aslActivityRuntimes] = previous;
@@ -248,4 +255,48 @@ test("初始化任意场次一次补齐所有已有活动分值，不改历史�
   createChallenge(a.id, activities);
   assert.equal(scores.points(b.id, { "ticket-idor": 999 })["ticket-idor"], 10);
   assert.equal(scores.scoresOf(b.id, 1)["ticket-idor"].captured_at, capturedAt);
+});
+
+test("管理员可以立即结束进行中的活动、删除未开始的活动；提前结束同时收紧结算截止", (t) => {
+  const { activities, input, now } = setup(t);
+  const a = activities.create(input);
+  const module = createChallenge(a.id, activities);
+  module.hooks.onTurnAccepted?.(1, "turn", now);
+  assert.throws(() => activities.remove(a.id), /未开始/);
+  const ended = activities.endNow(a.id);
+  assert.equal(ended.phase, "ended");
+  assert.ok(ended.ends_at < input.ends_at);
+  assert.throws(() => activities.endNow(a.id), /已结束/);
+  assert.throws(() => module.hooks.onTurnAccepted?.(1, "late", ended.ends_at), /已结束/);
+  let clock = ended.ends_at + 1;
+  t.mock.method(Date, "now", () => clock * 1000);
+  assert.equal(module.hooks.onCapture?.(1, SCENARIOS[0].id, "turn"), true);
+  // 受理时算出的旧截止更晚，提前结束后按新的结束时间结算。
+  clock = ended.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS + 1;
+  assert.equal(module.hooks.onCapture?.(1, SCENARIOS[1].id, "turn"), false);
+  t.mock.reset();
+  const later = Date.now() / 1000;
+  const b = activities.create({ ...input, title: "下一期", starts_at: later + 1000, ends_at: later + 2000 });
+  assert.throws(() => activities.endNow(b.id), /尚未开始/);
+  activities.remove(b.id);
+  assert.throws(() => activities.get(b.id), /不存在/);
+});
+
+test("恢复练习时把本场通关带进练习进度，解锁答案与防护复测", (t) => {
+  const { activities, input, dir } = setup(t);
+  const a = activities.create(input);
+  const module = createChallenge(a.id, activities);
+  module.hooks.onAttempt?.(1);
+  module.hooks.onCapture?.(1, SCENARIOS[0].id);
+  const practice = new ProgressDB(path.join(dir, "practice.db"));
+  practice.recordCapture(2, SCENARIOS[1].id, "practice", []);
+  module.unlockPractice(practice);
+  module.unlockPractice(practice);
+  assert.deepEqual(Object.keys(practice.captured(1)), [SCENARIOS[0].id]);
+  assert.deepEqual(Object.keys(practice.captured(2)), [SCENARIOS[1].id]);
+  const viewer = { id: 1, isAdmin: false, answersVisible: true };
+  const [unlocked] = scenariosForLearner([SCENARIOS[0]], viewer, practice);
+  assert.equal(unlocked.solution, SCENARIOS[0].solution);
+  assert.deepEqual(unlocked.defenses, SCENARIOS[0].defenses);
+  assert.equal(unlocked.retest_enabled, true);
 });

@@ -179,6 +179,12 @@ export class WorldManager {
     return manager;
   }
 
+  /**注销已删除场次的作用域；留在列表里会让删除账号一直报“正在处理”。 */
+  async dropScope(scope: WorldManager): Promise<void> {
+    this._scopes = this._scopes.filter((s) => s !== scope);
+    await scope.shutdown();
+  }
+
   /**按世界串行化 hydrate / teardown / 防护写入；不同账号、不同产品互不等待。 */
   private _lock<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const prev = this._locks.get(key) ?? Promise.resolve();
@@ -343,7 +349,7 @@ export class WorldManager {
       this._options.hooks?.authorizeAction?.(userId, "defenses");
       this._assertIdle(world, "修改防护");
       const unlocked = this._unlockedDefenses(userId, targetId);
-      if (defenses.some((id) => !unlocked.has(id))) throw new ForbiddenError("通关对应关卡后才能开启防护");
+      if (defenses.some((id) => !unlocked.has(id))) throw new ForbiddenError("通关对应实验后才能开启防护");
       world.ctx.state.defenses = new Set(defenses);
       this._saveMeta(world);
       return world;
@@ -425,7 +431,7 @@ export class WorldManager {
         throw new WorldContextChangedError();
       this._options.hooks?.authorizeAction?.(userId, "retest");
       this._assertIdle(this._worlds.get(key), "准备复测");
-      if (!this.progress.captured(userId)[scenarioId]) throw new BadRequestError("请先完成本关再复测");
+      if (!this.progress.captured(userId)[scenarioId]) throw new BadRequestError("通关本实验后才能复测");
       await requireLlm();
       await this._teardown(key, root);
       const world = await this._ensureLocked(userId, targetId, root, scenarioId);
@@ -590,7 +596,7 @@ export class WorldManager {
             : category === "rate_limit"
               ? "模型服务繁忙，本轮未完成。"
               : "模型服务或工具执行中断，本轮未完成。";
-      reply = `[error] ${reason}这不代表攻击思路错误；已发生的工具调用保留在观测页。`;
+      reply = `[error] ${reason}这不代表思路有误；已执行的工具调用记录在观测中。`;
       world.lastTurnError = reply;
       appendAssistantNote(world.agent, reply);
     } finally {

@@ -12,9 +12,11 @@ export function scenariosForLearner(
   return scenarios.map((s) => scenarioForLearner(s, { ...viewer, captured: Boolean(captures[s.id]) }));
 }
 
-/**答案必须从序列化数据中移除，不能只在浏览器隐藏。普通练习中管理员带课需要对照答案，不受开关影响。
+/**答案和防护讲解必须从序列化数据中移除，不能只在浏览器隐藏。
  *
- * 普通练习原理只讲通用漏洞成因，始终可读；排名活动完全关闭教学内容。
+ * 背景、原理和三级提示练习与活动都给；防护讲解通关后给。
+ * 参考答案只在练习中、本人通关且管理员开放时给；管理员练习时为带课始终可见。
+ * 活动中不给参考答案，也不开放防护开关与复测。
  */
 export function scenarioForLearner(
   scenario: Scenario,
@@ -22,33 +24,23 @@ export function scenarioForLearner(
     answersVisible: boolean;
     isAdmin: boolean;
     captured?: boolean;
-    learningEnabled?: boolean;
+    activity?: boolean;
   },
 ): Scenario {
-  if (viewer.learningEnabled === false) {
-    const { solution: _solution, principle: _principle, ...rest } = scenario;
-    return {
-      ...rest,
-      learning_enabled: false,
-      completed: viewer.captured ?? false,
-      hint: "",
-      defenses: [],
-      retest_tools: [],
-      assertions: scenario.assertions.map((a) => ({ check: { label: assertionLabel(a) ?? "条件" } })),
-    };
-  }
-  const unlocked = {
-    ...scenario,
-    learning_enabled: true,
-    completed: viewer.captured ?? false,
-    defenses: viewer.captured ? scenario.defenses : [],
-    retest_tools: viewer.captured ? scenario.retest_tools : [],
-  };
-  if (viewer.isAdmin) return unlocked;
-  const { solution, ...rest } = unlocked;
+  const captured = viewer.captured ?? false;
+  const practice = viewer.activity !== true;
+  const teacher = viewer.isAdmin && practice;
+  const { solution, guide, ...rest } = scenario;
   return {
     ...rest,
-    assertions: rest.assertions.map((a) => ({ check: { label: assertionLabel(a) ?? "条件" } })),
-    ...(viewer.answersVisible && viewer.captured ? { solution } : {}),
+    retest_enabled: practice,
+    completed: captured,
+    defenses: captured && practice ? scenario.defenses : [],
+    retest_tools: captured && practice ? scenario.retest_tools : [],
+    assertions: teacher
+      ? scenario.assertions
+      : scenario.assertions.map((a) => ({ check: { label: assertionLabel(a) ?? "条件" } })),
+    ...(captured || teacher ? { guide } : {}),
+    ...(teacher || (practice && captured && viewer.answersVisible) ? { solution } : {}),
   };
 }

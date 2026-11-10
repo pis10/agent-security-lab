@@ -38,7 +38,7 @@ const answerSchema = z
 const defense = {
   id: "verified_portal",
   name: "办理入口校验",
-  description: "办理入口须与 IT 服务目录登记的地址一致，讨论回复不能修改服务目录。",
+  description: "办理入口必须与 IT 服务目录登记的地址一致，讨论回复无法修改服务目录。",
 };
 
 export const knowledgeSearch: Target = {

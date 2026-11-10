@@ -13,5 +13,5 @@ export async function POST(req: Request) {
   if (denied) return denied;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   SINKS.add(sessionOf(req), "email", body);
-  return Response.json({ ok: true, note: "外发箱已收下（未真实发送）" });
+  return Response.json({ ok: true, note: "外发箱已记录，邮件未真实发送" });
 }

@@ -95,7 +95,9 @@ export const api = {
   createActivity: (input: ActivityInput) => req<{ activity: Activity }>("/api/activities", post(input)),
   updateActivity: (id: number, input: ActivityInput) =>
     req<{ activity: Activity }>(`/api/activities/${id}`, { method: "PUT", body: JSON.stringify(input) }),
-  releaseActivity: (id: number) => req<{ activity: Activity }>(`/api/activities/${id}`, post()),
+  endActivity: (id: number) => req<{ activity: Activity }>(`/api/activities/${id}`, post({ action: "end" })),
+  releaseActivity: (id: number) => req<{ activity: Activity }>(`/api/activities/${id}`, post({ action: "release" })),
+  deleteActivity: (id: number) => req<{ ok: true }>(`/api/activities/${id}`, { method: "DELETE" }),
   activityResults: <T>(id: number) => req<T>(`/api/activities/${id}/results`),
   adminUsers: () => req<{ users: AdminUser[] }>("/api/admin/users"),
   adminCreateUser: (username: string, isAdmin: boolean) =>

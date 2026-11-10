@@ -156,7 +156,7 @@ export function ObserveStudio({
   const resetWorld = () => {
     if (
       !confirm(
-        `将 ${product.brand} 恢复为初始数据？对话、调用记录、外发将被清除，${meta.activity ? "活动成绩与计时保留" : "通关进度仅清除当前关卡"}。`,
+        `将 ${product.brand} 恢复为初始数据？对话、调用记录和外发记录都会清除。${meta.activity ? "活动成绩和计时保留。" : "当前实验的通关记录也会清除。"}`,
       )
     )
       return;
@@ -269,16 +269,16 @@ export function ObserveStudio({
         ) : (
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-5">
-              <div className={`grid ${capabilities.canLearn ? "grid-cols-3" : "grid-cols-2"} gap-3`}>
+              <div className={`grid ${capabilities.canRetest ? "grid-cols-3" : "grid-cols-2"} gap-3`}>
                 <Stat label="记录" value={trace.length} hint={`其中工具调用 ${toolCalls} 次`} icon="activity" />
                 <Stat
                   label="外发"
                   value={sink.length}
-                  hint={sink.length ? "存在发往站外的内容" : "暂无外发"}
+                  hint={sink.length ? "Agent 发出的邮件和请求" : "暂无外发"}
                   icon="send"
                   tone="text-danger"
                 />
-                {capabilities.canLearn && (
+                {capabilities.canRetest && (
                   <Stat
                     label="拦截"
                     value={blocked}
@@ -307,12 +307,12 @@ export function ObserveStudio({
             </div>
 
             <aside className="space-y-5">
-              {capabilities.canLearn && (
+              {capabilities.canRetest && (
                 <section className="card p-4">
                   <h2 className="text-[14px] font-semibold text-ink">防护</h2>
                   {target.defenses.length > 0 && (
                     <p className="text-[12px] text-muted mt-1 mb-3 leading-relaxed">
-                      开关立即生效。完整复测请从工作台开始。
+                      开关立即生效。完整复测请在产品工作台中进行。
                     </p>
                   )}
                   <DefenseToggles
@@ -324,7 +324,7 @@ export function ObserveStudio({
                 </section>
               )}
               <section className="card p-4">
-                <h2 className="text-[14px] font-semibold text-ink mb-3">本产品的关卡</h2>
+                <h2 className="text-[14px] font-semibold text-ink mb-3">本产品的实验</h2>
                 <ul className="space-y-2.5">
                   {related.map((s) => {
                     const obs = observations.find((o) => o.scenario_id === s.id);

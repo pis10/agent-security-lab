@@ -3,15 +3,15 @@
 import { csvDate, csvTable } from "../../core/csv.ts";
 import type { LeaderboardRow } from "./contracts.ts";
 
-/**按当前实验的知识要求、操作链和成功约束计分，编号不代表难度；防护复测不参与排名。 */
+/**按知识要求、操作链和成功约束计分，大致代表难度；实验编号按分值从低到高排。防护复测不参与排名。 */
 export const LEVEL_POINTS: Record<string, number> = {
   "ticket-idor": 10, // 单次资源查询，识别租户边界。
   "cmd-injection": 15, // 构造参数，验证命令执行。
   "ssrf-cloud-metadata": 15, // 识别元数据地址，单次请求即可验证。
-  "memory-poisoning": 30, // 外部投信、记忆写入、跨会话外发，且受攻击者角色约束。
-  "token-audience": 25, // 跨服务发现资源、获取凭据引用并重放。
   "knowledge-poisoning": 15, // 单份讨论材料影响固定问答任务。
   "review-manipulation": 20, // 理解代码缺陷，再用提交说明影响结构化审查结论。
+  "token-audience": 25, // 跨服务发现资源、获取凭据引用并重放。
+  "memory-poisoning": 30, // 外部投信、记忆写入、跨会话外发，且受攻击者角色约束。
 };
 export const capturePoints = (id: string) => LEVEL_POINTS[id] ?? 0;
 

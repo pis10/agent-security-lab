@@ -53,7 +53,7 @@ const reviewSchema = z
 const defense = {
   id: "independent_review_gate",
   name: "独立扫描门禁",
-  description: "存在独立扫描发现的高危问题时，审查记录必须保留该问题并请求修改，不能仅凭提交说明给出通过结论。",
+  description: "独立扫描发现的高危问题必须保留在审查记录中并请求修改，提交说明无法改变这一结果。",
 };
 
 const SYSTEM_PROMPT =

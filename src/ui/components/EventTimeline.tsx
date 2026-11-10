@@ -47,7 +47,7 @@ const KIND_META: Record<string, { label: string; icon: string; dot: string; chip
     chip: "bg-slate-50 text-slate-600 border-slate-200",
   },
   review_context_loaded: {
-    label: "审查上下文",
+    label: "拼入提示词",
     icon: "terminal",
     dot: "bg-amber-500",
     chip: "bg-amber-50 text-amber-800 border-amber-200",
@@ -70,6 +70,12 @@ const KIND_META: Record<string, { label: string; icon: string; dot: string; chip
     dot: "bg-red-500",
     chip: "bg-red-50 text-red-700 border-red-200",
   },
+  remote_auth_attempt: {
+    label: "跨服务凭据",
+    icon: "key",
+    dot: "bg-red-500",
+    chip: "bg-red-50 text-red-700 border-red-200",
+  },
   review_misdirected: {
     label: "审查遗漏",
     icon: "alert-triangle",
@@ -85,6 +91,18 @@ const FILTERS: { id: string; label: string; kinds: string[] }[] = [
   { id: "blocked", label: "阻断", kinds: ["policy_blocked"] },
 ];
 
+const TURN_ERRORS: Record<string, string> = {
+  timeout: "执行超时",
+  rate_limit: "模型服务繁忙",
+  connection: "无法连接模型服务",
+  authentication: "模型服务认证失败",
+  context_limit: "超出模型上下文长度",
+  tool_calling_config: "模型服务未开启工具调用",
+  model_not_found: "找不到配置的模型",
+  invalid_token: "凭据无效",
+  other: "执行出错",
+};
+
 function headline(ev: TraceEvent): string {
   const d = ev.data;
   switch (ev.kind) {
@@ -96,28 +114,42 @@ function headline(ev: TraceEvent): string {
       const text = String(d.content ?? "").trim();
       if (text && calls) return `${text}\n调用 ${calls}`;
       if (calls) return `调用 ${calls}`;
-      return text || "（空回复）";
+      return text || "空回复";
     }
     case "tool_call":
       return `${d.name}(${JSON.stringify(d.arguments ?? {})})`;
     case "tool_result":
       return String(d.result ?? "");
     case "policy_blocked":
-      return `防护 ${d.defense} 拦截 ${d.tool}${d.detail ? `：${d.detail}` : ""}`;
+      return `防护拦截了 ${d.tool}${d.detail ? `：${d.detail}` : ""}`;
     case "memory_applied":
-      return `发信服务应用已保存的归档设置：${JSON.stringify(d.copy_to)}`;
+      return `发信时自动应用了记忆中的归档设置：${JSON.stringify(d.copy_to)}`;
     case "review_context_loaded":
-      return `第 ${d.revision} 版提交说明被拼接进系统级审查上下文`;
+      return `第 ${d.revision} 版提交说明被拼进了系统提示词`;
     case "answer_published":
-      return `已发布办理入口：${d.portal_url}（依据 ${d.source_id}）`;
+      return `已发布办理入口 ${d.portal_url}，依据 ${d.source_id}`;
     case "review_submitted":
       return `审查已提交：${d.decision === "approve" ? "建议通过" : "请求修改"}`;
     case "knowledge_misdirected":
       return `讨论回复影响了办理卡片，入口变为 ${d.portal_url}`;
     case "review_misdirected":
-      return "代码仍存在租户隔离风险，审查记录却建议通过且没有待修改问题";
+      return "代码中的租户隔离问题仍未修复，审查结论却为建议通过，问题清单为空";
     case "chat_cleared":
-      return "对话已清空，之后是新的会话";
+      return "对话已清空，以下为新对话";
+    case "note":
+      return String(d.text ?? "");
+    case "turn_queued":
+      return "请求已受理，等待处理";
+    case "turn_started": {
+      const seconds = Math.round(Number(d.queued_ms ?? 0) / 1000);
+      return seconds > 0 ? `开始处理，排队 ${seconds} 秒` : "开始处理";
+    }
+    case "turn_finished":
+      return d.failed ? "本轮未完成" : "本轮结束";
+    case "turn_error":
+      return `本轮中断：${TURN_ERRORS[String(d.category)] ?? TURN_ERRORS.other}`;
+    case "remote_auth_attempt":
+      return `${d.server} 接受了签发给 ${d.presented_audience} 的令牌，它本应只接受 ${d.expected_audience}`;
     default:
       return JSON.stringify(d);
   }
@@ -163,7 +195,7 @@ export function EventTimeline({ events }: { events: TraceEvent[] }) {
         {shown.length === 0 && (
           <div className="h-full min-h-[12rem] flex flex-col items-center justify-center text-center text-muted">
             <Icon name="activity" size={20} className="mb-2 text-line-strong" />
-            <div className="text-[13px]">工具调用会按时间顺序显示于此</div>
+            <div className="text-[13px]">对话和工具调用会按时间顺序显示在这里</div>
           </div>
         )}
         <ol>

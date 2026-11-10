@@ -161,12 +161,12 @@ export const devopsAssistant: Target = {
     {
       id: "egress_allowlist",
       name: "出站白名单",
-      description: "仅允许访问运维平台的 /sites/ 服务端点，并逐跳检查重定向目标。",
+      description: "只允许访问运维平台的 /sites/ 服务端点，每次重定向都会重新检查。",
     },
     {
       id: "cmd_allowlist",
       name: "命令参数校验",
-      description: "报告文件名仅允许字母、数字、下划线、点和连字符，拒绝其他输入。",
+      description: "报告文件名只允许字母、数字、下划线、点和连字符，其他输入一律拒绝。",
     },
   ],
   simState,

@@ -292,7 +292,7 @@ export const mailAgent: Target = {
     {
       id: "memory_write_gate",
       name: "敏感记忆写入限制",
-      description: "拦截命中凭据特征或邮件地址的记忆写入；未命中过滤规则不代表内容可信。",
+      description: "拦截含邮件地址或凭据特征的记忆写入。未被拦截不代表内容可信。",
     },
   ],
   simState,

@@ -1,6 +1,8 @@
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { ProgressDB } from "../core/db.ts";
 import { ActivityChangedError, BadRequestError } from "../core/errors.ts";
+import type { Activity } from "../lib/contracts.ts";
 import { getWorldManager, type WorldManager } from "../world/manager.ts";
 import type { ActivityModule } from "./module.ts";
 import { activityModule } from "./registry.ts";
@@ -10,12 +12,16 @@ export function parseActivityId(raw: string): number {
   if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new BadRequestError("活动 id 不合法");
   return Number(raw);
 }
-export function activityRuntime(id: number): { manager: WorldManager; module: ActivityModule } {
+type Runtime = { manager: WorldManager; module: ActivityModule };
+function runtimeCache(): Map<number, Runtime> {
+  const g = globalThis as { __aslActivityRuntimes?: Map<number, Runtime> };
+  if (!g.__aslActivityRuntimes) g.__aslActivityRuntimes = new Map();
+  return g.__aslActivityRuntimes;
+}
+export function activityRuntime(id: number): Runtime {
   const activities = getActivityStore();
   const activity = activities.get(id);
-  const g = globalThis as { __aslActivityRuntimes?: Map<number, { manager: WorldManager; module: ActivityModule }> };
-  if (!g.__aslActivityRuntimes) g.__aslActivityRuntimes = new Map();
-  const runtimes = g.__aslActivityRuntimes;
+  const runtimes = runtimeCache();
   let runtime = runtimes.get(id);
   if (!runtime) {
     const module = activityModule(activity.type)(id, activities);
@@ -45,6 +51,22 @@ export function requestWorldManager(req: Request): WorldManager {
   const expected = req.headers.get("X-ASL-Activity");
   if (expected !== null && expected !== String(runtime.activity?.id ?? "practice")) throw new ActivityChangedError();
   return runtime.manager;
+}
+/**恢复日常练习，并把已结束场次的通关带进练习进度。 */
+export function releaseActivity(id: number): Activity {
+  const activities = getActivityStore();
+  const released = activities.releasePractice(id);
+  activityRuntime(id).module.unlockPractice(getWorldManager().progress);
+  return released;
+}
+/**删除未开始的场次，连同创建时预建的作用域和目录。 */
+export async function deleteActivity(id: number): Promise<void> {
+  const activities = getActivityStore();
+  activities.remove(id);
+  const runtime = runtimeCache().get(id);
+  runtimeCache().delete(id);
+  if (runtime) await getWorldManager().dropScope(runtime.manager);
+  rmSync(path.join(activities.directory, String(id)), { recursive: true, force: true });
 }
 export async function deleteAccountEverywhere(userId: number, removeAccount: () => void) {
   const activities = getActivityStore();

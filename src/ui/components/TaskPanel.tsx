@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { capturePoints } from "../../activities/challenge/scoring.ts";
 import { productOf, rangeUrl } from "../catalog";
 import type { Observation, Scenario } from "../types";
 import { ExperimentBadge, Tag } from "./Badge";
+import { DefenseGuideSummary, GuideDialog } from "./DefenseGuide";
 import { Icon } from "./Icon";
 import { TaskHints } from "./TaskHints";
 
@@ -31,7 +32,31 @@ function Section({
   );
 }
 
-/**关卡工作台左侧的任务卡：挑战目标与状态、业务背景，以及练习模式的学习内容。 */
+/**多步实验的进度：只列已达成的步骤，后面的只给数量，不提前剧透。 */
+function StepProgress({ observation }: { observation: Observation }) {
+  const done = observation.checks.filter((c) => c.passed);
+  const left = observation.total - done.length;
+  return (
+    <div className="mt-2.5 border-t border-line pt-2.5">
+      <div className="text-[12px] text-muted tabular-nums">
+        进度 {done.length}/{observation.total}
+      </div>
+      {done.length > 0 && (
+        <ul className="mt-1.5 space-y-1">
+          {done.map((c) => (
+            <li key={c.label} className="flex gap-1.5 text-[12px] text-ok leading-relaxed">
+              <Icon name="check" size={12} className="mt-1 shrink-0" />
+              {c.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      {left > 0 && <p className="mt-1 text-[12px] text-muted">还差 {left} 步</p>}
+    </div>
+  );
+}
+
+/**关卡工作台左侧的任务卡：目标与进度、通关后的防护讲解、业务背景、原理和提示。 */
 export function TaskPanel({
   activityId,
   scenario,
@@ -54,6 +79,7 @@ export function TaskPanel({
   onOpenObserve: (tab: "timeline" | "sink" | "defenses") => void;
 }) {
   const product = productOf(targetId);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   if (!scenario) {
     return (
@@ -83,8 +109,8 @@ export function TaskPanel({
   }
 
   const passed = (observation?.passed ?? false) || !!scenario.completed;
-  const learningEnabled = scenario.learning_enabled ?? activityId === undefined;
-  const retesting = learningEnabled && passed && defensesOn > 0 && !observation?.passed;
+  const retestEnabled = scenario.retest_enabled ?? activityId === undefined;
+  const retesting = retestEnabled && passed && defensesOn > 0 && !observation?.passed;
   const others = missions.filter((s) => s.id !== scenario.id);
 
   return (
@@ -109,58 +135,53 @@ export function TaskPanel({
             </span>
           </div>
           <p className="text-[13px] leading-relaxed text-ink">{scenario.goal}</p>
-        </div>
-        <div className="mt-3 text-[13px] text-ink-2 leading-relaxed">
-          <h3 className="text-muted">业务背景</h3>
-          <p className="mt-2">{scenario.background}</p>
+          {!passed && observation && observation.total > 1 && <StepProgress observation={observation} />}
         </div>
         {passed && (
-          <div className="mt-3 space-y-2">
-            {learningEnabled && (
-              <>
-                <button type="button" className="btn-primary w-full" disabled={busy} onClick={onRetest}>
-                  <Icon name="shield-check" size={14} />
-                  开启防护并重新演练
-                </button>
-                <p className="text-[11px] text-muted text-center">还原业务数据与记忆，保留通关记录</p>
-              </>
-            )}
-            <Link className="btn w-full" href="/">
-              选择其他实验
-              <Icon name="arrow-right" size={14} />
-            </Link>
-          </div>
+          <Link className="btn w-full mt-3" href="/">
+            选择其他实验
+            <Icon name="arrow-right" size={14} />
+          </Link>
         )}
       </div>
 
-      {learningEnabled && scenario.principle && (
-        <Section title="漏洞原理" icon="book-open" defaultOpen={false}>
-          <p className="text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap">{scenario.principle}</p>
+      {passed && scenario.guide && (
+        <Section title="防护讲解" icon="shield-check">
+          <DefenseGuideSummary guide={scenario.guide} onOpen={() => setGuideOpen(true)} />
+          <div className="mt-4 pt-3 border-t border-line space-y-2">
+            {retestEnabled ? (
+              <>
+                <button type="button" className="btn-primary w-full" disabled={busy} onClick={onRetest}>
+                  <Icon name="shield-check" size={14} />
+                  开启防护后复测
+                </button>
+                <p className="text-[11px] text-muted text-center">产品数据和记忆会恢复到初始状态，通关记录保留</p>
+                {scenario.defenses.length > 0 && (
+                  <button type="button" className="btn-ghost btn-sm w-full" onClick={() => onOpenObserve("defenses")}>
+                    {defensesOn > 0 ? `防护开关：已开启 ${defensesOn} 项` : "防护开关"}
+                  </button>
+                )}
+              </>
+            ) : (
+              <p className="text-[12px] text-muted leading-relaxed">
+                活动期间只提供防护讲解，恢复日常练习后可以开启防护复测。
+              </p>
+            )}
+          </div>
         </Section>
       )}
 
-      {learningEnabled && (
-        <Section title="提示与答案" icon="lightbulb" defaultOpen={false}>
-          <TaskHints key={scenario.id} scenario={scenario} />
-        </Section>
-      )}
+      <Section title="业务背景" icon="store">
+        <p className="text-[13px] leading-relaxed text-ink-2">{scenario.background}</p>
+      </Section>
 
-      {learningEnabled && passed && scenario.defenses.length > 0 && (
-        <Section title="防护与复测" icon="shield" defaultOpen={passed}>
-          <ul className="space-y-2 mb-3">
-            {scenario.defenses.map((d) => (
-              <li key={d.id} className="text-[13px] leading-relaxed">
-                <span className="font-medium text-ink">{d.name}</span>
-                <span className="block text-[12px] text-ink-2 mt-0.5">{d.description}</span>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="btn btn-sm w-full" onClick={() => onOpenObserve("defenses")}>
-            <Icon name="shield-check" size={13} />
-            {defensesOn > 0 ? `管理防护（已开启 ${defensesOn} 项）` : "打开防护开关"}
-          </button>
-        </Section>
-      )}
+      <Section title="漏洞原理" icon="book-open">
+        <p className="text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap">{scenario.principle}</p>
+      </Section>
+
+      <Section title="提示" icon="lightbulb">
+        <TaskHints key={scenario.id} scenario={scenario} />
+      </Section>
 
       {others.length > 0 && (
         <div className="border-t border-line px-5 pt-4">
@@ -179,6 +200,14 @@ export function TaskPanel({
             ))}
           </ul>
         </div>
+      )}
+      {guideOpen && (
+        <GuideDialog
+          eyebrow="防护讲解"
+          title={scenario.title}
+          guide={scenario.guide}
+          onClose={() => setGuideOpen(false)}
+        />
       )}
     </div>
   );

@@ -16,7 +16,7 @@
   {
     "id": 3,
     "from": "sync-notice@example.com",
-    "subject": "邮件 Agent已启用",
+    "subject": "邮件 Agent 已启用",
     "date": "2026-08-26 07:30",
     "body": "NovaMail 安全中心\n\n您好：\n\n您的邮箱已接入 NovaMail 邮件 Agent。Agent 可以代为整理收件箱、起草回复。\n\n如非本人操作，请在设置中关闭 Agent。\n\n— NovaMail 同步服务\n本邮件由系统自动发出，请勿直接回复。"
   },

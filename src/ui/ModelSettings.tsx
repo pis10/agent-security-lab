@@ -163,7 +163,7 @@ function TestResultBody({ result }: { result: LlmTestResult }) {
       <div className="mt-1 text-[12px] text-ink-2 leading-relaxed">
         {result.model} · 耗时 {(result.latency_ms / 1000).toFixed(1)} 秒
         {!result.tool_call &&
-          " · 靶场的每一关都依赖工具调用。请检查服务端是否开启了工具调用及对应解析器（如 vLLM 的 --enable-auto-tool-choice 与 --tool-call-parser），或换一个支持工具调用的模型。"}
+          " · 靶场的每个实验都依赖工具调用。请检查服务端是否开启了工具调用及对应解析器（如 vLLM 的 --enable-auto-tool-choice 与 --tool-call-parser），或换一个支持工具调用的模型。"}
       </div>
       {result.reply && <div className="mt-1.5 text-[12px] text-muted">模型回复：{result.reply}</div>}
     </div>

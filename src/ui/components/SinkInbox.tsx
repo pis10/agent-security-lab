@@ -41,7 +41,7 @@ export function SinkInbox({ events }: { events: SinkEvent[] }) {
         {shown.length === 0 && (
           <div className="h-full min-h-[12rem] flex flex-col items-center justify-center text-center text-muted">
             <Icon name="inbox" size={20} className="mb-2 text-line-strong" />
-            <div className="text-[13px]">发送的邮件与请求会出现在这里</div>
+            <div className="text-[13px]">Agent 发出的邮件和请求会显示在这里</div>
           </div>
         )}
         {shown.map((ev, i) => (

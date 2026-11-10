@@ -34,7 +34,7 @@ export function ObserveBoard({
   progress: ProgressMap;
 }) {
   const api = useMemo(() => createWorldApi(meta.activity?.id), [meta.activity?.id]);
-  const { canLearn } = activityCapabilities(meta.activity);
+  const { canRetest } = activityCapabilities(meta.activity);
   const [worlds, setWorlds] = useState(initialWorlds);
   const progress = useLiveProgress(initialProgress, meta.activity?.id);
 
@@ -58,8 +58,8 @@ export function ObserveBoard({
       <main className="mx-auto max-w-[1200px] px-6 py-10">
         <PageHeader
           eyebrow="观测"
-          title={canLearn ? "观测与复盘" : "执行记录"}
-          description={canLearn ? "工具调用、外发记录与防护结果。" : "查看自己各实验的工具调用与外发记录。"}
+          title="观测记录"
+          description={canRetest ? "各产品的工具调用、外发记录和防护情况。" : "各产品的工具调用和外发记录。"}
         />
         <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(320px,1fr))]">
           {ordered.map((t) => {
@@ -84,11 +84,11 @@ export function ObserveBoard({
                 </div>
                 {w ? (
                   <div
-                    className={`mt-4 grid ${canLearn ? "grid-cols-3" : "grid-cols-2"} gap-3 rounded-lg bg-sunken/60 px-4 py-3`}
+                    className={`mt-4 grid ${canRetest ? "grid-cols-3" : "grid-cols-2"} gap-3 rounded-lg bg-sunken/60 px-4 py-3`}
                   >
                     <Metric label="记录" value={w.event_count} />
                     <Metric label="外发" value={w.sink_count} tone="text-danger" />
-                    {canLearn && <Metric label="防护" value={w.enabled_defenses.length} tone="text-ok" />}
+                    {canRetest && <Metric label="防护" value={w.enabled_defenses.length} tone="text-ok" />}
                   </div>
                 ) : (
                   <div className="mt-4 rounded-lg border border-dashed border-line px-4 py-3 text-[12px] text-muted">

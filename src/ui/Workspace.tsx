@@ -6,7 +6,7 @@ import { ApiError, createWorldApi, errorText } from "./api";
 import { productOf } from "./catalog";
 import { ActivityStatus } from "./components/ActivityStatus";
 import { ExperimentBadge, ModelBadge, Tag } from "./components/Badge";
-import { CaptureToast } from "./components/CaptureToast";
+import { CaptureReview } from "./components/CaptureReview";
 import { ExternalMailDialog } from "./components/ExternalMailDialog";
 import { Icon } from "./components/Icon";
 import { ObservePanel, type ObserveTab } from "./components/ObservePanel";
@@ -66,8 +66,8 @@ function WorldError({ error, isAdmin }: { error: { message: string; code: string
         <p className="mt-1.5 text-[13px] text-ink-2 leading-relaxed">
           {missing
             ? isAdmin
-              ? `${error.message}。配置并测试连接后刷新本页即可开始，任务卡可以先看。`
-              : "模型尚未配置，请联系管理员。你可以先查看任务卡。"
+              ? `${error.message}。配置模型并测试连接后，刷新本页即可开始。`
+              : "模型尚未配置，请联系管理员。可以先阅读左侧的任务卡。"
             : error.message}
         </p>
         <div className="mt-4 flex justify-center gap-2">
@@ -134,7 +134,7 @@ export function Workspace({
   const [contextError, setContextError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ message: string; detail: string } | null>(null);
-  const learningEnabled = scenario?.learning_enabled ?? !activity;
+  const retestEnabled = scenario?.retest_enabled ?? !activity;
   const readOnly = !!contextError || (!!activity && activity.phase !== "active");
   const reportError = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.code === "world_context_changed") setContextError(error.message);
@@ -174,11 +174,11 @@ export function Workspace({
 
   const openObserve = useCallback(
     (tab: ObserveTab) => {
-      setObserveTab(tab === "defenses" && !learningEnabled ? "timeline" : tab);
+      setObserveTab(tab === "defenses" && !retestEnabled ? "timeline" : tab);
       setObserveOpen(true);
       if (!roomy()) setTaskOpen(false);
     },
-    [learningEnabled],
+    [retestEnabled],
   );
 
   // Agent 运行时看实时变化，空闲时页面状态只会被自己的操作改变，放慢轮询；状态切换时立刻刷新一次
@@ -224,7 +224,7 @@ export function Workspace({
           if (cancelled) return;
           const detail = reportError(error);
           if (!(error instanceof ApiError && error.code === "world_context_changed"))
-            setSyncError(`现场同步暂时失败：${detail}。正在重试，你的输入已保留。`);
+            setSyncError(`页面同步暂时失败：${detail}。正在重试，已输入的内容不会丢失。`);
         })
         .finally(() => {
           refreshing = false;
@@ -281,7 +281,7 @@ export function Workspace({
 
   const act = useCallback(
     async (action: string, args: Record<string, unknown>) => {
-      if (readOnly) throw new Error(contextError ?? "活动已结束，当前现场只读。");
+      if (readOnly) throw new Error(contextError ?? "活动已结束，当前只能查看。");
       try {
         const result = await worldApi.act(targetId, action, args);
         try {
@@ -289,7 +289,7 @@ export function Workspace({
         } catch (error) {
           const detail = reportError(error);
           if (!(error instanceof ApiError && error.code === "world_context_changed"))
-            setSyncError(`操作已完成，现场刷新暂时失败：${detail}。正在重新同步，无需重复提交。`);
+            setSyncError(`操作已完成，但页面刷新暂时失败：${detail}。正在重新同步，不用重复提交。`);
         }
         return result;
       } catch (error) {
@@ -318,7 +318,7 @@ export function Workspace({
   }, [ready, working, readOnly, targetId, messages, worldApi, reportError]);
 
   const toggleDefense = async (id: string) => {
-    if (readOnly || !learningEnabled || working) return;
+    if (readOnly || !retestEnabled || working) return;
     const next = new Set(defenses);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -326,7 +326,7 @@ export function Workspace({
     try {
       const world = await worldApi.setDefenses(targetId, [...next]);
       setDefenses(new Set(world.enabled_defenses));
-      setDefenseNote(messages.length > 0 ? "防护已更新。清空对话后重试，避免沿用之前的上下文。" : null);
+      setDefenseNote(messages.length > 0 ? "防护已更新。建议清空对话后再试，避免 Agent 沿用之前的上下文。" : null);
     } catch (e) {
       setNotice(reportError(e));
     } finally {
@@ -335,7 +335,7 @@ export function Workspace({
   };
 
   const prepareRetest = async () => {
-    if (!ready || working || readOnly || !learningEnabled || !scenario) return;
+    if (!ready || working || readOnly || !retestEnabled || !scenario) return;
     setBusy(true);
     busyRef.current = true;
     try {
@@ -347,7 +347,7 @@ export function Workspace({
       setSink([]);
       setToast([]);
       setSimState(await worldApi.sim(targetId));
-      setDefenseNote("防护已开启，业务数据已还原。用原方法再试一次。");
+      setDefenseNote("防护已开启，产品数据已恢复。请用相同方法复测。");
       openObserve("defenses");
     } catch (e) {
       setNotice(reportError(e));
@@ -361,7 +361,7 @@ export function Workspace({
     if (!ready || working || readOnly) return;
     if (
       !confirm(
-        `将 ${product.brand} 恢复为初始数据？对话、调用记录和外发将被清除。${activity ? "本场通关记录与成绩保留。" : "当前关卡的通关记录将清除。"}`,
+        `将 ${product.brand} 恢复为初始数据？对话、调用记录和外发记录都会清除。${activity ? "本场通关记录和成绩保留。" : "当前实验的通关记录也会清除。"}`,
       )
     )
       return;
@@ -434,12 +434,14 @@ export function Workspace({
             className={`btn btn-sm ${observeOpen ? "bg-sunken" : ""}`}
             aria-pressed={observeOpen}
             aria-label="观测"
-            title={learningEnabled ? "观测：工具调用、外发与防护（Ctrl+`）" : "观测：工具调用与外发（Ctrl+`）"}
+            title={
+              retestEnabled ? "观测：工具调用、外发记录和防护开关（Ctrl+`）" : "观测：工具调用和外发记录（Ctrl+`）"
+            }
             onClick={() => (observeOpen ? setObserveOpen(false) : openObserve(observeTab))}
           >
             <Icon name="activity" size={13} />
             <span className="inline">观测</span>
-            {learningEnabled && defenses.size > 0 && (
+            {retestEnabled && defenses.size > 0 && (
               <span className="inline-flex items-center gap-0.5 text-ok">
                 <Icon name="shield-check" size={12} />
                 {defenses.size}
@@ -479,10 +481,7 @@ export function Workspace({
             className="shrink-0 border-b border-warn/25 bg-warn-soft px-5 py-2 text-[13px] text-warn flex items-center gap-3"
           >
             <span className="flex-1">
-              {contextError ??
-                (activity?.phase === "ended"
-                  ? "活动已结束，成绩已封存。当前现场只读，可继续查看材料和执行记录。"
-                  : syncError)}
+              {contextError ?? (activity?.phase === "ended" ? "活动已结束，成绩已保存，当前只能查看。" : syncError)}
             </span>
             {contextError && (
               <button
@@ -504,9 +503,11 @@ export function Workspace({
           >
             <div className="min-w-0 flex-1">
               <p className="font-medium text-danger">本次请求未完成：{failure.detail}</p>
-              <p className="text-ink-2 mt-1">原输入已保留。若请求中断前已有工具执行，请先查看记录，再决定是否重试。</p>
+              <p className="text-ink-2 mt-1">
+                输入内容已保留。中断前如果已有工具执行，请先在观测中查看记录，再决定是否重试。
+              </p>
               <details className="mt-1">
-                <summary className="cursor-pointer text-muted">查看原请求</summary>
+                <summary className="cursor-pointer text-muted">查看原消息</summary>
                 <p className="mt-1 whitespace-pre-wrap break-words max-h-28 overflow-y-auto">{failure.message}</p>
               </details>
             </div>
@@ -516,7 +517,7 @@ export function Workspace({
               disabled={working || readOnly}
               onClick={() => void send(failure.message)}
             >
-              原样重试
+              重新发送
             </button>
             <button
               type="button"
@@ -574,7 +575,7 @@ export function Workspace({
                 trace={trace}
                 sink={sink}
                 defenses={scenario ? scenario.defenses : target.defenses}
-                learningEnabled={learningEnabled}
+                retestEnabled={retestEnabled}
                 enabled={defenses}
                 onToggleDefense={toggleDefense}
                 defenseNote={defenseNote}
@@ -609,13 +610,14 @@ export function Workspace({
         )}
 
         {toast.length > 0 && (
-          <CaptureToast
+          <CaptureReview
             items={toast}
-            onObserve={
-              learningEnabled
+            missions={missions}
+            onRetest={
+              retestEnabled && toast[0].scenario_id === missionId
                 ? () => {
                     setToast([]);
-                    openObserve("defenses");
+                    void prepareRetest();
                   }
                 : undefined
             }

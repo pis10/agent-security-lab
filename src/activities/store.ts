@@ -95,6 +95,22 @@ export class ActivityStore {
     );
     return this.get(id, now);
   }
+  /**提前结束：把结束时间收到现在。结算窗口与恢复练习的流程和到点结束一致。 */
+  endNow(id: number, now = Date.now() / 1000): Activity {
+    const activity = this.get(id, now);
+    if (activity.phase !== "active")
+      throw new ConflictError(activity.phase === "pending" ? "活动尚未开始，可以直接删除" : "活动已结束");
+    this.withDb((db) => db.prepare("UPDATE activities SET ends_at=? WHERE id=?").run(now, id));
+    return this.get(id, now);
+  }
+  /**只删未开始的场次；开始后的成绩和作答记录要保留。 */
+  remove(id: number, now = Date.now() / 1000): void {
+    if (this.get(id, now).phase !== "pending") throw new ConflictError("只能删除未开始的活动");
+    this.withDb((db) => {
+      db.prepare("DELETE FROM participants WHERE activity_id=?").run(id);
+      db.prepare("DELETE FROM activities WHERE id=?").run(id);
+    });
+  }
   private assertAvailable(db: DatabaseSync, input: ActivityInput, id = 0) {
     const overlap = db
       .prepare("SELECT title FROM activities WHERE id != ? AND starts_at < ? AND ends_at > ? LIMIT 1")

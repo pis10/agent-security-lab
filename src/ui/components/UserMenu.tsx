@@ -74,7 +74,7 @@ export function UserMenu({ inActivity = false }: { inActivity?: boolean }) {
 
   const resetMine = () => {
     setOpen(false);
-    if (!confirm("将你的日常练习数据与通关进度恢复为初始状态？")) return;
+    if (!confirm("重置日常练习？你在各产品中的数据和通关记录都会清除，活动成绩不受影响。")) return;
     api
       .resetAll()
       .then(() => {

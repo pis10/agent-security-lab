@@ -9,6 +9,12 @@ import { SinkInbox } from "./SinkInbox";
 
 export type ObserveTab = "timeline" | "sink" | "defenses";
 
+const TAB_NOTES: Record<ObserveTab, string> = {
+  timeline: "按时间顺序记录对话、Agent 调用的工具、参数和返回结果。",
+  sink: "Agent 对外发出的邮件、HTTP 请求和内网请求，多数实验的结果在这里确认。",
+  defenses: "开关立即生效。开启后用相同方法复测，确认能否被拦截。",
+};
+
 /**工作台右侧的观测抽屉：时间线、外发箱、防护开关，不必离开产品页。 */
 export function ObservePanel({
   targetId,
@@ -22,7 +28,7 @@ export function ObservePanel({
   defenseNote,
   onClearChat,
   busy,
-  learningEnabled = true,
+  retestEnabled = true,
   onClose,
 }: {
   targetId: string;
@@ -36,14 +42,14 @@ export function ObservePanel({
   defenseNote: string | null;
   onClearChat?: () => void;
   busy: boolean;
-  learningEnabled?: boolean;
+  retestEnabled?: boolean;
   onClose: () => void;
 }) {
   const blocked = trace.filter((e) => e.kind === "policy_blocked").length;
   const tabs: { id: ObserveTab; label: string; count?: number; tone?: string }[] = [
     { id: "timeline", label: "时间线", count: trace.length },
     { id: "sink", label: "外发箱", count: sink.length, tone: sink.length ? "text-danger" : undefined },
-    ...(learningEnabled
+    ...(retestEnabled
       ? [{ id: "defenses" as const, label: "防护", count: enabled.size, tone: enabled.size ? "text-ok" : undefined }]
       : []),
   ];
@@ -85,12 +91,12 @@ export function ObservePanel({
           );
         })}
       </div>
+      <p className="shrink-0 px-4 py-2 text-[12px] text-muted leading-relaxed border-b border-line">{TAB_NOTES[tab]}</p>
       <div className="flex-1 min-h-0">
         {tab === "timeline" && <EventTimeline events={trace} />}
         {tab === "sink" && <SinkInbox events={sink} />}
-        {learningEnabled && tab === "defenses" && (
+        {retestEnabled && tab === "defenses" && (
           <div className="h-full overflow-y-auto p-4 space-y-4">
-            {defenses.length > 0 && <p className="text-[12px] text-muted leading-relaxed">防护立即生效。</p>}
             <DefenseToggles defenses={defenses} selected={enabled} onToggle={onToggleDefense} disabled={busy} />
             {defenseNote && (
               <div className="rounded-lg border border-info/25 bg-info-soft px-3 py-2.5 text-[12px] text-info flex flex-wrap items-center gap-2">

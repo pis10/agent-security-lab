@@ -209,8 +209,8 @@ export const mcpPlayground: Target = {
   defenses: [
     {
       id: "token_audience_check",
-      name: "Token Audience 校验",
-      description: "校验访问令牌的受众（aud）是否为 Insights Warehouse，拒绝受众不匹配的请求。",
+      name: "令牌受众校验",
+      description: "Insights Warehouse 校验令牌的 aud，拒绝签发给其他服务的令牌。",
     },
   ],
   simState,

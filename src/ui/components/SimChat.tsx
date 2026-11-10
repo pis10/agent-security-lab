@@ -173,7 +173,7 @@ export function SimChat({
               }
             }}
             rows={3}
-            placeholder={readOnly ? "当前现场为只读，可查看历史消息" : placeholder}
+            placeholder={readOnly ? "现在只能查看历史消息" : placeholder}
             disabled={working || readOnly}
           />
           <div className="flex justify-end px-2 pb-2">

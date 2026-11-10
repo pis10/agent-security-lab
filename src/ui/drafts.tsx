@@ -124,7 +124,7 @@ export function DraftNotice({ draft, disabled = false }: { draft: ReturnType<typ
   if (draft.previous && !disabled)
     return (
       <p className="text-xs leading-5 text-amber-800" role="status">
-        找到{draft.previous.activity}的未提交草稿，不属于当前场次。
+        找到{draft.previous.activity}中未发送的草稿，它不属于当前场次。
         <button type="button" className="ml-1 underline underline-offset-2" onClick={draft.restorePrevious}>
           恢复到输入框
         </button>
@@ -132,7 +132,7 @@ export function DraftNotice({ draft, disabled = false }: { draft: ReturnType<typ
     );
   return draft.restored ? (
     <p className="text-xs leading-5 text-slate-500" role="status">
-      已恢复未提交草稿，请确认内容后再发送。
+      已恢复未发送的草稿，请确认内容后再发送。
     </p>
   ) : null;
 }

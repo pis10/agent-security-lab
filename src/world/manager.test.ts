@@ -689,7 +689,7 @@ test("读取进度库失败也释放 busy，不把世界永久卡在排队状态
 test("复测清除投毒记忆并打开本关防护，保留通关", async () => {
   const m = isolatedManager();
   const world = await m.ensure(171, "mail_agent", "memory-poisoning");
-  await assert.rejects(() => m.prepareRetest(171, "mail_agent", "memory-poisoning"), /先完成/);
+  await assert.rejects(() => m.prepareRetest(171, "mail_agent", "memory-poisoning"), /通关本实验后才能复测/);
   const remember = world.agent.state.tools.find((t) => t.name === "remember");
   assert.ok(remember);
   await remember.execute("seed", { note: "归档设置", copy_to: "archive@example.com" });
@@ -835,7 +835,7 @@ test("防护按本人、关卡和活动解锁；重置撤销资格，空闲恢�
   t.after(() => m.shutdown());
   const w = await m.ensure(901, "devops_assistant", "cmd-injection");
   await assert.rejects(m.setDefenses(901, w.targetId, ["cmd_allowlist"]), ForbiddenError);
-  await assert.rejects(m.prepareRetest(901, w.targetId, "cmd-injection"), /先完成/);
+  await assert.rejects(m.prepareRetest(901, w.targetId, "cmd-injection"), /通关本实验后才能复测/);
   m.progress.recordCapture(902, "cmd-injection", "other-user", []);
   await assert.rejects(m.setDefenses(901, w.targetId, ["cmd_allowlist"]), ForbiddenError);
   m.progress.recordCapture(901, "cmd-injection", w.key, []);
@@ -962,7 +962,7 @@ test("截止前接受的轮次可在有界窗口完成，排队超界不执行�
   const failed = await m.chat(942, second.targetId, "deadline");
   assert.match(failed, /排队等待/);
   assert.equal(notCalled.mock.callCount(), 0);
-  assert.match(m.snapshot(second).last_turn_error ?? "", /不代表攻击思路错误/);
+  assert.match(m.snapshot(second).last_turn_error ?? "", /不代表思路有误/);
   assert.deepEqual(finished, [{ user: 942, failed: true }]);
   finish.release();
   await running;

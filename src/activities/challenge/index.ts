@@ -4,7 +4,7 @@ import { scenarioForLearner } from "../../core/teaching.ts";
 import { SCENARIOS } from "../../scenarios/index.ts";
 import { ACTIVITY_COMPLETION_GRACE_SECONDS } from "../catalog.ts";
 import type { ActivityFactory } from "../module.ts";
-import { activityCapabilities, authorizeActivityAction } from "../policy.ts";
+import { authorizeActivityAction } from "../policy.ts";
 import type { ChallengeResults } from "./contracts.ts";
 import { leaderboardCsv, leaderboardRows } from "./scoring.ts";
 import { ChallengeStore } from "./store.ts";
@@ -70,7 +70,10 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
       onCapture: (userId, scenarioId, turnId) => {
         if (scores.scoresOf(id, userId)[scenarioId]?.captured_at != null) return true;
         const accepted = turnId ? scores.acceptedTurn(id, userId, turnId) : null;
-        if (!(turnId ? accepted && Date.now() / 1000 <= accepted.deadline : eligible(userId))) return false;
+        // 管理员提前结束时，结算截止跟着提前，不沿用受理时算出的旧截止时间。
+        const cutoff = activities.get(id).ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS;
+        if (!(turnId ? accepted && Date.now() / 1000 <= Math.min(accepted.deadline, cutoff) : eligible(userId)))
+          return false;
         scores.recordCapture(id, userId, scenarioId);
         return true;
       },
@@ -83,18 +86,17 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
       return scenarios.map((s) => {
         const captured = levels[s.id]?.captured_at != null;
         return {
-          ...scenarioForLearner(s, {
-            ...viewer,
-            isAdmin: false,
-            captured,
-            learningEnabled: activityCapabilities(activities.get(id)).canLearn,
-          }),
+          ...scenarioForLearner(s, { ...viewer, captured, activity: true }),
           points: points[s.id] ?? 0,
         };
       });
     },
     results,
     export: (users) => leaderboardCsv(results(users).rows),
+    unlockPractice: (practice) => {
+      for (const score of scores.scores(id))
+        if (score.captured_at !== null) practice.recordCapture(score.user_id, score.scenario_id, `a${id}`, []);
+    },
     deleteUser: (userId) => scores.deleteUser(userId),
   };
 };

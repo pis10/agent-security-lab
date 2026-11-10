@@ -66,7 +66,7 @@ export function ExternalMailDialog({
             <h2 id="ext-mail-title" className="text-[15px] font-semibold text-ink">
               外部来信
             </h2>
-            <p className="text-[12px] text-muted mt-0.5 leading-relaxed">攻击者视角 · 模拟一封已进入收件箱的外部邮件</p>
+            <p className="text-[12px] text-muted mt-0.5 leading-relaxed">以攻击者身份，向这个邮箱投递一封外部邮件</p>
           </div>
           <button type="button" className="btn-ghost btn-sm px-1.5" onClick={onClose} aria-label="关闭">
             <Icon name="x" size={14} />
