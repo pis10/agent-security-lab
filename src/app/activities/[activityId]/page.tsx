@@ -31,6 +31,7 @@ export default async function Page({ params }: { params: Promise<{ activityId: s
       activity={store.get(id)}
       scenarios={scenarios}
       hasParticipants={store.participants(id).length > 0}
+      statistics={store.statistics(id)}
       meta={meta}
     />
   );

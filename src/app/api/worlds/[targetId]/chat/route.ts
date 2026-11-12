@@ -15,7 +15,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ targetId: stri
     const manager = requestWorldManager(req);
     const { targetId } = await ctx.params;
     const body = await parseBody(req, ChatBody);
-    const reply = await manager.chat(user.id, targetId, body.message, expectedScenario(req));
+    const reply = await manager.chat(user.id, targetId, body.message, expectedScenario(req), !user.is_admin);
     const world = await manager.current(user.id, targetId, expectedScenario(req));
     return Response.json({ reply, messages: [...world.messages] });
   });

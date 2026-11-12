@@ -10,6 +10,7 @@ import {
   type Model,
   type ModelThinkingLevel,
   type MutableModels,
+  type OpenAICompletionsCompat,
 } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
@@ -177,21 +178,36 @@ export function llmView(stored: StoredLlm, updatedBy: string | null): LlmSetting
 
 function customModel(settings: LlmSettings): Model<Api> {
   const headers = Object.keys(settings.headers).length > 0 ? settings.headers : undefined;
-  const compat = Object.keys(settings.compat).length > 0 ? settings.compat : undefined;
+  const format = settings.kind === "openai-completions" ? settings.compat.thinkingFormat : undefined;
+  const compat: OpenAICompletionsCompat = { ...settings.compat };
+  // 布尔格式只传开关；通用模板需要显式绑定变量，Pi 默认模板是空的。
+  if (format === "qwen" || format === "qwen-chat-template" || format === "chat-template") {
+    compat.supportsReasoningEffort = false;
+  }
+  if (format === "chat-template") {
+    compat.chatTemplateKwargs = { enable_thinking: { $var: "thinking.enabled" } };
+  }
+  const effortFormat =
+    settings.kind === "openai-completions" && (!format || format === "openai" || format === "deepseek");
+  if (format === "openai" || format === "deepseek") compat.supportsReasoningEffort = true;
   return {
     id: settings.model,
     name: settings.model,
     api: settings.kind,
     provider: CUSTOM_PROVIDER,
     baseUrl: settings.base_url,
-    // 选了思考级别才按推理模型发请求参数
-    reasoning: settings.thinking !== "off",
+    // 能力与本次开关分开：显式选了格式，即使关闭也要让 Pi 发送关闭参数。
+    reasoning: settings.thinking !== "off" || format !== undefined,
+    // 自建服务由管理员按服务文档选档；不要让目录缺省值把 xhigh/max 静默降为 high。
+    ...(effortFormat
+      ? { thinkingLevelMap: { xhigh: "xhigh", max: "max", ...(format === "openai" ? { off: "none" } : {}) } }
+      : {}),
     input: ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: settings.context_window,
     maxTokens: settings.max_tokens,
     ...(headers ? { headers } : {}),
-    ...(compat ? { compat: compat as Model<Api>["compat"] } : {}),
+    ...(Object.keys(compat).length ? { compat } : {}),
   };
 }
 

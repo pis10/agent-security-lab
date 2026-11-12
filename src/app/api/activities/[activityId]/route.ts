@@ -28,7 +28,7 @@ export async function POST(req: Request, ctx: ActivityRouteContext) {
   });
 }
 
-/**只能删除未开始的场次。 */
+/**删除未开始或已结算的场次。 */
 export async function DELETE(req: Request, ctx: ActivityRouteContext) {
   return handleRoute(async () => {
     assertSameOrigin(req);

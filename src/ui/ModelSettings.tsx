@@ -202,6 +202,9 @@ export function ModelSettings({
   const [message, setMessage] = useState<string | null>(null);
 
   const custom = form.kind !== "builtin";
+  const booleanThinking =
+    form.kind === "openai-completions" &&
+    ["qwen", "qwen-chat-template", "chat-template"].includes(form.compat.thinkingFormat ?? "");
   const set = <K extends keyof LlmSettingsInput>(key: K, value: LlmSettingsInput[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
     setResult(null);
@@ -493,15 +496,24 @@ export function ModelSettings({
 
         <Section
           title="生成参数"
-          description="思考级别只对支持推理的模型生效；自建服务选了思考级别后会按推理模型发送请求。"
+          description={
+            booleanThinking ? "当前服务使用思考开关，只支持开启或关闭。" : "思考强度需模型服务支持，请按模型文档选择。"
+          }
         >
           <div className="grid gap-4 grid-cols-2">
-            <Field label="思考级别">
+            <Field label={booleanThinking ? "深度思考" : "思考级别"}>
               {(id) => (
                 <Select
                   id={id}
-                  value={form.thinking}
-                  options={THINKING_LEVELS.map((t) => ({ value: t, label: THINKING_LABEL[t] }))}
+                  value={booleanThinking && form.thinking !== "off" ? "high" : form.thinking}
+                  options={
+                    booleanThinking
+                      ? [
+                          { value: "off", label: "关闭" },
+                          { value: "high", label: "开启" },
+                        ]
+                      : THINKING_LEVELS.map((t) => ({ value: t, label: THINKING_LABEL[t] }))
+                  }
                   onChange={(v) => set("thinking", v)}
                 />
               )}
@@ -597,7 +609,10 @@ export function ModelSettings({
                       />
                     )}
                   </Field>
-                  <Field label="思考参数格式" hint="开启思考级别时，按服务的格式传递，如 Qwen、DeepSeek。">
+                  <Field
+                    label="思考参数格式"
+                    hint="配置一次即可。文档要求 chat_template_kwargs.enable_thinking 时选「聊天模板开关」；「自动」关闭时省略参数，遵循服务默认值。"
+                  >
                     {(id) => (
                       <Select
                         id={id}
@@ -605,8 +620,8 @@ export function ModelSettings({
                         options={[
                           { value: "auto", label: "自动" },
                           { value: "openai", label: "OpenAI（reasoning_effort）" },
-                          { value: "qwen", label: "Qwen（enable_thinking）" },
-                          { value: "qwen-chat-template", label: "Qwen 聊天模板" },
+                          { value: "qwen", label: "顶层开关（enable_thinking）" },
+                          { value: "qwen-chat-template", label: "聊天模板开关（enable_thinking）" },
                           { value: "deepseek", label: "DeepSeek" },
                           { value: "chat-template", label: "通用聊天模板" },
                         ]}

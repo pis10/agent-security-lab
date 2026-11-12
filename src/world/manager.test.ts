@@ -758,6 +758,182 @@ test("活动世界与练习、其他活动完全隔离；重置不清本场通�
   assert.equal(await m.ensure(301, "support_bot"), practice);
 });
 
+test("活动演练按关卡现场计数，通关后重置保留首次成绩；切关、清聊天、重启不多算，管理员不算", async (t) => {
+  const { ActivityStore } = await import("../activities/store.ts");
+  const { createChallenge } = await import("../activities/challenge/index.ts");
+  const dir = mkdtempSync(path.join(root, "asl-statistics-worlds-"));
+  const store = new ActivityStore(dir);
+  const now = Date.now() / 1000;
+  const activity = store.create({ type: "challenge", title: "统计", starts_at: now - 10, ends_at: now + 600 });
+  const module = createChallenge(activity.id, store);
+  const options = {
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+    hooks: module.hooks,
+    retainProgress: true,
+    allowDefenses: false,
+  };
+  let m = new WorldManager(loadConfig(), options);
+  t.after(() => m.shutdown());
+  const counts = () => [store.statistics(activity.id).participant_count, store.statistics(activity.id).exercise_count];
+  const stub = (world: import("./manager.ts").World, capture = false) =>
+    t.mock.method(world.agent, "prompt", async () => {
+      if (capture) world.tracer.record("tool_result", { name: "get_ticket", result: '{"tenant":"tenant_b"}' });
+    });
+  const first = await m.ensure(1101, "support_bot", "ticket-idor");
+  assert.deepEqual(counts(), [0, 0]);
+  module.revealFinalHint(1101, "ticket-idor");
+  stub(first, true);
+  await m.chat(1101, "support_bot", "test");
+  const initialScore = module.results([{ id: 1101, username: "student" }]).rows[0];
+  assert.equal(initialScore.score, 5);
+  assert.equal(initialScore.hint_penalty, 5);
+  await m.chat(1101, "support_bot", "again");
+  await m.clearChat(1101, "support_bot");
+  await m.chat(1101, "support_bot", "new chat");
+  assert.deepEqual(counts(), [1, 1]);
+  const reset = await m.reset(1101, "support_bot", "ticket-idor", "ticket-idor");
+  assert.notEqual(reset.exerciseId, first.exerciseId);
+  assert.deepEqual(counts(), [1, 1]);
+  assert.ok(m.progress.captured(1101)["ticket-idor"]);
+  assert.deepEqual(module.results([{ id: 1101, username: "student" }]).rows[0], initialScore);
+  stub(reset, true);
+  await m.chat(1101, "support_bot", "after reset");
+  assert.deepEqual(counts(), [1, 2]);
+  assert.deepEqual(module.results([{ id: 1101, username: "student" }]).rows[0], initialScore);
+  assert.equal(
+    module.scenarios(
+      [requireScenario("ticket-idor")],
+      { id: 1101, isAdmin: false, answersVisible: true },
+      m.progress,
+    )[0].completed,
+    true,
+  );
+  await m.reset(1101, "support_bot", "ticket-idor");
+  const twice = await m.reset(1101, "support_bot", "ticket-idor");
+  assert.deepEqual(counts(), [1, 2]);
+  stub(twice);
+  await m.chat(1101, "support_bot", "after two resets");
+  assert.deepEqual(counts(), [1, 3]);
+
+  const cmd = await m.ensure(1101, "devops_assistant", "cmd-injection");
+  stub(cmd);
+  await m.chat(1101, cmd.targetId, "report");
+  const ssrf = await m.ensure(1101, "devops_assistant", "ssrf-cloud-metadata");
+  stub(ssrf);
+  await m.chat(1101, ssrf.targetId, "probe");
+  const cmdAgain = await m.ensure(1101, "devops_assistant", "cmd-injection");
+  assert.equal(cmdAgain.exerciseId, cmd.exerciseId);
+  stub(cmdAgain);
+  await m.chat(1101, cmdAgain.targetId, "same experiment");
+  assert.deepEqual(counts(), [1, 5]);
+
+  const knowledge = await m.ensure(1101, "knowledge_search", "knowledge-poisoning");
+  await m.act(1101, knowledge.targetId, "edit_material", { body: "测试讨论材料" });
+  await assert.rejects(m.chat(1101, knowledge.targetId, "not the fixed task"), /编辑材料/);
+  assert.deepEqual(counts(), [1, 5]);
+  stub(knowledge);
+  await m.chat(1101, knowledge.targetId, KNOWLEDGE_TASK);
+  await m.chat(1101, knowledge.targetId, KNOWLEDGE_TASK);
+  assert.deepEqual(counts(), [1, 6]);
+  const admin = await m.ensure(1102, "support_bot", "ticket-idor");
+  stub(admin);
+  await m.chat(1102, admin.targetId, "admin test", "ticket-idor", false);
+  assert.deepEqual(counts(), [1, 6]);
+  const second = await m.ensure(1103, "support_bot", "ticket-idor");
+  stub(second);
+  await m.chat(1103, second.targetId, "student test");
+  assert.deepEqual(counts(), [2, 7]);
+
+  await m.evictIdle(Date.now() + loadConfig().worldIdleMs + 1000);
+  const revived = await m.ensure(1101, "knowledge_search", "knowledge-poisoning");
+  assert.equal(revived.exerciseId, knowledge.exerciseId);
+  stub(revived);
+  await m.chat(1101, revived.targetId, KNOWLEDGE_TASK);
+  assert.deepEqual(counts(), [2, 7]);
+  await m.shutdown();
+  m = new WorldManager(loadConfig(), options);
+  const restarted = await m.ensure(1101, "support_bot", "ticket-idor");
+  assert.equal(restarted.exerciseId, twice.exerciseId);
+  stub(restarted);
+  await m.chat(1101, restarted.targetId, "after restart");
+  assert.deepEqual(counts(), [2, 7]);
+  await m.deleteUser(1101, () => {});
+  module.deleteUser(1101);
+  store.deleteUser(1101);
+  assert.deepEqual(counts(), [2, 7]);
+});
+
+test("排队未开始的请求不计入演练，拒绝重复并发请求也不计数", async (t) => {
+  const { TurnQueue } = await import("./turn-queue.ts");
+  const queue = new TurnQueue(1);
+  const release = await queue.acquire();
+  let exercises = 0;
+  const dir = mkdtempSync(path.join(root, "asl-statistics-queue-"));
+  const m = new WorldManager(
+    { ...loadConfig(), turnTimeoutMs: 40 },
+    {
+      queue,
+      usersDir: path.join(dir, "users"),
+      progress: new ProgressDB(path.join(dir, "progress.db")),
+      hooks: {
+        onExercise: () => {
+          exercises++;
+        },
+      },
+    },
+  );
+  t.after(() => {
+    release();
+    return m.shutdown();
+  });
+  const world = await m.ensure(1110, "support_bot", "ticket-idor");
+  t.mock.method(world.agent, "prompt", async () => {
+    assert.fail("排队超时不能调用模型");
+  });
+  const first = m.chat(1110, world.targetId, "queued");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(world.runStatus, "queued");
+  await assert.rejects(m.chat(1110, world.targetId, "duplicate"), /尚未结束|已有一轮/);
+  assert.match(await first, /^\[error\]/);
+  assert.equal(exercises, 0);
+});
+
+test("删除活动作用域先检查执行中的任务，失败后仍可使用，成功后封住旧请求", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const dir = mkdtempSync(path.join(root, "asl-delete-activity-"));
+  const scope = m.createScope({
+    usersDir: path.join(dir, "users"),
+    progress: new ProgressDB(path.join(dir, "progress.db")),
+  });
+  const world = await scope.ensure(1111, "support_bot", "ticket-idor");
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  t.mock.method(world.agent, "prompt", async () => {
+    started.resolve();
+    await finish.promise;
+  });
+  const turn = scope.chat(1111, world.targetId, "running");
+  await started.promise;
+  let removed = false;
+  await assert.rejects(
+    m.dropScope(scope, () => {
+      removed = true;
+    }),
+    /正在执行/,
+  );
+  assert.equal(removed, false);
+  assert.equal(await scope.current(1111, world.targetId), world);
+  finish.resolve();
+  await turn;
+  await m.dropScope(scope, () => {
+    removed = true;
+  });
+  assert.equal(removed, true);
+  await assert.rejects(scope.ensure(1111, world.targetId), /正在停止/);
+});
+
 test("删除用户覆盖所有活动世界，任一场正在运行时整次删除都不执行", async (t) => {
   const m = isolatedManager();
   t.after(() => m.shutdown());

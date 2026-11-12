@@ -195,6 +195,15 @@ export interface ActivityInput {
   ends_at: number;
 }
 
+/**每场活动的汇报统计；独立保存，不随账号或实验现场删除。 */
+export interface ActivityStatistics {
+  participant_count: number;
+  exercise_count: number;
+  tracking_started_at: number;
+  /**旧版活动升级后开始采集，无法还原此前已被重置清除的演练。 */
+  partial: boolean;
+}
+
 /**新密码最短长度，前后端共用。 */
 export const MIN_PASSWORD_LENGTH = 8;
 

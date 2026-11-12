@@ -2,7 +2,7 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { connect, RUNTIME_DIR } from "../core/db.ts";
 import { BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
-import type { Activity, ActivityInput } from "../lib/contracts.ts";
+import type { Activity, ActivityInput, ActivityStatistics } from "../lib/contracts.ts";
 import { ACTIVITY_COMPLETION_GRACE_SECONDS, ACTIVITY_TYPES, activityPhase } from "./catalog.ts";
 
 /**活动容器只管理类型、场次、时间和参与者，不包含玩法规则。 */
@@ -14,7 +14,16 @@ export class ActivityStore {
       db.exec(`
    CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, title TEXT NOT NULL, starts_at REAL NOT NULL, ends_at REAL NOT NULL);
    CREATE TABLE IF NOT EXISTS participants (activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, joined_at REAL NOT NULL, PRIMARY KEY(activity_id,user_id));
+   CREATE TABLE IF NOT EXISTS activity_statistics (activity_id INTEGER PRIMARY KEY, tracking_started_at REAL NOT NULL, partial INTEGER NOT NULL);
+   CREATE TABLE IF NOT EXISTS exercises (
+    activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, scenario_id TEXT NOT NULL,
+    exercise_id TEXT NOT NULL, started_at REAL NOT NULL,
+    PRIMARY KEY(activity_id,user_id,scenario_id,exercise_id)
+   );
   `);
+      db.prepare(
+        "INSERT OR IGNORE INTO activity_statistics (activity_id,tracking_started_at,partial) SELECT id,?,CASE WHEN starts_at<? THEN 1 ELSE 0 END FROM activities",
+      ).run(Date.now() / 1000, Date.now() / 1000);
       if (
         !db
           .prepare("PRAGMA table_info(activities)")
@@ -103,12 +112,31 @@ export class ActivityStore {
     this.withDb((db) => db.prepare("UPDATE activities SET ends_at=? WHERE id=?").run(now, id));
     return this.get(id, now);
   }
-  /**只删未开始的场次；开始后的成绩和作答记录要保留。 */
+  assertRemovable(id: number, now = Date.now() / 1000): void {
+    const activity = this.get(id, now);
+    if (activity.phase === "active") throw new ConflictError("请先结束活动，结算完成后再删除");
+    if (activity.phase === "ended" && now < activity.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS)
+      throw new ConflictError("活动仍在结算，请在结束两分钟后删除");
+  }
+  /**可以删除未开始或已结算的场次；删除最新场次后不能回落到旧活动。 */
   remove(id: number, now = Date.now() / 1000): void {
-    if (this.get(id, now).phase !== "pending") throw new ConflictError("只能删除未开始的活动");
+    this.assertRemovable(id, now);
+    const activity = this.get(id, now);
     this.withDb((db) => {
-      db.prepare("DELETE FROM participants WHERE activity_id=?").run(id);
-      db.prepare("DELETE FROM activities WHERE id=?").run(id);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        if (activity.phase === "ended")
+          db.prepare(
+            "UPDATE activities SET practice_released_at=COALESCE(practice_released_at,?) WHERE starts_at<=? AND ends_at<=?",
+          ).run(now, activity.starts_at, now);
+        for (const table of ["participants", "exercises", "activity_statistics"])
+          db.prepare(`DELETE FROM ${table} WHERE activity_id=?`).run(id);
+        db.prepare("DELETE FROM activities WHERE id=?").run(id);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     });
   }
   private assertAvailable(db: DatabaseSync, input: ActivityInput, id = 0) {
@@ -137,6 +165,10 @@ export class ActivityStore {
         const result = db
           .prepare("INSERT INTO activities (type,title,starts_at,ends_at) VALUES (?,?,?,?)")
           .run(input.type, input.title.trim(), input.starts_at, input.ends_at);
+        db.prepare("INSERT INTO activity_statistics (activity_id,tracking_started_at,partial) VALUES (?,?,0)").run(
+          result.lastInsertRowid,
+          Date.now() / 1000,
+        );
         db.exec("COMMIT");
         return result;
       } catch (err) {
@@ -197,7 +229,42 @@ export class ActivityStore {
     );
   }
   deleteUser(userId: number) {
+    // 汇报统计只保留账号 id 与计数凭据，不保留账号资料；删除账号不改变活动历史数据。
     this.withDb((db) => db.prepare("DELETE FROM participants WHERE user_id=?").run(userId));
+  }
+
+  /**只有学员在指定关卡开始 Agent 交互时调用。同一个现场重复交互不重复计数。 */
+  recordExercise(id: number, userId: number, scenarioId: string, exerciseId: string, now = Date.now() / 1000) {
+    const activity = this.get(id, now);
+    if (activity.phase === "pending" || now > activity.ends_at + ACTIVITY_COMPLETION_GRACE_SECONDS)
+      throw new ConflictError("活动尚未开始或已完成结算");
+    this.withDb((db) =>
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO exercises (activity_id,user_id,scenario_id,exercise_id,started_at) VALUES (?,?,?,?,?)",
+        )
+        .run(id, userId, scenarioId, exerciseId, now),
+    );
+  }
+
+  statistics(id: number): ActivityStatistics {
+    this.get(id);
+    return this.withDb((db) => {
+      const row = db
+        .prepare(
+          "SELECT COUNT(DISTINCT user_id) AS participants, COUNT(*) AS exercises FROM exercises WHERE activity_id=?",
+        )
+        .get(id);
+      const coverage = db
+        .prepare("SELECT tracking_started_at,partial FROM activity_statistics WHERE activity_id=?")
+        .get(id);
+      return {
+        participant_count: Number(row?.participants ?? 0),
+        exercise_count: Number(row?.exercises ?? 0),
+        tracking_started_at: Number(coverage?.tracking_started_at),
+        partial: Boolean(coverage?.partial),
+      };
+    });
   }
 }
 export function getActivityStore(): ActivityStore {

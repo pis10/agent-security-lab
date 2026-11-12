@@ -8,7 +8,7 @@ import { PhaseTag } from "../components/Activity";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
 import { PageHeader, Shell } from "../components/Shell";
-import type { Activity, Meta, Scenario } from "../types";
+import type { Activity, ActivityStatistics, Meta, Scenario } from "../types";
 import { ActivityForm } from "./ActivityForm";
 import { ChallengeView } from "./ChallengeView";
 import { useActivityRefresh } from "./useActivityRefresh";
@@ -21,11 +21,13 @@ export function ActivityDetail({
   activity,
   scenarios,
   hasParticipants,
+  statistics,
   meta,
 }: {
   activity: Activity;
   scenarios: Scenario[];
   hasParticipants: boolean;
+  statistics: ActivityStatistics;
   meta: Meta;
 }) {
   useActivityRefresh();
@@ -70,7 +72,12 @@ export function ActivityDetail({
     );
   };
   const remove = () => {
-    if (!confirm(`删除「${activity.title}」？活动还没开始，删除后不可恢复。`)) return;
+    if (
+      !confirm(
+        `删除「${activity.title}」？本场的作答记录、成绩和汇报统计会一并删除，无法恢复。请先导出需要保留的统计。`,
+      )
+    )
+      return;
     void run(
       "delete",
       () => api.deleteActivity(activity.id),
@@ -98,8 +105,14 @@ export function ActivityDetail({
           actions={
             !editing && (
               <span className="flex gap-2">
-                {activity.phase === "pending" && (
-                  <button type="button" onClick={remove} className="btn text-danger" disabled={pending !== null}>
+                {activity.phase !== "active" && (
+                  <button
+                    type="button"
+                    onClick={remove}
+                    className="btn text-danger"
+                    disabled={pending !== null || (activity.phase === "ended" && !settled)}
+                    title={activity.phase === "ended" && !settled ? "活动结束两分钟后可以删除" : undefined}
+                  >
                     <Icon name="trash" size={14} />
                     {pending === "delete" ? "删除中…" : "删除"}
                   </button>
@@ -116,6 +129,45 @@ export function ActivityDetail({
             )
           }
         />
+        <section aria-label="本场活动统计" className="card p-5 mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 className="font-semibold text-[16px]">本场活动统计</h2>
+            <a href={`/api/activities/${activity.id}/statistics?format=csv`} className="btn btn-sm">
+              <Icon name="download" size={14} />
+              导出统计
+            </a>
+          </div>
+          <dl className="grid grid-cols-2 gap-6">
+            <div>
+              <dt className="text-[13px] text-muted">参与人数</dt>
+              <dd className="mt-1 text-[28px] font-semibold tabular-nums">
+                {statistics.participant_count}
+                <span className="ml-2 text-[13px] font-normal text-muted">人</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[13px] text-muted">演练次数</dt>
+              <dd className="mt-1 text-[28px] font-semibold tabular-nums">
+                {statistics.exercise_count}
+                <span className="ml-2 text-[13px] font-normal text-muted">次</span>
+              </dd>
+            </div>
+          </dl>
+          <p className="text-[12px] text-muted mt-4 leading-relaxed">
+            仅统计普通账号。至少在一个关卡开始过 Agent
+            交互才计为参与；同一关卡连续交互算一次，重置实验后再次交互再算一次。清空聊天、切换关卡不增加次数，删除账号保留历史统计。
+          </p>
+          {statistics.partial && (
+            <p className="text-[12px] text-warn mt-2">
+              本场包含旧版数据，统计从 <LocalTime ts={statistics.tracking_started_at} /> 起采集，升级前的演练未纳入。
+            </p>
+          )}
+          {activity.phase === "ended" && !settled && (
+            <p role="status" className="text-[12px] text-muted mt-2">
+              本场仍在结算，统计可能更新，请在结束两分钟后导出最终数据。
+            </p>
+          )}
+        </section>
         {actionError && activity.phase !== "ended" && (
           <p role="alert" className="text-danger text-[13px] mb-4">
             {actionError}

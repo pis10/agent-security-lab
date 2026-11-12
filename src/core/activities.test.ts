@@ -265,9 +265,10 @@ test("管理员可以立即结束进行中的活动、删除未开始的活动�
   const a = activities.create(input);
   const module = createChallenge(a.id, activities);
   module.hooks.onTurnAccepted?.(1, "turn", now);
-  assert.throws(() => activities.remove(a.id), /未开始/);
+  assert.throws(() => activities.remove(a.id), /先结束/);
   const ended = activities.endNow(a.id);
   assert.equal(ended.phase, "ended");
+  assert.throws(() => activities.remove(a.id), /仍在结算/);
   assert.ok(ended.ends_at < input.ends_at);
   assert.throws(() => activities.endNow(a.id), /已结束/);
   assert.throws(() => module.hooks.onTurnAccepted?.(1, "late", ended.ends_at), /已结束/);

@@ -97,7 +97,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
         <p className="text-muted text-[14px] py-10">正在加载…</p>
       ) : tab === "progress" ? (
         <>
-          <p className="text-[14px] text-ink-2 mb-4">{data.participants.length} 人参加</p>
+          <p className="text-[14px] text-ink-2 mb-4">{data.participants.length} 个账号有作答记录（含材料编辑）</p>
           <div className="card overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead className="bg-sunken/60">

@@ -65,6 +65,8 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
         if (activities.current()?.id !== id) throw new ActivityChangedError();
       },
       authorizeAction: (_userId, action) => authorizeActivityAction(activities.get(id), action),
+      onExercise: (userId, scenarioId, exerciseId, startedAt) =>
+        activities.recordExercise(id, userId, scenarioId, exerciseId, startedAt),
       onAttempt: (userId) => {
         activities.recordParticipation(id, userId);
         scores.startAttempt(id, userId);
@@ -126,5 +128,6 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
         if (score.captured_at !== null) practice.recordCapture(score.user_id, score.scenario_id, `a${id}`, []);
     },
     deleteUser: (userId) => scores.deleteUser(userId),
+    deleteActivity: () => scores.deleteActivity(id),
   };
 };

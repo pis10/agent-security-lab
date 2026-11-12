@@ -34,6 +34,7 @@ import { TurnQueue } from "./turn-queue.ts";
 export interface WorldHooks {
   guard?(userId: number): void;
   onAttempt?(userId: number): void;
+  onExercise?(userId: number, scenarioId: string, exerciseId: string, startedAt: number): void;
   authorizeAction?(userId: number, action: "attempt" | "reset" | "clear_chat" | "defenses" | "retest"): void;
   onTurnAccepted?(userId: number, turnId: string, acceptedAt: number): { deadline: number } | undefined;
   onTurnStarted?(userId: number, turnId: string, startedAt: number): void;
@@ -55,6 +56,8 @@ export interface World {
   tracer: Tracer;
   scenarioId: string | null;
   created: number;
+  /**每次完整重置生成新 id；清空聊天、切关与重启均保留。 */
+  exerciseId: string;
   /**聊天框内容，从 agent 回放历史投影。 */
   messages: ChatMessage[];
   /**正在跑一轮对话。 */
@@ -72,6 +75,7 @@ interface WorldMeta {
   defenses: string[];
   scenario_id: string | null;
   last_turn_error?: string | null;
+  exercise_id?: string;
 }
 
 export class WorldContextChangedError extends ConflictError {
@@ -180,7 +184,19 @@ export class WorldManager {
   }
 
   /**注销已删除场次的作用域；留在列表里会让删除账号一直报“正在处理”。 */
-  async dropScope(scope: WorldManager): Promise<void> {
+  async dropScope(scope: WorldManager, remove?: () => void): Promise<void> {
+    if (remove) {
+      if (scope._closing) throw new ConflictError("活动正在处理，请稍后再试");
+      scope._closing = true;
+      try {
+        await Promise.allSettled([...scope._locks.values()]);
+        if (scope._turns.size) throw new ConflictError("本场仍有对话正在执行，请完成后再删除");
+        remove();
+      } catch (error) {
+        scope._closing = false;
+        throw error;
+      }
+    }
     this._scopes = this._scopes.filter((s) => s !== scope);
     await scope.shutdown();
   }
@@ -488,7 +504,13 @@ export class WorldManager {
     }
   }
 
-  async chat(userId: number, targetId: string, message: string, expectedScenario?: string | null): Promise<string> {
+  async chat(
+    userId: number,
+    targetId: string,
+    message: string,
+    expectedScenario?: string | null,
+    countExercise = true,
+  ): Promise<string> {
     const root = this._root(userId, targetId);
     const { world, turn } = await this._worldLock(userId, targetId, async () => {
       const world = await this._ensureLocked(userId, targetId, root);
@@ -516,7 +538,7 @@ export class WorldManager {
       world.busy = true;
       world.runStatus = "queued";
       world.tracer.record("turn_queued", { turn_id: turnId });
-      const turn = this._chatWorld(world, message, deadline, releaseUser);
+      const turn = this._chatWorld(world, message, deadline, releaseUser, countExercise);
       this._turns.set(world.key, turn);
       return { world, turn };
     });
@@ -534,6 +556,7 @@ export class WorldManager {
     message: string,
     deadline: number | undefined,
     releaseUser: () => void,
+    countExercise: boolean,
   ): Promise<string> {
     let capturedBefore = new Set<string>();
     const eventStart = world.tracer.events.length;
@@ -575,6 +598,8 @@ export class WorldManager {
         timedOut = true;
         world.agent.abort();
       }, remaining());
+      if (countExercise && world.scenarioId)
+        world.hooks?.onExercise?.(world.userId, world.scenarioId, world.exerciseId, Date.now() / 1000);
       await world.agent.prompt(message);
       if (timedOut) throw new Error("turn timeout");
       if (world.agent.state.errorMessage) throw new Error(world.agent.state.errorMessage);
@@ -735,6 +760,7 @@ export class WorldManager {
         tracer,
         scenarioId: meta.scenario_id,
         created: meta.created,
+        exerciseId: meta.exercise_id ?? randomUUID(),
         messages: [],
         busy: false,
         runStatus: "idle",
@@ -778,6 +804,7 @@ export class WorldManager {
     const payload = {
       target_id: world.targetId,
       created: world.created,
+      exercise_id: world.exerciseId,
       defenses: [...defensesOf(world.ctx)].sort(),
       scenario_id: world.scenarioId,
       last_turn_error: world.lastTurnError,

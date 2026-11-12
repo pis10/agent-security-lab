@@ -53,6 +53,19 @@ export class ChallengeStore {
       db.prepare("DELETE FROM contest_hints WHERE user_id = ?").run(userId);
     });
   }
+  deleteActivity(contestId: number): void {
+    this._with((db) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const table of ["contest_scores", "contest_attempts", "contest_rules", "contest_turns", "contest_hints"])
+          db.prepare(`DELETE FROM ${table} WHERE contest_id=?`).run(contestId);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    });
+  }
   /**新场创建时冻结，不改已有通关时间或记录。 */
   points(contestId: number, defaults = LEVEL_POINTS): Record<string, number> {
     return this._with((db) => {

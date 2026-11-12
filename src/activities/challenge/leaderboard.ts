@@ -16,7 +16,7 @@ export function challengeLeaderboard(
   return {
     activity,
     scenario_count: SCENARIOS.length,
-    participant_count: results.participants.length,
+    participant_count: activities.statistics(id).participant_count,
     rows: results.rows.map((row) => ({
       rank: row.rank,
       user_id: row.user_id,

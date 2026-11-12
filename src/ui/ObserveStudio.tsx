@@ -156,7 +156,7 @@ export function ObserveStudio({
   const resetWorld = () => {
     if (
       !confirm(
-        `将 ${product.brand} 恢复为初始数据？对话、调用记录和外发记录都会清除。${meta.activity ? "活动成绩和计时保留。" : "当前实验的通关记录也会清除。"}`,
+        `将当前实验恢复为初始数据？对话、调用记录和外发记录都会清除。${meta.activity ? "本场通关记录、成绩和计时保留；再次与 Agent 交互会新增一次演练统计。" : "当前实验的通关记录也会清除。"}`,
       )
     )
       return;

@@ -59,13 +59,16 @@ export function releaseActivity(id: number): Activity {
   activityRuntime(id).module.unlockPractice(getWorldManager().progress);
   return released;
 }
-/**删除未开始的场次，连同创建时预建的作用域和目录。 */
+/**删除未开始或已结算的场次，连同统计、成绩、作用域和目录。 */
 export async function deleteActivity(id: number): Promise<void> {
   const activities = getActivityStore();
-  activities.remove(id);
-  const runtime = runtimeCache().get(id);
+  activities.assertRemovable(id);
+  const runtime = activityRuntime(id);
+  await getWorldManager().dropScope(runtime.manager, () => {
+    activities.remove(id);
+    runtime.module.deleteActivity();
+  });
   runtimeCache().delete(id);
-  if (runtime) await getWorldManager().dropScope(runtime.manager);
   rmSync(path.join(activities.directory, String(id)), { recursive: true, force: true });
 }
 export async function deleteAccountEverywhere(userId: number, removeAccount: () => void) {

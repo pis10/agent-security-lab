@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import test, { after, beforeEach } from "node:test";
 import { num, obj, str } from "@earendil-works/pi-schema";
 import { loadConfig } from "../lib/config.ts";
+import { THINKING_LEVELS } from "../lib/contracts.ts";
 import { createLabAgent, lastAssistantText } from "./agent.ts";
 import { type LlmSettings, resetLlmRuntime, testLlm } from "./llm.ts";
 import { installTestLlm, TEST_LLM_DEFAULTS } from "./llm-testing.ts";
@@ -341,6 +342,51 @@ test("OpenAI 协议：兼容开关交给 Pi 调整请求字段；额外请求头
   assert.ok("max_tokens" in first.body);
   assert.ok(!("max_completion_tokens" in first.body));
 });
+
+for (const format of [undefined, "openai", "deepseek", "qwen", "qwen-chat-template", "chat-template"] as const) {
+  for (const thinking of THINKING_LEVELS) {
+    test(`思考请求体：${format ?? "自动"} / ${thinking}，Agent 工具循环与测试连接一致`, async () => {
+      const settings = customLlm({ thinking, compat: format ? { thinkingFormat: format } : {} });
+      const turn = await runTicketTurn(settings);
+      assert.equal(turn.error, undefined);
+      assert.equal(turn.toolCalls, 1);
+      assert.match(turn.reply, /tenant_b/);
+      const result = await testLlm(settings);
+      assert.equal(result.ok, true, JSON.stringify(result.error));
+      assert.equal(result.tool_call, true);
+      assert.equal(seen.length, 3);
+
+      const enabled = thinking !== "off";
+      let expected: Record<string, unknown>;
+      switch (format) {
+        case "qwen":
+          expected = { enable_thinking: enabled };
+          break;
+        case "qwen-chat-template":
+          expected = { chat_template_kwargs: { enable_thinking: enabled, preserve_thinking: true } };
+          break;
+        case "chat-template":
+          expected = { chat_template_kwargs: { enable_thinking: enabled } };
+          break;
+        case "deepseek":
+          expected = {
+            thinking: { type: enabled ? "enabled" : "disabled" },
+            ...(enabled ? { reasoning_effort: thinking } : {}),
+          };
+          break;
+        default:
+          expected = enabled ? { reasoning_effort: thinking } : format === "openai" ? { reasoning_effort: "none" } : {};
+      }
+      for (const request of seen) {
+        const fields = ["enable_thinking", "chat_template_kwargs", "thinking", "reasoning_effort"];
+        const actual = Object.fromEntries(
+          fields.filter((key) => key in request.body).map((key) => [key, request.body[key]]),
+        );
+        assert.deepEqual(actual, expected);
+      }
+    });
+  }
+}
 
 test("Anthropic 协议：baseUrl 不含 /v1，x-api-key，工具调用往返", async () => {
   const { args, reply } = await runTicketTurn(

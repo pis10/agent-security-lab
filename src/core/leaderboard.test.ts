@@ -34,6 +34,7 @@ test("学员榜单复用管理员计分、排除管理员和停用账号，不�
     module.hooks.onAttempt?.(user.id);
     if (user.id === 1) module.revealFinalHint(user.id, "ticket-idor");
     module.hooks.onCapture?.(user.id, "ticket-idor");
+    if (!user.is_admin && !user.disabled) module.hooks.onExercise?.(user.id, "ticket-idor", `world-${user.id}`, now);
   }
   const starts = scores.starts(activity.id);
   const participants = activities.participants(activity.id);

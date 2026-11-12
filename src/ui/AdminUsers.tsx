@@ -9,6 +9,8 @@ import { Switch } from "./components/Switch";
 import type { AdminUser, Meta } from "./types";
 
 type Action = Parameters<typeof api.adminAction>[1];
+type BulkAction = "delete" | "disable" | "enable";
+const BULK_LABELS: Record<BulkAction, string> = { delete: "删除", disable: "停用", enable: "启用" };
 
 interface Issued {
   username: string;
@@ -221,6 +223,9 @@ export function AdminUsers({
   const [rowError, setRowError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: number; username: string } | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number; action: BulkAction } | null>(null);
+  const [bulkResult, setBulkResult] = useState<{ message: string; errors: string[] } | null>(null);
   const usernameInput = useRef<HTMLInputElement>(null);
   const editingId = editing?.id;
 
@@ -236,6 +241,7 @@ export function AdminUsers({
       .adminUsers()
       .then((body) => {
         setUsers(body.users);
+        setSelected((current) => new Set([...current].filter((id) => body.users.some((user) => user.id === id))));
         setLoadError(null);
       })
       .catch((e) => setLoadError(errorText(e)));
@@ -323,7 +329,11 @@ export function AdminUsers({
 
   const remove = async (user: AdminUser) => {
     if (pending !== null || creating) return;
-    if (!confirm(`删除 ${user.username}？该用户的账号、产品数据、学习进度和活动成绩将一并清除，此操作不可撤销。`)) {
+    if (
+      !confirm(
+        `删除 ${user.username}？该用户的账号、产品数据、学习进度和活动成绩将一并清除，活动的历史参与人数和演练次数保留。此操作不可撤销。`,
+      )
+    ) {
       return;
     }
     setPending(user.id);
@@ -344,11 +354,72 @@ export function AdminUsers({
     }
   };
 
+  const runBulk = async (action: BulkAction) => {
+    if (pending !== null || creating || !users) return;
+    const targets = users.filter((user) => selected.has(user.id) && user.id !== selfId);
+    if (!targets.length) return;
+    const details =
+      action === "delete"
+        ? "账号、产品数据、学习进度和个人活动成绩会被清除，活动的历史参与人数和演练次数保留。删除不可撤销。"
+        : action === "disable"
+          ? "所选账号的登录会话将立即失效，历史数据保留。"
+          : "所选账号将可以重新登录。";
+    if (!confirm(`批量${BULK_LABELS[action]}所选的 ${targets.length} 个账号？\n${details}`)) return;
+    setPending(0);
+    setEditing(null);
+    setExpandedId(null);
+    setRowError(null);
+    setBulkResult(null);
+    setBulkProgress({ done: 0, total: targets.length, action });
+    const failed = new Set<number>();
+    const errors: string[] = [];
+    const deletedNames = new Set<string>();
+    try {
+      for (const [index, user] of targets.entries()) {
+        try {
+          if (action === "delete") {
+            await api.adminDeleteUser(user.id);
+            deletedNames.add(user.username);
+          } else await api.adminAction(user.id, action);
+        } catch (error) {
+          failed.add(user.id);
+          errors.push(`${user.username}：${errorText(error)}`);
+        }
+        setBulkProgress({ done: index + 1, total: targets.length, action });
+      }
+      setIssued((current) => {
+        if (!current) return null;
+        const rows = current.rows.filter((row) => !deletedNames.has(row.username));
+        return rows.length ? { ...current, rows } : null;
+      });
+      setSelected(failed);
+      setBulkResult({
+        message: `已${BULK_LABELS[action]} ${targets.length - failed.size} 个账号${failed.size ? `，${failed.size} 个失败，已保留勾选，可处理后重试` : ""}。`,
+        errors,
+      });
+      await reload();
+    } finally {
+      setBulkProgress(null);
+      setPending(null);
+    }
+  };
+
   const adminCount = users?.filter((u) => u.is_admin && !u.disabled).length ?? 0;
   const query = search.trim().toLowerCase();
   const visibleUsers = users?.filter((user) => user.username.toLowerCase().includes(query));
   const lineCount = parseLines(batch).length;
   const busy = pending !== null || creating;
+  const selectable = (visibleUsers ?? []).filter(
+    (user) => user.id !== selfId && !(user.is_admin && !user.disabled && adminCount <= 1),
+  );
+  const allSelected = selectable.length > 0 && selectable.every((user) => selected.has(user.id));
+  const toggleSelected = (id: number, checked: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const linkBtn = "py-2 text-ink-2 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed";
   const dangerBtn = "py-2 text-ink-2 hover:text-danger disabled:opacity-40 disabled:cursor-not-allowed";
 
@@ -419,7 +490,11 @@ export function AdminUsers({
               aria-label="搜索用户名"
               placeholder="搜索用户名"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              disabled={busy}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setSelected(new Set());
+              }}
               className="field h-9 pl-9"
             />
           </div>
@@ -429,6 +504,42 @@ export function AdminUsers({
             </div>
           )}
         </div>
+        {selected.size > 0 && (
+          <div className="px-5 py-3 border-b border-line bg-sunken/40 flex flex-wrap items-center gap-3 text-[13px]">
+            <span className="mr-auto">已选择 {selected.size} 个账号</span>
+            {(["enable", "disable", "delete"] as const).map((action) => (
+              <button
+                key={action}
+                type="button"
+                className={`btn btn-sm ${action === "delete" ? "text-danger" : ""}`}
+                disabled={busy}
+                onClick={() => void runBulk(action)}
+              >
+                批量{BULK_LABELS[action]}
+              </button>
+            ))}
+            <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setSelected(new Set())}>
+              取消选择
+            </button>
+          </div>
+        )}
+        {bulkProgress && (
+          <p role="status" className="px-5 py-3 text-[13px] border-b border-line">
+            正在{BULK_LABELS[bulkProgress.action]}：{bulkProgress.done}/{bulkProgress.total}
+          </p>
+        )}
+        {bulkResult && (
+          <div role="status" className="px-5 py-3 text-[13px] border-b border-line">
+            <p>{bulkResult.message}</p>
+            {bulkResult.errors.length > 0 && (
+              <ul className="mt-2 text-danger text-[12px] space-y-1">
+                {bulkResult.errors.map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {rowError && (
           <div role="alert" className="px-5 py-2 text-[12px] text-danger border-b border-line">
             {rowError}
@@ -443,6 +554,20 @@ export function AdminUsers({
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="text-left text-[12px] text-muted bg-sunken/60">
+                  <th scope="col" className="pl-5 pr-1 py-2 w-10">
+                    <input
+                      type="checkbox"
+                      aria-label="全选当前搜索结果中的可操作账号"
+                      checked={allSelected}
+                      disabled={busy || selectable.length === 0}
+                      ref={(node) => {
+                        if (node) node.indeterminate = !allSelected && selectable.some((user) => selected.has(user.id));
+                      }}
+                      onChange={(event) =>
+                        setSelected(event.target.checked ? new Set(selectable.map((user) => user.id)) : new Set())
+                      }
+                    />
+                  </th>
                   <th className="px-5 py-2 font-medium">用户名</th>
                   <th className="px-3 py-2 font-medium">状态</th>
                   <th className="px-3 py-2 font-medium">最近登录</th>
@@ -452,7 +577,7 @@ export function AdminUsers({
               <tbody>
                 {visibleUsers?.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="px-5 py-10 text-center text-muted">
+                    <td colSpan={5} className="px-5 py-10 text-center text-muted">
                       {query ? "没有匹配的用户" : "暂无用户"}
                     </td>
                   </tr>
@@ -465,6 +590,15 @@ export function AdminUsers({
                   return (
                     <Fragment key={u.id}>
                       <tr className={`border-t border-line ${u.disabled ? "text-muted" : ""}`}>
+                        <td className="pl-5 pr-1 py-2.5">
+                          <input
+                            type="checkbox"
+                            aria-label={`选择 ${u.username}`}
+                            checked={selected.has(u.id)}
+                            disabled={busy || self || lastAdmin}
+                            onChange={(event) => toggleSelected(u.id, event.target.checked)}
+                          />
+                        </td>
                         <td className="px-5 py-2.5">
                           {isEditing ? (
                             <form
@@ -569,7 +703,7 @@ export function AdminUsers({
                       </tr>
                       {isExpanded && (
                         <tr id={`user-actions-${u.id}`} className="bg-sunken/50 border-t border-line">
-                          <td colSpan={4} className="px-5 py-1.5">
+                          <td colSpan={5} className="px-5 py-1.5">
                             <div className="flex flex-wrap items-center justify-end gap-x-5 text-[12px]">
                               <button
                                 type="button"
