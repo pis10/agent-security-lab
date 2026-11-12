@@ -70,7 +70,7 @@ function IssuedPanel({ issued, onClose }: { issued: { title: string; rows: Issue
         <div>
           <div className="text-[14px] font-semibold text-ink">{issued.title}</div>
           <div className="text-[12px] text-warn mt-0.5 leading-relaxed">
-            初始密码只显示这一次，请转交本人；本人首次登录后须修改。
+            密码只显示这一次，请保存并转交本人；可直接登录使用，也可自行修改密码。
           </div>
         </div>
         <button type="button" onClick={onClose} className="btn-ghost btn-sm px-1.5" aria-label="关闭">

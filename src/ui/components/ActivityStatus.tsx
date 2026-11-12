@@ -1,12 +1,15 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { api } from "../api";
 import type { Meta } from "../types";
 import { Tag } from "./Badge";
+import { Icon } from "./Icon";
 
 /**切换活动时重载整个工作台，清掉旧上下文里的对话、提示与本地状态。 */
 export function ActivityStatus({ meta }: { meta: Meta }) {
+  const pathname = usePathname();
   useEffect(() => {
     let disposed = false;
     let boundary: ReturnType<typeof setTimeout> | undefined;
@@ -45,16 +48,30 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
     };
   }, [meta.activity?.id, meta.activity?.phase]);
   if (!meta.activity) return null;
-  return (
-    <span className="inline-flex items-center gap-2 shrink-0">
+  const label = meta.activity.phase === "ended" ? "活动已结束" : "活动进行中";
+  if (meta.activity.type !== "challenge")
+    return (
       <Tag tone="info" icon="flag" title={meta.activity.title}>
-        {meta.activity.phase === "ended" ? "活动已结束" : "活动进行中"}
+        {label}
       </Tag>
-      {meta.activity.type === "challenge" && (
-        <Link href={`/activities/${meta.activity.id}/ranking`} className="text-[13px] text-brand hover:underline">
-          活动排名
-        </Link>
-      )}
-    </span>
+    );
+  const rankingUrl = `/activities/${meta.activity.id}/ranking`;
+  const onRanking = pathname === rankingUrl;
+  return (
+    <Link
+      href={rankingUrl}
+      aria-label="活动排名"
+      aria-current={onRanking ? "page" : undefined}
+      title={meta.activity.title}
+      className={`inline-flex h-8 items-center gap-2.5 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-[12px] font-medium transition-colors ${onRanking ? "border-info/25 bg-info-soft text-info" : "border-line bg-surface text-ink-2 hover:bg-sunken hover:border-line-strong"}`}
+    >
+      <span className="inline-flex items-center gap-1.5 text-info">
+        <Icon name="flag" size={13} />
+        {label}
+      </span>
+      <span aria-hidden className="h-3.5 w-px bg-line-strong" />
+      <span>活动排名</span>
+      <Icon name="chevron-right" size={13} />
+    </Link>
   );
 }

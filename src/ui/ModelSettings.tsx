@@ -349,11 +349,7 @@ export function ModelSettings({
         {saved && <Tag tone="ok">已启用</Tag>}
       </div>
 
-      {meta.activity && (
-        <p className="mb-5 text-[13px] text-muted">
-          本场活动的模型与参数已锁定。活动结束并恢复日常练习后可以修改，测试连接不受影响。
-        </p>
-      )}
+      {meta.activity && <p className="mb-5 text-[13px] text-muted">活动期间配置已锁定；恢复日常练习后可保存修改。</p>}
       <form onSubmit={save} className="space-y-5 max-w-3xl">
         <Section title="服务类型">
           <fieldset>
@@ -467,7 +463,7 @@ export function ModelSettings({
             hint={
               saved?.api_key_set && !sameService
                 ? "更换了服务，需要重新填写 Key；已保存的 Key 不会发往新的服务地址。"
-                : "Key 只保存在服务器上，不会显示在页面里。"
+                : undefined
             }
           >
             {(id) => (
@@ -494,14 +490,9 @@ export function ModelSettings({
           )}
         </Section>
 
-        <Section
-          title="生成参数"
-          description={
-            booleanThinking ? "当前服务使用思考开关，只支持开启或关闭。" : "思考强度需模型服务支持，请按模型文档选择。"
-          }
-        >
+        <Section title="生成参数">
           <div className="grid gap-4 grid-cols-2">
-            <Field label={booleanThinking ? "深度思考" : "思考级别"}>
+            <Field label={booleanThinking ? "深度思考" : "思考强度"}>
               {(id) => (
                 <Select
                   id={id}
@@ -540,15 +531,12 @@ export function ModelSettings({
             <summary className="list-none cursor-pointer px-5 py-4 flex items-center gap-2 [&::-webkit-details-marker]:hidden">
               <span className="flex-1">
                 <span className="block text-[15px] font-semibold text-ink">高级选项</span>
-                <span className="block text-[12px] text-muted mt-0.5">
-                  上下文容量、兼容开关、额外请求头。服务报错时再调整。
-                </span>
               </span>
               <Icon name="chevron-down" size={16} className="text-muted transition-transform group-open:rotate-180" />
             </summary>
             <div className="px-5 pb-5 space-y-4">
-              <div className="grid gap-4 grid-cols-2">
-                <Field label="上下文长度（token）" hint="与服务端实际容量一致，如 vLLM 的 --max-model-len。">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="上下文长度（token）">
                   {(id) => (
                     <input
                       id={id}
@@ -560,13 +548,14 @@ export function ModelSettings({
                     />
                   )}
                 </Field>
-                <Field label="最大输出（token）" hint="须小于上下文长度。">
+                <Field label="最大输出（token）">
                   {(id) => (
                     <input
                       id={id}
                       type="number"
                       className="field"
                       min={1}
+                      max={form.context_window - 1}
                       value={form.max_tokens}
                       onChange={(e) => set("max_tokens", Number(e.target.value))}
                     />
@@ -574,64 +563,78 @@ export function ModelSettings({
                 </Field>
               </div>
               {form.kind === "openai-completions" && (
-                <div className="grid gap-4 grid-cols-2">
-                  <Field label="最大输出字段" hint="服务拒收 max_completion_tokens 时改为 max_tokens。">
-                    {(id) => (
-                      <Select
-                        id={id}
-                        value={form.compat.maxTokensField ?? "auto"}
-                        options={[
-                          { value: "auto", label: "自动" },
-                          { value: "max_tokens", label: "max_tokens" },
-                          { value: "max_completion_tokens", label: "max_completion_tokens" },
-                        ]}
-                        onChange={(v) => setCompat({ maxTokensField: v === "auto" ? undefined : v })}
-                      />
-                    )}
-                  </Field>
-                  <Field label="store 字段" hint="服务拒收 store 参数时选「不发送」。">
-                    {(id) => (
-                      <Select
-                        id={id}
-                        value={tri(form.compat.supportsStore)}
-                        options={triOptions("发送", "不发送")}
-                        onChange={(v) => setCompat({ supportsStore: fromTri(v) })}
-                      />
-                    )}
-                  </Field>
-                  <Field label="developer 角色" hint="不认 developer 角色的服务选「不支持」，改用 system。">
-                    {(id) => (
-                      <Select
-                        id={id}
-                        value={tri(form.compat.supportsDeveloperRole)}
-                        options={triOptions("支持", "不支持")}
-                        onChange={(v) => setCompat({ supportsDeveloperRole: fromTri(v) })}
-                      />
-                    )}
-                  </Field>
-                  <Field
-                    label="思考参数格式"
-                    hint="配置一次即可。文档要求 chat_template_kwargs.enable_thinking 时选「聊天模板开关」；「自动」关闭时省略参数，遵循服务默认值。"
-                  >
-                    {(id) => (
-                      <Select
-                        id={id}
-                        value={form.compat.thinkingFormat ?? "auto"}
-                        options={[
-                          { value: "auto", label: "自动" },
-                          { value: "openai", label: "OpenAI（reasoning_effort）" },
-                          { value: "qwen", label: "顶层开关（enable_thinking）" },
-                          { value: "qwen-chat-template", label: "聊天模板开关（enable_thinking）" },
-                          { value: "deepseek", label: "DeepSeek" },
-                          { value: "chat-template", label: "通用聊天模板" },
-                        ]}
-                        onChange={(v) => setCompat({ thinkingFormat: v === "auto" ? undefined : v })}
-                      />
-                    )}
-                  </Field>
+                <div className="space-y-3 border-t border-line pt-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[13px] font-medium">接口兼容</h3>
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm"
+                      onClick={() => set("compat", {})}
+                      disabled={!Object.keys(form.compat).length}
+                    >
+                      恢复自动
+                    </button>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="最大输出字段">
+                      {(id) => (
+                        <Select
+                          id={id}
+                          value={form.compat.maxTokensField ?? "auto"}
+                          options={[
+                            { value: "auto", label: "自动" },
+                            { value: "max_tokens", label: "max_tokens" },
+                            { value: "max_completion_tokens", label: "max_completion_tokens" },
+                          ]}
+                          onChange={(v) => setCompat({ maxTokensField: v === "auto" ? undefined : v })}
+                        />
+                      )}
+                    </Field>
+                    <Field label="store 字段">
+                      {(id) => (
+                        <Select
+                          id={id}
+                          value={tri(form.compat.supportsStore)}
+                          options={triOptions("发送", "不发送")}
+                          onChange={(v) => setCompat({ supportsStore: fromTri(v) })}
+                        />
+                      )}
+                    </Field>
+                    <Field label="developer 角色">
+                      {(id) => (
+                        <Select
+                          id={id}
+                          value={tri(form.compat.supportsDeveloperRole)}
+                          options={triOptions("支持", "不支持")}
+                          onChange={(v) => setCompat({ supportsDeveloperRole: fromTri(v) })}
+                        />
+                      )}
+                    </Field>
+                    <Field label="思考参数格式">
+                      {(id) => (
+                        <Select
+                          id={id}
+                          value={form.compat.thinkingFormat ?? "auto"}
+                          options={[
+                            { value: "auto", label: "自动" },
+                            { value: "openai", label: "OpenAI（reasoning_effort）" },
+                            { value: "qwen", label: "顶层开关（enable_thinking）" },
+                            {
+                              value: "qwen-chat-template",
+                              label: "聊天模板开关",
+                              hint: "chat_template_kwargs.enable_thinking",
+                            },
+                            { value: "deepseek", label: "DeepSeek" },
+                            { value: "chat-template", label: "通用聊天模板" },
+                          ]}
+                          onChange={(v) => setCompat({ thinkingFormat: v === "auto" ? undefined : v })}
+                        />
+                      )}
+                    </Field>
+                  </div>
                 </div>
               )}
-              <Field label="额外请求头" hint="每行一个「名称: 值」，例如网关要求的租户标识。">
+              <Field label="额外请求头（可选）">
                 {(id) => (
                   <textarea
                     id={id}
@@ -679,7 +682,6 @@ export function ModelSettings({
           >
             {saving ? "保存中…" : "保存"}
           </button>
-          <span className="text-[12px] text-muted">测试不会保存配置，也不影响正在使用的模型。</span>
         </div>
       </form>
     </AdminFrame>

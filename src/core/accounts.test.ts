@@ -79,15 +79,17 @@ test("bootstrap 初始密码例外不放宽管理员建号、自助注册和新�
   assert.equal(db.countUsers(), 0);
 });
 
-test("管理员建号：返回初始密码，须改密；重名报错", async () => {
+test("管理员建号：随机密码可直接登录，无强制改密；重名报错", async () => {
   const db = freshDb();
   const { user, initialPassword } = await db.createUser({ username: "Learner.01" });
   assert.equal(user.username, "learner.01");
   assert.equal(Object.hasOwn(user, "display_name"), false);
-  assert.equal(user.must_change_password, true);
+  assert.equal(user.must_change_password, false);
   assert.equal(user.is_admin, false);
   assert.equal((await db.verifyLogin("LEARNER.01", initialPassword)).id, user.id);
   await assert.rejects(db.createUser({ username: "learner.01" }), /已存在/);
+  const admin = await db.createUser({ username: "created-admin", isAdmin: true });
+  assert.equal((await db.verifyLogin("created-admin", admin.initialPassword)).must_change_password, false);
 });
 
 test("自助注册只需用户名与密码；不保存姓名，重复用户名与短密码报错", async () => {
@@ -232,10 +234,22 @@ test("停用账号无法登录；重置密码生成新初始密码并注销会�
 
   const s = db.createSession(user.id);
   const reset = await db.resetPassword(user.id);
-  assert.equal(reset.user.must_change_password, true);
+  assert.equal(reset.user.must_change_password, false);
   assert.equal(db.userForSession(s.token), null);
   await assert.rejects(db.verifyLogin("zhou", "new-password-1"), /用户名或密码错误/);
   assert.equal((await db.verifyLogin("zhou", reset.initialPassword)).id, user.id);
+});
+
+test("系统初始管理员的随机密码仍要求修改，正常账号重置后直接登录", async () => {
+  const db = freshDb();
+  const bootstrap = await db.ensureBootstrapAdmin();
+  assert.ok(bootstrap);
+  const reset = await db.resetPassword(bootstrap.id);
+  assert.equal(reset.user.must_change_password, true);
+  assert.equal((await db.verifyLogin("admin", reset.initialPassword)).must_change_password, true);
+  await db.changePassword(bootstrap.id, reset.initialPassword, "new-password-1");
+  const next = await db.resetPassword(bootstrap.id);
+  assert.equal((await db.verifyLogin("admin", next.initialPassword)).must_change_password, false);
 });
 
 test("至少保留一个可用管理员", async () => {

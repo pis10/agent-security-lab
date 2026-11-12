@@ -153,10 +153,14 @@ export function ActivityDetail({
               </dd>
             </div>
           </dl>
-          <p className="text-[12px] text-muted mt-4 leading-relaxed">
-            仅统计普通账号。至少在一个关卡开始过 Agent
-            交互才计为参与；同一关卡连续交互算一次，重置实验后再次交互再算一次。清空聊天、切换关卡不增加次数，删除账号保留历史统计。
-          </p>
+          <details className="text-[12px] text-muted mt-4 leading-relaxed">
+            <summary className="cursor-pointer w-fit hover:text-ink">统计口径</summary>
+            <ul className="mt-2 space-y-1 list-disc pl-4">
+              <li>参与人数：本场至少在一个关卡开始过 Agent 交互的普通账号，管理员不计。</li>
+              <li>演练次数：同一关卡连续交互算一次，重置后再次交互再算一次；清空聊天和切关不增加次数。</li>
+              <li>删除账号保留历史统计。</li>
+            </ul>
+          </details>
           {statistics.partial && (
             <p className="text-[12px] text-warn mt-2">
               本场包含旧版数据，统计从 <LocalTime ts={statistics.tracking_started_at} /> 起采集，升级前的演练未纳入。

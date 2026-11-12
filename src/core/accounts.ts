@@ -1,4 +1,4 @@
-/**账号库 accounts.db：用户、密码哈希、登录会话。管理员建号或本人注册；管理员发的初始密码首次登录后必须修改。
+/**账号库 accounts.db：用户、密码哈希、登录会话。管理员建号或本人注册；只有系统初始化的管理员需要修改初始密码。
  *
  * 密码：scrypt + 每用户随机盐。会话：随机 token 只放 cookie，库里存其 SHA-256。
  */
@@ -251,7 +251,7 @@ export class AccountsDB {
     this.throttle.succeed(username);
   }
 
-  /**管理员建号：返回一次性展示的初始密码（不传则随机生成），首次登录须修改。 */
+  /**管理员建号：返回一次性展示的随机密码，可以直接登录，也可自行改密。 */
   async createUser(input: {
     username: string;
     isAdmin?: boolean;
@@ -262,7 +262,7 @@ export class AccountsDB {
       username: input.username,
       password: initialPassword,
       isAdmin: input.isAdmin ?? false,
-      mustChangePassword: true,
+      mustChangePassword: false,
     });
     return { user, initialPassword };
   }
@@ -356,13 +356,17 @@ export class AccountsDB {
     return this.getUser(userId);
   }
 
-  /**管理员重置密码：生成新的初始密码，须重新修改，并注销该账号全部会话。 */
+  /**管理员重置密码：生成新密码并注销全部会话；只保留系统初始管理员原有的改密要求。 */
   async resetPassword(userId: number): Promise<{ user: User; initialPassword: string }> {
-    this.getUser(userId);
+    const user = this.getUser(userId);
     const initialPassword = generatePassword();
     const hash = await hashPassword(initialPassword);
     this._with((db) => {
-      db.prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?").run(hash, userId);
+      db.prepare("UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?").run(
+        hash,
+        Number(user.is_admin && user.must_change_password),
+        userId,
+      );
       db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
     });
     this.throttle.succeed(this.getUser(userId).username);

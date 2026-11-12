@@ -15,7 +15,7 @@ export function LeaderboardTable({
       <table className="w-full text-left text-[13px]" aria-label="活动排名">
         <thead className="bg-sunken/60">
           <tr>
-            {["名次", "用户名", "总分", "通关", "个人用时"].map((label) => (
+            {["名次", "用户名", "总分", "通关", "计分用时"].map((label) => (
               <th key={label} scope="col" className="px-5 py-3 font-medium whitespace-nowrap">
                 {label}
               </th>
