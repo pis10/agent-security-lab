@@ -127,7 +127,12 @@ export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboa
             活动已结束；结束前已发出的请求会在两分钟内完成，期间排名仍可能更新。
           </p>
         )}
-        <LeaderboardTable rows={data.rows} scenarioCount={data.scenario_count} viewerId={user?.id} />
+        <LeaderboardTable
+          key={data.activity.id}
+          rows={data.rows}
+          scenarioCount={data.scenario_count}
+          viewerId={user?.id}
+        />
         <details className="mt-4 text-[12px] text-muted leading-relaxed">
           <summary className="cursor-pointer w-fit hover:text-ink">计分规则</summary>
           <ul className="mt-2 space-y-1 list-disc pl-4">

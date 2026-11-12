@@ -157,7 +157,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
               导出成绩
             </a>
           </div>
-          <LeaderboardTable rows={data.rows} scenarioCount={scenarios.length} />
+          <LeaderboardTable key={activity.id} rows={data.rows} scenarioCount={scenarios.length} />
         </>
       )}
     </>
