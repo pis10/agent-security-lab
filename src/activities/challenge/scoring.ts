@@ -67,6 +67,7 @@ export function leaderboardRows(
   hints: ContestHint[] = [],
 ): LeaderboardRow[] {
   const hintedAt = new Map(hints.map((h) => [`${h.user_id}:${h.scenario_id}`, h.revealed_at]));
+  const turnsByUser = Map.groupBy(turns, (turn) => turn.user_id);
   const done = new Map<number, ContestScore[]>();
   for (const score of scores) {
     if (score.captured_at === null) continue;
@@ -80,13 +81,7 @@ export function leaderboardRows(
       const lastScoreAt = Math.max(...levels.map((s) => s.captured_at ?? 0));
       const startedAt = starts.get(user.id);
       const excluded =
-        startedAt === undefined
-          ? 0
-          : excludedSeconds(
-              turns.filter((t) => t.user_id === user.id),
-              startedAt,
-              lastScoreAt,
-            );
+        startedAt === undefined ? 0 : excludedSeconds(turnsByUser.get(user.id) ?? [], startedAt, lastScoreAt);
       const elapsed = startedAt === undefined ? null : Math.max(0, lastScoreAt - startedAt - excluded);
       // 只扣通关前看过第 3 条提示的实验，单个实验最多扣到 0 分。
       const hintPenalty = levels.reduce((sum, s) => {

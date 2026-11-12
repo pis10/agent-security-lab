@@ -20,8 +20,23 @@ export async function handleRoute(fn: () => Promise<Response>): Promise<Response
 export async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
   let raw: unknown;
   try {
-    raw = await req.json();
-  } catch {
+    if (!req.body) throw new Error("empty body");
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 128 * 1024) {
+        await reader.cancel();
+        throw badRequest("提交内容过长，请缩短后重试");
+      }
+      chunks.push(value);
+    }
+    raw = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch (error) {
+    if (error instanceof BadRequestError) throw error;
     throw badRequest("请求体必须是有效的 JSON");
   }
   const parsed = schema.safeParse(raw);

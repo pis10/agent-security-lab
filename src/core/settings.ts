@@ -2,7 +2,7 @@
 import { chmodSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { connect, RUNTIME_DIR } from "./db.ts";
+import { RUNTIME_DIR, withDatabase } from "./db.ts";
 import type { LlmSettings } from "./llm.ts";
 
 export interface StoredLlm {
@@ -31,12 +31,7 @@ export class SettingsDB {
   }
 
   private _with<T>(fn: (db: DatabaseSync) => T): T {
-    const db = connect(this._path);
-    try {
-      return fn(db);
-    } finally {
-      db.close();
-    }
+    return withDatabase(this._path, fn);
   }
 
   private _get(key: string): { value: string; updated_at: number; updated_by: number | null } | null {

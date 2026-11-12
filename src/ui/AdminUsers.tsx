@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { AdminFrame } from "./components/AdminFrame";
 import { Tag } from "./components/Badge";
 import { Icon } from "./components/Icon";
+import { Pagination, usePagination } from "./components/Pagination";
 import { Switch } from "./components/Switch";
 import type { AdminUser, Meta } from "./types";
 
@@ -59,6 +60,7 @@ function StatusBadge({ user }: { user: AdminUser }) {
 
 function IssuedPanel({ issued, onClose }: { issued: { title: string; rows: Issued[] }; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
+  const issuedPage = usePagination(issued.rows);
   const copyAll = () => {
     const loginUrl = `${window.location.origin}/login`;
     const lines = issued.rows.map((r) => `${r.username}\t${r.password}`);
@@ -79,7 +81,7 @@ function IssuedPanel({ issued, onClose }: { issued: { title: string; rows: Issue
       </div>
       <table className="mt-3 w-full text-[12px]">
         <tbody>
-          {issued.rows.map((r) => (
+          {issuedPage.items.map((r) => (
             <tr key={r.username} className="border-t border-warn/20">
               <td className="py-1.5 pr-3 font-mono text-ink">{r.username}</td>
               <td className="py-1.5 font-mono text-ink select-all">{r.password}</td>
@@ -87,6 +89,7 @@ function IssuedPanel({ issued, onClose }: { issued: { title: string; rows: Issue
           ))}
         </tbody>
       </table>
+      <Pagination {...issuedPage} label="初始密码" />
       <button type="button" onClick={copyAll} className="btn btn-sm mt-3">
         <Icon name={copied ? "check" : "file-text"} size={12} />
         {copied ? "已复制" : "复制登录地址与账号密码"}
@@ -407,9 +410,10 @@ export function AdminUsers({
   const adminCount = users?.filter((u) => u.is_admin && !u.disabled).length ?? 0;
   const query = search.trim().toLowerCase();
   const visibleUsers = users?.filter((user) => user.username.toLowerCase().includes(query));
+  const userPage = usePagination(visibleUsers ?? [], 20, query);
   const lineCount = parseLines(batch).length;
   const busy = pending !== null || creating;
-  const selectable = (visibleUsers ?? []).filter(
+  const selectable = userPage.items.filter(
     (user) => user.id !== selfId && !(user.is_admin && !user.disabled && adminCount <= 1),
   );
   const allSelected = selectable.length > 0 && selectable.every((user) => selected.has(user.id));
@@ -557,14 +561,21 @@ export function AdminUsers({
                   <th scope="col" className="pl-5 pr-1 py-2 w-10">
                     <input
                       type="checkbox"
-                      aria-label="全选当前搜索结果中的可操作账号"
+                      aria-label="全选当前页中的可操作账号"
                       checked={allSelected}
                       disabled={busy || selectable.length === 0}
                       ref={(node) => {
                         if (node) node.indeterminate = !allSelected && selectable.some((user) => selected.has(user.id));
                       }}
                       onChange={(event) =>
-                        setSelected(event.target.checked ? new Set(selectable.map((user) => user.id)) : new Set())
+                        setSelected((current) => {
+                          const next = new Set(current);
+                          for (const user of selectable) {
+                            if (event.target.checked) next.add(user.id);
+                            else next.delete(user.id);
+                          }
+                          return next;
+                        })
                       }
                     />
                   </th>
@@ -582,7 +593,7 @@ export function AdminUsers({
                     </td>
                   </tr>
                 )}
-                {visibleUsers?.map((u) => {
+                {userPage.items.map((u) => {
                   const self = u.id === selfId;
                   const lastAdmin = u.is_admin && !u.disabled && adminCount <= 1;
                   const isEditing = editing?.id === u.id;
@@ -758,6 +769,7 @@ export function AdminUsers({
             </table>
           </div>
         )}
+        <Pagination {...userPage} disabled={busy} label="用户" />
       </section>
       <RegistrationCard initial={registration} />
       <AnswerAccess initial={answersVisible} />

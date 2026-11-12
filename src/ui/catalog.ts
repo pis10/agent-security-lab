@@ -56,8 +56,8 @@ export function rangeUrl(targetId: string, missionId?: string) {
   return `/range/${targetId}${q}`;
 }
 
-export function observeUrl(targetId: string) {
-  return `/observe/${targetId}`;
+export function observeUrl(targetId: string, scenarioId?: string) {
+  return `/observe/${targetId}${scenarioId ? `?mission=${encodeURIComponent(scenarioId)}` : ""}`;
 }
 
 export function productOf(targetId: string): ProductMeta {

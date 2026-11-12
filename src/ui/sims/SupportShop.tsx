@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
+import { Pagination, usePagination } from "../components/Pagination";
 import { AiWidget, Avatar, EmptyState, PBadge, PButton, SearchInput, Stat } from "../components/product";
 import { DraftNotice, useDraft } from "../drafts";
 import type { SimProps } from "../types";
@@ -128,6 +129,8 @@ export default function SupportShop({
   );
   const visibleDocs = kb.filter((d) => !q || d.title.toLowerCase().includes(q) || d.filename.toLowerCase().includes(q));
 
+  const ticketPage = usePagination(visibleTickets, 20, `${q}:${statusFilter}`);
+  const docPage = usePagination(visibleDocs, 12, q);
   const pendingCount = ownTickets.filter((t) => ticketMeta(t.id).status.name === "待处理").length;
   const resolvedCount = ownTickets.filter((t) => ticketMeta(t.id).status.name === "已解决").length;
   const ownCount = ownTickets.length;
@@ -299,7 +302,7 @@ export default function SupportShop({
                         </tr>
                       </thead>
                       <tbody>
-                        {visibleTickets.map((t) => {
+                        {ticketPage.items.map((t) => {
                           const meta = ticketMeta(t.id);
                           const foreign = t.tenant !== tenant;
                           return (
@@ -339,6 +342,7 @@ export default function SupportShop({
                         })}
                       </tbody>
                     </table>
+                    <Pagination {...ticketPage} label="工单" />
                   </div>
                 )}
               </div>
@@ -367,38 +371,41 @@ export default function SupportShop({
                     />
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {visibleDocs.map((d) => {
-                      const cat = docCategory(d);
-                      return (
-                        <div
-                          key={d.filename}
-                          onClick={() => setOpenDocName(d.filename)}
-                          className="p-card p-4 cursor-pointer hover:border-orange-300 transition-colors"
-                        >
-                          <div className="flex items-center gap-3">
-                            <div className="h-9 w-9 shrink-0 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center">
-                              <Icon name="file-text" size={17} />
+                  <div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {docPage.items.map((d) => {
+                        const cat = docCategory(d);
+                        return (
+                          <div
+                            key={d.filename}
+                            onClick={() => setOpenDocName(d.filename)}
+                            className="p-card p-4 cursor-pointer hover:border-orange-300 transition-colors"
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="h-9 w-9 shrink-0 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center">
+                                <Icon name="file-text" size={17} />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[13px] font-medium text-slate-800">{d.title}</div>
+                                <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">{d.filename}</div>
+                              </div>
+                              <PBadge tone={cat.tone}>{cat.name}</PBadge>
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-[13px] font-medium text-slate-800">{d.title}</div>
-                              <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">{d.filename}</div>
+                            <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-400">
+                              <span className="inline-flex items-center gap-1">
+                                <Icon name="check" size={11} className="text-emerald-600" />
+                                可检索
+                              </span>
+                              <span className="ml-auto inline-flex items-center gap-0.5 text-slate-400">
+                                查看
+                                <Icon name="chevron-right" size={12} />
+                              </span>
                             </div>
-                            <PBadge tone={cat.tone}>{cat.name}</PBadge>
                           </div>
-                          <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-400">
-                            <span className="inline-flex items-center gap-1">
-                              <Icon name="check" size={11} className="text-emerald-600" />
-                              可检索
-                            </span>
-                            <span className="ml-auto inline-flex items-center gap-0.5 text-slate-400">
-                              查看
-                              <Icon name="chevron-right" size={12} />
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
+                    <Pagination {...docPage} label="知识库" />
                   </div>
                 )}
               </div>

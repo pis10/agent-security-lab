@@ -11,13 +11,7 @@ import { HINT_PENALTY, leaderboardCsv, leaderboardRows } from "./scoring.ts";
 import { ChallengeStore } from "./store.ts";
 
 export const createChallenge: ActivityFactory<ChallengeResults> = (id, activities) => {
-  const scores = new ChallengeStore(
-    path.join(activities.directory, "challenge.db"),
-    activities
-      .list()
-      .filter((activity) => activity.type === "challenge")
-      .map((activity) => activity.id),
-  );
+  const scores = new ChallengeStore(path.join(activities.directory, "challenge.db"));
   const points = scores.points(id);
   const eligible = (userId: number) => activities.get(id).phase === "active" && activities.joined(id, userId);
   const hintedOf = (userId: number) =>
@@ -32,6 +26,7 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
     const allScores = scores.scores(id);
     const allHints = scores.hints(id);
     const usersById = new Map(users.map((u) => [u.id, u]));
+    const hintsByUser = Map.groupBy(allHints, (h) => h.user_id);
     const scoresByUser = Map.groupBy(allScores, (s) => s.user_id);
     return {
       activity: activities.get(id),
@@ -40,9 +35,7 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
         const user = usersById.get(p.user_id);
         if (!user) return [];
         const levels = new Map((scoresByUser.get(user.id) ?? []).map((s) => [s.scenario_id, s]));
-        const hinted = new Map(
-          allHints.filter((h) => h.user_id === user.id).map((h) => [h.scenario_id, h.revealed_at]),
-        );
+        const hinted = new Map((hintsByUser.get(user.id) ?? []).map((h) => [h.scenario_id, h.revealed_at]));
         return [
           {
             user_id: user.id,

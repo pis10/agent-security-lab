@@ -39,13 +39,16 @@ export function ObserveBoard({
   const progress = useLiveProgress(initialProgress, meta.activity?.id);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      api
-        .listWorlds()
-        .then(setWorlds)
-        .catch(() => {});
-    }, 5000);
+    const timer = setInterval(
+      () => {
+        if (document.hidden) return;
+        api
+          .listWorlds()
+          .then(setWorlds)
+          .catch(() => {});
+      },
+      15000 + Math.random() * 1000,
+    );
     return () => clearInterval(timer);
   }, [api]);
 

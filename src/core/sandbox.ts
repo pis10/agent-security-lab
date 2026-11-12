@@ -19,7 +19,7 @@ export async function readReportInSandbox(workdir: string, filename: string, sig
     }
   }
   const body = JSON.stringify(parseJob({ filename, files }));
-  const timeout = AbortSignal.timeout(50_000);
+  const timeout = AbortSignal.timeout(360_000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   return new Promise((resolve, reject) => {
     const fail = (message: string) => (requestSignal.aborted ? reject(requestSignal.reason) : resolve(message));

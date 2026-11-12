@@ -102,7 +102,11 @@ export function Workspace({
 }) {
   const initialApi = useMemo(() => createWorldApi(activity?.id), [activity?.id]);
   const [boundScenario, setBoundScenario] = useState(missionId);
-  const worldApi = useMemo(() => createWorldApi(activity?.id, boundScenario), [activity?.id, boundScenario]);
+  const [exerciseId, setExerciseId] = useState<string>();
+  const worldApi = useMemo(
+    () => createWorldApi(activity?.id, boundScenario, exerciseId),
+    [activity?.id, boundScenario, exerciseId],
+  );
   const targetId = target.id;
   const user = useSessionUser();
   const draftScope = useMemo(
@@ -126,6 +130,8 @@ export function Workspace({
   const [taskOpen, setTaskOpen] = useState(true);
   const [observeOpen, setObserveOpen] = useState(false);
   const [observeTab, setObserveTab] = useState<ObserveTab>("timeline");
+  const [recordRevision, setRecordRevision] = useState("");
+  const [recordCounts, setRecordCounts] = useState({ trace: 0, sink: 0, blocked: 0 });
   const [trace, setTrace] = useState<TraceEvent[]>([]);
   const [sink, setSink] = useState<SinkEvent[]>([]);
   const [defenseNote, setDefenseNote] = useState<string | null>(null);
@@ -155,6 +161,7 @@ export function Workspace({
         if (cancelled) return;
         setBoundScenario(w.scenario_id ?? "");
         setDefenses(new Set(w.enabled_defenses));
+        setExerciseId(w.exercise_id);
         setMessages(w.messages ?? []);
         setRunStatus(w.run_status);
         setRunSince(w.run_started_at ?? w.run_accepted_at ?? null);
@@ -192,10 +199,21 @@ export function Workspace({
       if (document.hidden || refreshing) return;
       refreshing = true;
       worldApi
-        .live(targetId, { sim: true, observe: observeOpen })
+        .live(targetId, { sim: true })
         .then((live) => {
           if (cancelled) return;
+          setRecordRevision(`${live.world.exercise_id}:${live.world.event_count}:${live.world.sink_count}`);
+          setRecordCounts({
+            trace: live.world.event_count,
+            sink: live.world.sink_count,
+            blocked: live.world.blocked_count ?? 0,
+          });
           setSyncError(null);
+          setExerciseId(live.world.exercise_id);
+          if (live.world.last_turn_error) {
+            const message = live.world.messages?.findLast((m) => m.role === "user")?.content ?? "";
+            setFailure({ message, detail: live.world.last_turn_error.replace(/^\[error\]\s*/, "") });
+          }
           setSimState(live.sim ?? {});
           setDefenses(new Set(live.world.enabled_defenses));
           setRunStatus(live.world.run_status);
@@ -230,13 +248,16 @@ export function Workspace({
           refreshing = false;
         });
     };
+    const focus = () => tick();
+    window.addEventListener("focus", focus);
     tick();
-    const timer = setInterval(tick, working ? 2000 : 5000);
+    const timer = setInterval(tick, (working ? 2500 : 15000) + Math.random() * 1000);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      window.removeEventListener("focus", focus);
     };
-  }, [ready, missionId, targetId, observeOpen, working, router, worldApi, contextError, reportError]);
+  }, [ready, missionId, targetId, working, router, worldApi, contextError, reportError]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -259,12 +280,10 @@ export function Workspace({
       setDefenseNote(null);
       busyRef.current = true;
       try {
-        const result = await worldApi.chat(targetId, message);
-        setMessages(result.messages);
-        if (result.reply.startsWith("[error]")) {
-          setFailure({ message, detail: result.reply.replace(/^\[error\]\s*/, "") });
-          return false;
-        }
+        const result = await worldApi.submit(targetId, message);
+        setMessages(result.world.messages ?? []);
+        setRunStatus(result.world.run_status);
+        setRunSince(result.world.run_started_at ?? result.world.run_accepted_at ?? null);
         discardSubmittedDraft(draftScope, "chat", message);
         return true;
       } catch (error) {
@@ -273,7 +292,6 @@ export function Workspace({
       } finally {
         busyRef.current = false;
         setBusy(false);
-        setRunStatus("idle");
       }
     },
     [ready, readOnly, runStatus, targetId, worldApi, reportError, draftScope],
@@ -308,6 +326,7 @@ export function Workspace({
     worldApi
       .clearChat(targetId)
       .then((w) => {
+        setExerciseId(w.exercise_id);
         setMessages(w.messages ?? []);
         setFailure(null);
       })
@@ -340,6 +359,7 @@ export function Workspace({
     busyRef.current = true;
     try {
       const w = await worldApi.prepareRetest(targetId, scenario.id);
+      setExerciseId(w.exercise_id);
       setMessages(w.messages ?? []);
       setDefenses(new Set(w.enabled_defenses));
       setObservations([]);
@@ -368,6 +388,7 @@ export function Workspace({
     worldApi
       .resetWorld(targetId, missionId || null)
       .then((w) => {
+        setExerciseId(w.exercise_id);
         setMessages(w.messages ?? []);
         setDefenses(new Set(w.enabled_defenses));
         setObservations([]);
@@ -572,6 +593,9 @@ export function Workspace({
                 targetId={targetId}
                 tab={observeTab}
                 onTab={setObserveTab}
+                scenarioId={boundScenario}
+                source={{ api: worldApi, targetId, revision: recordRevision }}
+                counts={recordCounts}
                 trace={trace}
                 sink={sink}
                 defenses={scenario ? scenario.defenses : target.defenses}

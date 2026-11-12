@@ -26,6 +26,10 @@ export interface ChallengeResults {
 
 /**学员榜单只包含汇总成绩，不下发逐题参与记录。 */
 export interface ChallengeLeaderboard {
+  page?: number;
+  total_rows?: number;
+  my_row?: Omit<LeaderboardRow, "blocked" | "last_score_at"> | null;
+  my_page?: number | null;
   activity: Activity;
   rows: Omit<LeaderboardRow, "blocked" | "last_score_at">[];
   scenario_count: number;

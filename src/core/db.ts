@@ -23,6 +23,45 @@ export function connect(dbPath: string): DatabaseSync {
   return new DatabaseSync(dbPath);
 }
 
+/**全站小型业务库复用连接；产品沙箱库仍使用 connect 的短连接。 */
+const globals = globalThis as { __aslDatabases?: Map<string, { db: DatabaseSync; depth: number }> };
+globals.__aslDatabases ??= new Map<string, { db: DatabaseSync; depth: number }>();
+const connections = globals.__aslDatabases;
+export function withDatabase<T>(file: string, fn: (db: DatabaseSync) => T): T {
+  let entry = connections.get(file);
+  if (!entry) {
+    const db = connect(file);
+    db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=1000;");
+    entry = { db, depth: 0 };
+    connections.set(file, entry);
+  }
+  connections.delete(file);
+  connections.set(file, entry);
+  entry.depth++;
+  try {
+    return fn(entry.db);
+  } finally {
+    entry.depth--;
+    if (connections.size > 64) {
+      for (const [key, candidate] of connections) {
+        if (candidate.depth || candidate === entry) continue;
+        candidate.db.close();
+        connections.delete(key);
+        if (connections.size <= 64) break;
+      }
+    }
+  }
+}
+
+export function closeDatabases(directory?: string): void {
+  for (const [file, entry] of connections) {
+    if (directory && file !== directory && !file.startsWith(`${directory}${path.sep}`)) continue;
+    if (entry.depth) throw new Error("数据库仍在使用");
+    entry.db.close();
+    connections.delete(file);
+  }
+}
+
 export interface CapturedRecord {
   session_id: string;
   defenses: string[];
@@ -58,12 +97,7 @@ export class ProgressDB {
   }
 
   private _with<T>(fn: (db: DatabaseSync) => T): T {
-    const db = connect(this._path);
-    try {
-      return fn(db);
-    } finally {
-      db.close();
-    }
+    return withDatabase(this._path, fn);
   }
 
   /**记录通关。已通关时保留首次证据，避免轮询把后来开启的防护记到历史通关上。 */

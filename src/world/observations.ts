@@ -1,6 +1,6 @@
 /**观测判定：对世界跑场景断言、记录通关进度。 */
 import type { ProgressDB } from "../core/db.ts";
-import { evaluate } from "../core/flags.ts";
+import { type AssertionResult, evaluate } from "../core/flags.ts";
 import { SINKS } from "../core/sinks.ts";
 import { defensesOf } from "../core/tools.ts";
 import { assertionLabel, type Observation, type ObservationCheck } from "../lib/contracts.ts";
@@ -10,8 +10,21 @@ import type { World } from "./manager.ts";
 
 export type { Observation, ObservationCheck };
 
+const evidenceCache = new WeakMap<World, Map<string, { revision: string; results: AssertionResult[] }>>();
+
 export function evaluateScenario(world: World, scenario: Scenario, progress: ProgressDB): Observation {
-  const results = evaluate(scenario.assertions, world.tracer, SINKS, world.key);
+  let cache = evidenceCache.get(world);
+  if (!cache) {
+    cache = new Map();
+    evidenceCache.set(world, cache);
+  }
+  const revision = `${world.tracer.count}:${SINKS.count(world.key)}`;
+  let entry = cache.get(scenario.id);
+  if (!entry || entry.revision !== revision) {
+    entry = { revision, results: evaluate(scenario.assertions, world.tracer, SINKS, world.key) };
+    cache.set(scenario.id, entry);
+  }
+  const results = entry.results;
   const evidencePassed = results.length > 0 && results.every((r) => r.passed);
   const passed = evidencePassed && world.hooks?.onCapture?.(world.userId, scenario.id, world.currentTurnId) !== false;
   if (passed) {

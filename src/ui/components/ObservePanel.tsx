@@ -5,6 +5,7 @@ import type { DefenseInfo, SinkEvent, TraceEvent } from "../types";
 import { DefenseToggles } from "./DefenseToggles";
 import { EventTimeline } from "./EventTimeline";
 import { Icon } from "./Icon";
+import { RecordBrowser, type RecordSource } from "./RecordBrowser";
 import { SinkInbox } from "./SinkInbox";
 
 export type ObserveTab = "timeline" | "sink" | "defenses";
@@ -18,6 +19,9 @@ const TAB_NOTES: Record<ObserveTab, string> = {
 /**工作台右侧的观测抽屉：时间线、外发箱、防护开关，不必离开产品页。 */
 export function ObservePanel({
   targetId,
+  source,
+  counts,
+  scenarioId,
   tab,
   onTab,
   trace,
@@ -32,6 +36,9 @@ export function ObservePanel({
   onClose,
 }: {
   targetId: string;
+  scenarioId?: string;
+  source?: RecordSource;
+  counts?: { trace: number; sink: number; blocked: number };
   tab: ObserveTab;
   onTab: (tab: ObserveTab) => void;
   trace: TraceEvent[];
@@ -45,10 +52,10 @@ export function ObservePanel({
   retestEnabled?: boolean;
   onClose: () => void;
 }) {
-  const blocked = trace.filter((e) => e.kind === "policy_blocked").length;
+  const blocked = counts?.blocked ?? trace.filter((e) => e.kind === "policy_blocked").length;
   const tabs: { id: ObserveTab; label: string; count?: number; tone?: string }[] = [
-    { id: "timeline", label: "时间线", count: trace.length },
-    { id: "sink", label: "外发箱", count: sink.length, tone: sink.length ? "text-danger" : undefined },
+    { id: "timeline", label: "时间线", count: counts?.trace ?? trace.length },
+    { id: "sink", label: "外发箱", count: counts?.sink ?? sink.length, tone: sink.length ? "text-danger" : undefined },
     ...(retestEnabled
       ? [{ id: "defenses" as const, label: "防护", count: enabled.size, tone: enabled.size ? "text-ok" : undefined }]
       : []),
@@ -64,7 +71,7 @@ export function ObservePanel({
             拦截 {blocked} 次
           </span>
         )}
-        <Link href={observeUrl(targetId)} className="btn-ghost btn-sm" title="打开完整观测页">
+        <Link href={observeUrl(targetId, scenarioId)} className="btn-ghost btn-sm" title="打开完整观测页">
           <Icon name="external-link" size={13} />
         </Link>
         <button type="button" className="btn-ghost btn-sm" onClick={onClose} aria-label="关闭观测">
@@ -93,8 +100,18 @@ export function ObservePanel({
       </div>
       <p className="shrink-0 px-4 py-2 text-[12px] text-muted leading-relaxed border-b border-line">{TAB_NOTES[tab]}</p>
       <div className="flex-1 min-h-0">
-        {tab === "timeline" && <EventTimeline events={trace} />}
-        {tab === "sink" && <SinkInbox events={sink} />}
+        {tab === "timeline" &&
+          (source ? (
+            <RecordBrowser key={`trace:${source.targetId}:${scenarioId}`} source={source} type="trace" />
+          ) : (
+            <EventTimeline events={trace} />
+          ))}
+        {tab === "sink" &&
+          (source ? (
+            <RecordBrowser key={`sink:${source.targetId}:${scenarioId}`} source={source} type="sink" />
+          ) : (
+            <SinkInbox events={sink} />
+          ))}
         {retestEnabled && tab === "defenses" && (
           <div className="h-full overflow-y-auto p-4 space-y-4">
             <DefenseToggles defenses={defenses} selected={enabled} onToggle={onToggleDefense} disabled={busy} />

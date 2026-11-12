@@ -6,10 +6,13 @@ import path from "node:path";
 import { Docker, stdoutOf, WORKER_LABEL, workerConfig } from "./docker.ts";
 import { DEFAULT_SOCKET, MAX_REQUEST_BYTES, maxJobsOf, parseJob, type SandboxJob } from "./protocol.ts";
 
+import { JobQueue } from "./queue.ts";
+
 const docker = new Docker();
 const imageName = process.env.ASL_SANDBOX_IMAGE;
 if (!imageName) throw new Error("ASL_SANDBOX_IMAGE is required");
 const maxJobs = maxJobsOf(process.env.ASL_SANDBOX_MAX_JOBS);
+const queue = new JobQueue(maxJobs, 500);
 const image = (await docker.json("GET", `/images/${encodeURIComponent(imageName)}/json`)).Id as string;
 const owner = process.env.ASL_SANDBOX_OWNER ?? "agent-security-lab";
 const socket = process.env.ASL_SANDBOX_SOCKET ?? DEFAULT_SOCKET;
@@ -65,7 +68,7 @@ const server = createServer(async (req, res) => {
   };
   if (req.method === "GET" && req.url === "/health") return respond(available ? 200 : 503, { ready: available });
   if (req.method !== "POST" || req.url !== "/execute") return respond(404, { error: "Not found" });
-  if (!available || active.size >= maxJobs) return respond(503, { error: "Sandbox busy or unavailable" });
+  if (!available) return respond(503, { error: "Sandbox busy or unavailable" });
   let job: SandboxJob;
   try {
     const chunks: Buffer[] = [];
@@ -84,16 +87,22 @@ const server = createServer(async (req, res) => {
     return;
   }
   // 读取请求体期间可能已有其他请求占位，所以执行前再次检查。
-  if (!available || active.size >= maxJobs) return respond(503, { error: "Sandbox busy or unavailable" });
+  if (!available) return respond(503, { error: "Sandbox busy or unavailable" });
+  let release: (() => void) | undefined;
+  const waiting = AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]);
   try {
+    release = await queue.acquire(waiting);
+    if (!available) throw new Error("Sandbox unavailable");
     respond(200, { output: await execute(job, controller.signal) });
   } catch {
     respond(502, { error: "Sandbox execution failed" });
+  } finally {
+    release?.();
   }
 });
 server.requestTimeout = 3000;
 server.headersTimeout = 3000;
-server.maxConnections = maxJobs + 8;
+server.maxConnections = maxJobs + 532;
 mkdirSync(path.dirname(socket), { recursive: true, mode: 0o755 });
 rmSync(socket, { force: true });
 server.listen(socket, () => {
@@ -103,6 +112,7 @@ server.listen(socket, () => {
 
 async function shutdown() {
   available = false;
+  queue.close();
   server.close();
   await Promise.allSettled([...active].map((name) => docker.remove(name)));
   rmSync(socket, { force: true });

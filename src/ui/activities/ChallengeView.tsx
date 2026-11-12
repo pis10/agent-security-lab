@@ -8,12 +8,18 @@ import { rangeUrl } from "../catalog";
 import { ExperimentBadge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
+import { Pagination, usePagination } from "../components/Pagination";
 import type { Activity, Scenario } from "../types";
 import { LeaderboardTable } from "./LeaderboardTable";
 export function ChallengeView({ activity, scenarios }: { activity: Activity; scenarios: Scenario[] }) {
   const [tab, setTab] = useState("levels");
   const [data, setData] = useState<ChallengeResults | null>(null);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const participants = (data?.participants ?? []).filter((p) =>
+    p.username.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const participantPage = usePagination(participants, 20, `${activity.id}:${search}`);
   useEffect(() => {
     if (tab === "levels") return;
     let cancelled = false;
@@ -98,6 +104,13 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
       ) : tab === "progress" ? (
         <>
           <p className="text-[14px] text-ink-2 mb-4">{data.participants.length} 个账号有作答记录（含材料编辑）</p>
+          <input
+            className="field mb-3 max-w-xs"
+            aria-label="搜索参与账号"
+            placeholder="搜索用户名"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
           <div className="card overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead className="bg-sunken/60">
@@ -114,7 +127,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                 </tr>
               </thead>
               <tbody>
-                {data.participants.map((p) => (
+                {participantPage.items.map((p) => (
                   <tr key={p.user_id} className="border-t border-line">
                     <th className="px-5 py-4 font-mono font-medium" scope="row">
                       {p.username}
@@ -138,16 +151,17 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
                     ))}
                   </tr>
                 ))}
-                {!data.participants.length && (
+                {!participants.length && (
                   <tr>
                     <td colSpan={scenarios.length + 1} className="text-center text-muted py-12">
-                      还没有人参加
+                      {search ? "没有匹配的账号" : "还没有人参加"}
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
+          <Pagination {...participantPage} label="参与进度" />
         </>
       ) : (
         <>

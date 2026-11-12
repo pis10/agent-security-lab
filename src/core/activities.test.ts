@@ -248,7 +248,7 @@ test("截止前受理的请求有两分钟完成窗口；未知、跨账号和�
   );
 });
 
-test("初始化任意场次一次补齐所有已有活动分值，不改历史通关记录", (t) => {
+test("初始化当前场次冻结分值，不改本场通关记录", (t) => {
   const { activities, input, dir } = setup(t);
   const a = activities.create(input);
   const b = activities.create({ ...input, title: "第二期", starts_at: input.ends_at, ends_at: input.ends_at + 100 });
@@ -256,6 +256,7 @@ test("初始化任意场次一次补齐所有已有活动分值，不改历史�
   scores.recordCapture(b.id, 1, "ticket-idor");
   const capturedAt = scores.scoresOf(b.id, 1)["ticket-idor"].captured_at;
   createChallenge(a.id, activities);
+  createChallenge(b.id, activities);
   assert.equal(scores.points(b.id, { "ticket-idor": 999 })["ticket-idor"], 10);
   assert.equal(scores.scoresOf(b.id, 1)["ticket-idor"].captured_at, capturedAt);
 });

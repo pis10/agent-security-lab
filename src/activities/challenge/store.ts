@@ -1,11 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import { connect } from "../../core/db.ts";
+import { withDatabase } from "../../core/db.ts";
 import { type ContestHint, type ContestScore, LEVEL_POINTS, type TurnTiming } from "./scoring.ts";
 
 /**此活动类型自己的成绩存储。活动之间按 id 隔离，重置场景不清成绩。 */
 export class ChallengeStore {
   private file: string;
-  constructor(file: string, existingContestIds: number[] = []) {
+  constructor(file: string) {
     this.file = file;
     this._with((db) => {
       db.exec(`
@@ -26,24 +26,16 @@ export class ChallengeStore {
     accepted_at REAL NOT NULL, deadline REAL NOT NULL, started_at REAL, finished_at REAL,
     infrastructure_failure INTEGER NOT NULL DEFAULT 0
    );
+   CREATE INDEX IF NOT EXISTS contest_turns_activity_user ON contest_turns(contest_id,user_id);
    CREATE TABLE IF NOT EXISTS contest_hints (
     contest_id INTEGER NOT NULL, user_id INTEGER NOT NULL, scenario_id TEXT NOT NULL, revealed_at REAL NOT NULL,
     PRIMARY KEY (contest_id,user_id,scenario_id)
    );
   `);
-      // 部署后首次初始化统一补齐已有场次；以后改分也不会重算未访问的历史场次。
-      const insert = db.prepare("INSERT OR IGNORE INTO contest_rules (contest_id, points_json) VALUES (?, ?)");
-      const points = JSON.stringify(LEVEL_POINTS);
-      for (const id of existingContestIds) insert.run(id, points);
     });
   }
   private _with<T>(fn: (db: DatabaseSync) => T): T {
-    const db = connect(this.file);
-    try {
-      return fn(db);
-    } finally {
-      db.close();
-    }
+    return withDatabase(this.file, fn);
   }
   deleteUser(userId: number) {
     this._with((db) => {

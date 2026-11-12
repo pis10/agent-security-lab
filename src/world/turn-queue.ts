@@ -7,8 +7,10 @@ export class TurnQueue {
   private users = new Set<number>();
   private closed = false;
   private limit: number;
-  constructor(limit: number) {
+  private maxPending: number;
+  constructor(limit: number, maxPending = 500) {
     this.limit = limit;
+    this.maxPending = maxPending;
   }
 
   /**同一账号不能用多个产品并行占位，也不能重叠扣除排队/失败时间。 */
@@ -25,7 +27,7 @@ export class TurnQueue {
       this.active++;
       return Promise.resolve(this.release);
     }
-    if (this.pending.length >= 100) return Promise.reject(new ConflictError("排队人数已满，请稍后重试"));
+    if (this.pending.length >= this.maxPending) return Promise.reject(new ConflictError("排队人数已满，请稍后重试"));
     return new Promise((resolve, reject) => {
       const abort = () => {
         const index = this.pending.indexOf(entry);

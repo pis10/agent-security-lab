@@ -17,7 +17,7 @@ RUN pnpm build && pnpm prune --prod
 # ---- sandbox：调度器与执行容器共用，不包含应用、关卡答案或种子数据 ----
 FROM node:24-slim AS sandbox
 WORKDIR /app
-COPY src/sandbox/broker.ts src/sandbox/docker.ts src/sandbox/protocol.ts src/sandbox/worker.ts ./src/sandbox/
+COPY src/sandbox/broker.ts src/sandbox/docker.ts src/sandbox/protocol.ts src/sandbox/worker.ts src/sandbox/queue.ts ./src/sandbox/
 USER node
 CMD ["node", "src/sandbox/broker.ts"]
 

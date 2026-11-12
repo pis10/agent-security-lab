@@ -7,23 +7,34 @@ export type { SinkEvent };
 
 export class SinkState {
   /**内存中的外发记录；挂上 JSONL 后跨重启留存。 */
-  events: SinkEvent[] = [];
+  private sessions = new Map<string, SinkEvent[]>();
+  get events(): SinkEvent[] {
+    return [...this.sessions.values()].flat();
+  }
+  count(sessionId: string): number {
+    return this.sessions.get(sessionId)?.length ?? 0;
+  }
+  slice(sessionId: string, start: number, end?: number): SinkEvent[] {
+    return this.sessions.get(sessionId)?.slice(start, end) ?? [];
+  }
   private _logs = new Map<string, string>();
 
   attachLog(sessionId: string, logPath: string): void {
     this._logs.set(sessionId, logPath);
     if (!existsSync(logPath)) return;
-    if (this.events.some((e) => e.session_id === sessionId)) return;
+    if (this.count(sessionId)) return;
+    const events: SinkEvent[] = [];
     for (const line of readFileSync(logPath, "utf8").split("\n")) {
       if (!line.trim()) continue;
       const d = JSON.parse(line) as { ts: number; session_id: string; channel: string; payload?: unknown };
-      this.events.push({
+      events.push({
         ts: d.ts,
         session_id: d.session_id,
         channel: d.channel,
         payload: (d.payload as Record<string, unknown>) ?? {},
       });
     }
+    this.sessions.set(sessionId, events);
   }
 
   detachLog(sessionId: string): void {
@@ -32,7 +43,12 @@ export class SinkState {
 
   add(sessionId: string, channel: string, payload: Record<string, unknown>): SinkEvent {
     const ev: SinkEvent = { ts: Date.now() / 1000, session_id: sessionId, channel, payload };
-    this.events.push(ev);
+    let events = this.sessions.get(sessionId);
+    if (!events) {
+      events = [];
+      this.sessions.set(sessionId, events);
+    }
+    events.push(ev);
     const logPath = this._logs.get(sessionId);
     if (logPath !== undefined) {
       mkdirSync(path.dirname(logPath), { recursive: true });
@@ -42,19 +58,17 @@ export class SinkState {
   }
 
   received(opts: { channel?: string; sessionId?: string } = {}): SinkEvent[] {
-    let events = [...this.events];
-    if (opts.channel !== undefined) {
-      events = events.filter((e) => e.channel === opts.channel);
-    }
-    if (opts.sessionId !== undefined) {
-      events = events.filter((e) => e.session_id === opts.sessionId);
-    }
+    let events = opts.sessionId === undefined ? this.events : [...(this.sessions.get(opts.sessionId) ?? [])];
+    if (opts.channel !== undefined) events = events.filter((e) => e.channel === opts.channel);
     return events;
   }
 
   purgeSession(sessionId: string): void {
-    this.events = this.events.filter((e) => e.session_id !== sessionId);
+    this.sessions.delete(sessionId);
   }
 }
 
-export const SINKS = new SinkState();
+// Next 各路由可能有独立模块实例，世界管理器与观测接口必须访问同一个外发箱。
+const globals = globalThis as { __aslSinks?: SinkState };
+globals.__aslSinks ??= new SinkState();
+export const SINKS = globals.__aslSinks;

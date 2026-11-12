@@ -589,7 +589,8 @@ test("损坏元数据不会在浏览和切关时误删，显式重置能恢复�
   await m.evictIdle(Date.now() + 1_000_000);
   writeFileSync(path.join(dir, "meta.json"), "invalid json");
   assert.throws(() => m.list(145), SyntaxError);
-  await assert.rejects(m.ensure(145, "devops_assistant", "ssrf-cloud-metadata"), SyntaxError);
+  await assert.rejects(m.ensure(145, "devops_assistant", "cmd-injection"), SyntaxError);
+  assert.equal((await m.ensure(145, "devops_assistant", "ssrf-cloud-metadata")).scenarioId, "ssrf-cloud-metadata");
   assert.equal(readFileSync(report, "utf8"), "保留当前世界的数据");
 
   const reset = await m.reset(145, "devops_assistant", "cmd-injection");
@@ -871,7 +872,7 @@ test("排队未开始的请求不计入演练，拒绝重复并发请求也不�
   let exercises = 0;
   const dir = mkdtempSync(path.join(root, "asl-statistics-queue-"));
   const m = new WorldManager(
-    { ...loadConfig(), turnTimeoutMs: 40 },
+    { ...loadConfig(), turnTimeoutMs: 40, queueTimeoutMs: 40 },
     {
       queue,
       usersDir: path.join(dir, "users"),
@@ -1045,7 +1046,7 @@ test("没有通关资格的落盘防护不会从摘要、恢复或切换课程�
   assert.deepEqual(m.snapshot(next).enabled_defenses, []);
 });
 
-test("实验切换保存聊天、业务文件和轨迹；旧标签页不能读取或修改新现场", async (t) => {
+test("同一产品的实验并存，独立读写、重置与恢复互不影响", async (t) => {
   const m = isolatedManager();
   t.after(() => m.shutdown());
   const cmd = await m.ensure(920, "devops_assistant", "cmd-injection");
@@ -1058,13 +1059,16 @@ test("实验切换保存聊天、业务文件和轨迹；旧标签页不能读�
   const ssrf = await m.ensure(920, "devops_assistant", "ssrf-cloud-metadata");
   assert.equal(ssrf.messages.length, 0);
   assert.equal(ssrf.tracer.events.length, 0);
-  assert.doesNotMatch(readFileSync(report, "utf8"), /命令实验现场/);
-  await assert.rejects(m.current(920, ssrf.targetId, "cmd-injection"), WorldContextChangedError);
-  await assert.rejects(m.chat(920, ssrf.targetId, "旧页发送", "cmd-injection"), WorldContextChangedError);
-  await assert.rejects(m.clearChat(920, ssrf.targetId, "cmd-injection"), WorldContextChangedError);
-  await assert.rejects(m.reset(920, ssrf.targetId, "cmd-injection", "cmd-injection"), WorldContextChangedError);
-  await assert.rejects(m.setDefenses(920, ssrf.targetId, [], "cmd-injection"), WorldContextChangedError);
-  await assert.rejects(m.act(920, ssrf.targetId, "unknown", {}, "cmd-injection"), WorldContextChangedError);
+  assert.match(readFileSync(report, "utf8"), /命令实验现场/);
+  assert.doesNotMatch(
+    readFileSync(path.join(ssrf.ctx.state.world_dir as string, "workdir", "report.txt"), "utf8"),
+    /命令实验现场/,
+  );
+  assert.equal(await m.current(920, ssrf.targetId, "cmd-injection"), cmd);
+  await m.clearChat(920, cmd.targetId, "cmd-injection");
+  assert.equal(await m.current(920, ssrf.targetId, "ssrf-cloud-metadata"), ssrf);
+  assert.notEqual(cmd.key, ssrf.key);
+  appendAssistantNote(cmd.agent, "命令实验草稿回复");
   assert.equal(ssrf.busy, false);
   ssrf.tracer.record("note", { text: "SSRF现场" });
   await m.evictIdle(Date.now() + 1_000_000);
@@ -1079,6 +1083,22 @@ test("实验切换保存聊天、业务文件和轨迹；旧标签页不能读�
   const explore = await m.ensure(920, restored.targetId, null);
   assert.equal(explore.scenarioId, null);
   assert.equal(explore.tracer.events.length, 0);
+});
+
+test("重置一个实验后，重启仍保留另一个页面最后选择的实验", async (t) => {
+  const dir = mkdtempSync(path.join(root, "asl-selection-"));
+  const options = { usersDir: path.join(dir, "users"), progress: new ProgressDB(path.join(dir, "progress.db")) };
+  const first = new WorldManager(loadConfig(), options);
+  t.after(() => first.shutdown());
+  await first.ensure(1, "devops_assistant", "cmd-injection");
+  const second = await first.ensure(1, "devops_assistant", "ssrf-cloud-metadata");
+  await first.reset(1, "devops_assistant", "cmd-injection", "cmd-injection");
+  await first.shutdown();
+  const restarted = new WorldManager(loadConfig(), options);
+  t.after(() => restarted.shutdown());
+  const selected = await restarted.current(1, "devops_assistant");
+  assert.equal(selected.scenarioId, "ssrf-cloud-metadata");
+  assert.equal(selected.exerciseId, second.exerciseId);
 });
 
 test("同账号跨产品和活动仅一轮，排队阶段也占用账号名额", async (t) => {
@@ -1271,4 +1291,28 @@ test("超出结算窗口的工具证据不写学员通关；已获分实验在�
   const viewer = { id: 980, isAdmin: false, answersVisible: false };
   assert.equal(module.scenarios([scenario], viewer, m.progress)[0].completed, true);
   assert.equal(module.results([{ id: 980, username: "learner" }]).rows[0].score, 10);
+});
+
+test("重置后的旧页面不能写入新现场；异步受理返回后任务继续且释放账号名额", async (t) => {
+  const m = isolatedManager();
+  t.after(() => m.shutdown());
+  const old = await m.ensure(991, "devops_assistant", "cmd-injection");
+  const next = await m.reset(991, old.targetId, old.scenarioId, old.scenarioId, old.exerciseId);
+  await assert.rejects(m.clearChat(991, next.targetId, next.scenarioId, old.exerciseId), WorldContextChangedError);
+  assert.equal((await m.current(991, next.targetId, next.scenarioId)).exerciseId, next.exerciseId);
+  const started = gate(),
+    finish = gate();
+  t.mock.method(next.agent, "prompt", async () => {
+    started.release();
+    await finish.promise;
+  });
+  const accepted = await m.submit(991, next.targetId, "test", next.scenarioId, true, next.exerciseId);
+  assert.notEqual(accepted.run_status, "idle");
+  await started.promise;
+  const other = await m.ensure(991, next.targetId, "ssrf-cloud-metadata");
+  assert.equal(other.runStatus, "idle");
+  assert.equal(await m.current(991, next.targetId, "cmd-injection"), next);
+  finish.release();
+  while (next.busy) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(next.runStatus, "idle");
 });

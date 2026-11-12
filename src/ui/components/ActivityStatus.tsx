@@ -36,7 +36,7 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
       }
     };
     void check();
-    const timer = setInterval(check, 10000);
+    const timer = setInterval(check, 30000 + Math.random() * 3000);
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {

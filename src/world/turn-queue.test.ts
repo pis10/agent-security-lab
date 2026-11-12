@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TurnQueue } from "./turn-queue.ts";
 
-test("150人同时提交：60运行、90等待，FIFO交接并完整释放", async () => {
+test("500人同时提交：60运行、440等待，FIFO交接并完整释放", async () => {
   const queue = new TurnQueue(60);
   let active = 0;
   let peak = 0;
   const started: number[] = [];
   const finish: (() => void)[] = [];
-  const jobs = Array.from({ length: 150 }, async (_, id) => {
+  const jobs = Array.from({ length: 500 }, async (_, id) => {
     const releaseUser = queue.claim(id + 1);
     const release = await queue.acquire();
     active++;
@@ -22,7 +22,7 @@ test("150人同时提交：60运行、90等待，FIFO交接并完整释放", asy
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(active, 60);
   assert.equal(started.length, 60);
-  while (started.length < 150 || active > 0) {
+  while (started.length < 500 || active > 0) {
     for (const done of finish.splice(0)) done();
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
@@ -30,7 +30,7 @@ test("150人同时提交：60运行、90等待，FIFO交接并完整释放", asy
   assert.equal(peak, 60);
   assert.deepEqual(
     started,
-    Array.from({ length: 150 }, (_, i) => i),
+    Array.from({ length: 500 }, (_, i) => i),
   );
   const releaseUser = queue.claim(1);
   const release = await queue.acquire();

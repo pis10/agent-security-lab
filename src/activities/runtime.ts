@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
-import { ProgressDB } from "../core/db.ts";
+import { closeDatabases, ProgressDB } from "../core/db.ts";
 import { ActivityChangedError, BadRequestError } from "../core/errors.ts";
 import type { Activity } from "../lib/contracts.ts";
 import { getWorldManager, type WorldManager } from "../world/manager.ts";
@@ -69,6 +69,7 @@ export async function deleteActivity(id: number): Promise<void> {
     runtime.module.deleteActivity();
   });
   runtimeCache().delete(id);
+  closeDatabases(path.join(activities.directory, String(id)));
   rmSync(path.join(activities.directory, String(id)), { recursive: true, force: true });
 }
 export async function deleteAccountEverywhere(userId: number, removeAccount: () => void) {

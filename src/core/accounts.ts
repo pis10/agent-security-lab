@@ -7,7 +7,7 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { MIN_PASSWORD_LENGTH } from "../lib/contracts.ts";
-import { connect, RUNTIME_DIR } from "./db.ts";
+import { RUNTIME_DIR, withDatabase } from "./db.ts";
 import { AuthError, NotFoundError } from "./errors.ts";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, keylen: number, opts: object) => Promise<Buffer>;
@@ -180,12 +180,7 @@ export class AccountsDB {
   }
 
   private _with<T>(fn: (db: DatabaseSync) => T): T {
-    const db = connect(this._path);
-    try {
-      return fn(db);
-    } finally {
-      db.close();
-    }
+    return withDatabase(this._path, fn);
   }
 
   private _row(where: string, value: string | number): UserRow | undefined {

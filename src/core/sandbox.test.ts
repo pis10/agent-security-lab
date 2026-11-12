@@ -61,11 +61,12 @@ test("沙箱协议拒绝扩展 Docker 字段、非法文件路径与超量文件
   assert.throws(() => parseJob({ filename: "x", files: { big: "x".repeat(40_000) } }), /too large/);
 });
 
-test("执行容器并发默认与对话并发默认值一致，非法配置拒绝启动", () => {
+test("执行容器配额独立于对话并发，非法配置拒绝启动", () => {
   resetConfigCache();
   const defaults = loadConfig({});
   resetConfigCache();
-  assert.equal(maxJobsOf(undefined), defaults.maxConcurrentTurns);
+  assert.equal(maxJobsOf(undefined), 8);
+  assert.equal(defaults.maxConcurrentTurns, 500);
   assert.equal(maxJobsOf("8"), 8);
   for (const raw of ["0", "-1", "2.5", "abc", ""]) assert.throws(() => maxJobsOf(raw), /positive integer/, raw);
 });

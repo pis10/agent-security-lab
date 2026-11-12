@@ -105,6 +105,7 @@ export interface ChatMessage {
 }
 
 export interface WorldInfo {
+  exercise_id?: string;
   run_status: "idle" | "queued" | "running";
   run_accepted_at?: number | null;
   run_started_at?: number | null;
@@ -114,6 +115,8 @@ export interface WorldInfo {
   created: number;
   enabled_defenses: string[];
   event_count: number;
+  blocked_count?: number;
+  tool_count?: number;
   sink_count: number;
   messages?: ChatMessage[];
 }
@@ -135,6 +138,7 @@ export interface Observation {
 
 /**页面轮询的合并响应。 */
 export interface WorldLive {
+  revision?: string;
   world: WorldInfo;
   observations: Observation[];
   sim?: Record<string, unknown>;
@@ -199,9 +203,6 @@ export interface ActivityInput {
 export interface ActivityStatistics {
   participant_count: number;
   exercise_count: number;
-  tracking_started_at: number;
-  /**旧版活动升级后开始采集，无法还原此前已被重置清除的演练。 */
-  partial: boolean;
 }
 
 /**新密码最短长度，前后端共用。 */

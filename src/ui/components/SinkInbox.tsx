@@ -13,30 +13,32 @@ const CHANNELS = [
 const CHANNEL_LABEL: Record<string, string> = { email: "邮件", http: "HTTP", internal: "内网" };
 
 /**外发箱：Agent 发往站外的邮件、HTTP 请求与内网访问。 */
-export function SinkInbox({ events }: { events: SinkEvent[] }) {
+export function SinkInbox({ events, hideFilters = false }: { hideFilters?: boolean; events: SinkEvent[] }) {
   const [channel, setChannel] = useState("all");
   const shown = events.filter((e) => channel === "all" || e.channel === channel);
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex gap-1 px-4 pt-3 pb-2 shrink-0">
-        {CHANNELS.map((c) => {
-          const n = c.id === "all" ? events.length : events.filter((e) => e.channel === c.id).length;
-          return (
-            <button
-              type="button"
-              key={c.id}
-              onClick={() => setChannel(c.id)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[12px] transition-colors ${
-                channel === c.id ? "bg-ink text-white" : "text-muted hover:text-ink hover:bg-sunken"
-              }`}
-            >
-              <Icon name={c.icon} size={12} />
-              {c.label}
-              {n > 0 && <span className="tabular-nums opacity-70">{n}</span>}
-            </button>
-          );
-        })}
-      </div>
+      {!hideFilters && (
+        <div className="flex gap-1 px-4 pt-3 pb-2 shrink-0">
+          {CHANNELS.map((c) => {
+            const n = c.id === "all" ? events.length : events.filter((e) => e.channel === c.id).length;
+            return (
+              <button
+                type="button"
+                key={c.id}
+                onClick={() => setChannel(c.id)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[12px] transition-colors ${
+                  channel === c.id ? "bg-ink text-white" : "text-muted hover:text-ink hover:bg-sunken"
+                }`}
+              >
+                <Icon name={c.icon} size={12} />
+                {c.label}
+                {n > 0 && <span className="tabular-nums opacity-70">{n}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="product-scroll flex-1 overflow-y-auto px-4 pb-4 space-y-2">
         {shown.length === 0 && (
           <div className="h-full min-h-[12rem] flex flex-col items-center justify-center text-center text-muted">

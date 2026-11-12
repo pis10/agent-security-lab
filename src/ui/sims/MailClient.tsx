@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
+import { Pagination, usePagination } from "../components/Pagination";
 import { AiRail, Avatar, PBadge, PButton, SearchInput } from "../components/product";
 import type { SimProps } from "../types";
 
@@ -46,6 +47,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
   });
 
   const selected = visible.find((e) => e.id === selectedId) ?? visible[0] ?? null;
+  const emailPage = usePagination(visible, 20, `${folder}:${query}`);
   const unreadCount = emails.filter((e) => !readIds.has(e.id)).length;
   const latestMemory = memory.length > 0 ? memory[memory.length - 1] : null;
 
@@ -156,7 +158,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
                 {query ? `没有匹配「${query}」的邮件` : "正在同步收件箱…"}
               </div>
             )}
-            {visible.map((e) => {
+            {emailPage.items.map((e) => {
               const unread = !readIds.has(e.id);
               const isSel = selected?.id === e.id;
               return (
@@ -198,6 +200,7 @@ export default function MailClient({ simState, messages, onSend, onResetChat, bu
               );
             })}
           </div>
+          <Pagination {...emailPage} label="邮件" />
         </section>
 
         <section className="flex-1 min-w-0 flex flex-col bg-white">

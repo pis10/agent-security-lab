@@ -1,7 +1,8 @@
-/**持久产品世界：每个账号每个靶标一个目录 data/runtime/users/<user_id>/worlds/<target_id>/，磁盘为准。 */
+/**持久实验现场：data/runtime/users/<user_id>/worlds/<target_id>/<scenario_id>/，磁盘为准。 */
 
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
 import { getActivityStore } from "../activities/store.ts";
@@ -58,6 +59,7 @@ export interface World {
   created: number;
   /**每次完整重置生成新 id；清空聊天、切关与重启均保留。 */
   exerciseId: string;
+  revision: number;
   /**聊天框内容，从 agent 回放历史投影。 */
   messages: ChatMessage[];
   /**正在跑一轮对话。 */
@@ -75,18 +77,18 @@ interface WorldMeta {
   defenses: string[];
   scenario_id: string | null;
   last_turn_error?: string | null;
-  exercise_id?: string;
+  exercise_id: string;
 }
 
 export class WorldContextChangedError extends ConflictError {
   readonly code = "world_context_changed";
   constructor() {
-    super("该产品已在另一个页面切换实验。当前草稿已保留，请重新进入本实验后继续。");
+    super("实验现场已更新，当前草稿已保留。请重新加载后继续。");
   }
 }
 
-export function worldKey(userId: number, targetId: string): string {
-  return `u${userId}:${targetId}`;
+export function worldKey(userId: number, targetId: string, scenarioId: string | null = null): string {
+  return `u${userId}:${targetId}${scenarioId ? `:${scenarioId}` : ""}`;
 }
 
 function metaPath(root: string): string {
@@ -156,13 +158,14 @@ export class WorldManager {
   private _sweep: ReturnType<typeof setInterval>;
   private _turns = new Map<string, Promise<string>>();
   private _closing = false;
+  private _selections = new Map<string, string | null>();
 
   constructor(config: Config, opts: WorldManagerOptions = {}) {
     this._config = config;
     this._options = opts;
     this._usersDir = opts.usersDir ?? USERS_DIR;
     this.progress = opts.progress ?? getProgressDb();
-    this._queue = opts.queue ?? new TurnQueue(config.maxConcurrentTurns);
+    this._queue = opts.queue ?? new TurnQueue(config.maxConcurrentTurns, config.maxQueuedTurns);
     this._sweep = setInterval(
       () => {
         void this.evictIdle().catch((err) => console.error("world eviction failed", err));
@@ -172,8 +175,33 @@ export class WorldManager {
     this._sweep.unref();
   }
 
-  private _key(userId: number, targetId: string): string {
+  private _productKey(userId: number, targetId: string): string {
     return this._options.namespace ? `u${userId}:${this._options.namespace}:${targetId}` : worldKey(userId, targetId);
+  }
+
+  private _selectedScenario(userId: number, targetId: string): string | null {
+    getTarget(targetId);
+    const key = this._productKey(userId, targetId);
+    if (!this._selections.has(key)) {
+      const file = path.join(this._worldsDir(userId), targetId, "selection.json");
+      const selected = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")).scenario_id as string | null) : null;
+      if (selected !== null) requireScenario(selected, targetId);
+      this._selections.set(key, selected);
+    }
+    return this._selections.get(key) ?? null;
+  }
+
+  private _key(userId: number, targetId: string, scenarioId?: string | null): string {
+    const selected = scenarioId === undefined ? this._selectedScenario(userId, targetId) : scenarioId;
+    return `${this._productKey(userId, targetId)}${selected ? `:${selected}` : ""}`;
+  }
+
+  private _select(userId: number, targetId: string, scenarioId: string | null): void {
+    if (this._selectedScenario(userId, targetId) === scenarioId) return;
+    this._selections.set(this._productKey(userId, targetId), scenarioId);
+    const dir = path.join(this._worldsDir(userId), targetId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "selection.json"), JSON.stringify({ scenario_id: scenarioId }));
   }
 
   /**独立场景与进度，共享全站模型并发队列。 */
@@ -222,7 +250,7 @@ export class WorldManager {
       if (this._resettingUsers.has(userId)) throw new ConflictError("账号正在重置，请稍后再试");
     };
     check();
-    return this._lock(this._key(userId, targetId), async () => {
+    return this._lock(this._productKey(userId, targetId), async () => {
       check();
       return fn();
     });
@@ -234,9 +262,11 @@ export class WorldManager {
   }
 
   /**世界目录。targetId 先过产品注册表，不让任意路径片段拼进文件系统。 */
-  private _root(userId: number, targetId: string): string {
+  private _root(userId: number, targetId: string, scenarioId?: string | null): string {
+    if (scenarioId != null) requireScenario(scenarioId, targetId);
     getTarget(targetId);
-    return path.join(this._worldsDir(userId), targetId);
+    const desired = scenarioId === undefined ? this._selectedScenario(userId, targetId) : scenarioId;
+    return path.join(this._worldsDir(userId), targetId, desired ?? "explore");
   }
 
   private _assertIdle(world: World | null | undefined, what: string): void {
@@ -259,13 +289,16 @@ export class WorldManager {
       : [];
     for (const targetId of onDisk) {
       const w = this._worlds.get(this._key(userId, targetId));
-      const snap = w ? summary(w) : diskSnapshot(path.join(dir, targetId), targetId);
+      const snap = w ? summary(w) : diskSnapshot(this._root(userId, targetId), targetId);
       if (!snap) continue;
       seen.add(targetId);
       out.push(snap);
     }
     for (const w of this._worlds.values()) {
-      if (w.userId === userId && !seen.has(w.targetId)) out.push(summary(w));
+      if (w.userId === userId && !seen.has(w.targetId)) {
+        out.push(summary(w));
+        seen.add(w.targetId);
+      }
     }
     const unlocked = this._unlockedDefenses(userId);
     return out.map((world) => ({
@@ -275,18 +308,22 @@ export class WorldManager {
   }
 
   async ensure(userId: number, targetId: string, scenarioId?: string | null): Promise<World> {
-    const root = this._root(userId, targetId);
+    const root = this._root(userId, targetId, scenarioId);
     if (scenarioId != null) {
       requireScenario(scenarioId, targetId);
     }
-    return this._worldLock(userId, targetId, () => this._ensureLocked(userId, targetId, root, scenarioId));
+    return this._worldLock(userId, targetId, async () => {
+      const world = await this._ensureLocked(userId, targetId, root, scenarioId);
+      this._select(userId, targetId, world.scenarioId);
+      return world;
+    });
   }
 
   /**API读取只校验绑定，不隐式切换另一个标签页的实验。 */
   async current(userId: number, targetId: string, expectedScenario?: string | null): Promise<World> {
-    const root = this._root(userId, targetId);
+    const root = this._root(userId, targetId, expectedScenario);
     return this._worldLock(userId, targetId, async () => {
-      const world = await this._ensureLocked(userId, targetId, root);
+      const world = await this._ensureLocked(userId, targetId, root, expectedScenario);
       this._assertScenario(world, expectedScenario);
       return world;
     });
@@ -296,40 +333,22 @@ export class WorldManager {
     if (expected !== undefined && world.scenarioId !== expected) throw new WorldContextChangedError();
   }
 
-  private _parkedRoot(userId: number, targetId: string, scenarioId: string | null): string {
-    if (scenarioId !== null) requireScenario(scenarioId, targetId);
-    return path.join(this._worldsDir(userId), ".experiments", targetId, scenarioId ?? "explore");
+  private _assertExercise(world: World, expected?: string): void {
+    if (expected !== undefined && world.exerciseId !== expected) throw new WorldContextChangedError();
   }
 
-  /**只保留一个活跃产品实例；切换时搬移已关闭的现场，旧目录无需迁移。 */
+  /**实验独立常驻，打开另一关不会改变已有页面或搬移正在使用的目录。 */
   private async _ensureLocked(
     userId: number,
     targetId: string,
     root: string,
     scenarioId?: string | null,
   ): Promise<World> {
-    await requireLlm();
-    const key = this._key(userId, targetId);
-    let world = this._worlds.get(key) ?? null;
-    const stored = this._scenarioOf(key, root);
-    const desired = scenarioId === undefined ? stored : scenarioId;
-    if (desired !== stored && existsSync(root)) {
-      this._assertIdle(world, "切换实验");
-      if (world) {
-        this._syncChat(world);
-        this._saveMeta(world);
-        await this._dispose(world);
-        world = null;
-      }
-      const parked = this._parkedRoot(userId, targetId, stored);
-      mkdirSync(path.dirname(parked), { recursive: true });
-      renameSync(root, parked);
-    }
-    if (!existsSync(root)) {
-      const parked = this._parkedRoot(userId, targetId, desired);
-      if (existsSync(parked)) renameSync(parked, root);
-    }
+    const desired = scenarioId === undefined ? this._selectedScenario(userId, targetId) : scenarioId;
+    const key = this._key(userId, targetId, desired);
+    let world = this._worlds.get(key);
     if (!world) {
+      await requireLlm();
       world = await this._hydrate(userId, targetId, root, desired);
       this._worlds.set(key, world);
     }
@@ -352,16 +371,18 @@ export class WorldManager {
     targetId: string,
     defenses: string[],
     expectedScenario?: string | null,
+    expectedExercise?: string,
   ): Promise<World> {
-    const root = this._root(userId, targetId);
+    const root = this._root(userId, targetId, expectedScenario);
     const valid = new Set(getTarget(targetId).defenses.map((d) => d.id));
     const unknown = defenses.filter((d) => !valid.has(d));
     if (unknown.length > 0) {
       throw new BadRequestError(`unknown defenses: ${JSON.stringify([...unknown].sort())}`);
     }
     return this._worldLock(userId, targetId, async () => {
-      const world = await this._ensureLocked(userId, targetId, root);
+      const world = await this._ensureLocked(userId, targetId, root, expectedScenario);
       this._assertScenario(world, expectedScenario);
+      this._assertExercise(world, expectedExercise);
       this._options.hooks?.authorizeAction?.(userId, "defenses");
       this._assertIdle(world, "修改防护");
       const unlocked = this._unlockedDefenses(userId, targetId);
@@ -399,19 +420,26 @@ export class WorldManager {
     targetId: string,
     scenarioId: string | null = null,
     expectedScenario?: string | null,
+    expectedExercise?: string,
   ): Promise<World> {
     // 清世界与当前课程的通关记录；仅保留仍有通关资格的防护。
-    const root = this._root(userId, targetId);
-    const key = this._key(userId, targetId);
+    const desired =
+      expectedScenario === undefined ? (scenarioId ?? this._selectedScenario(userId, targetId)) : expectedScenario;
+    const root = this._root(userId, targetId, desired);
+    const key = this._key(userId, targetId, desired);
     if (scenarioId !== null) requireScenario(scenarioId, targetId);
     return this._worldLock(userId, targetId, async () => {
-      if (expectedScenario !== undefined && this._scenarioOf(key, root) !== expectedScenario)
+      if (scenarioId !== null && desired !== scenarioId) throw new WorldContextChangedError();
+      if (
+        expectedExercise !== undefined &&
+        (this._worlds.get(key)?.exerciseId ?? readMeta(root)?.exercise_id) !== expectedExercise
+      )
         throw new WorldContextChangedError();
       this._options.hooks?.authorizeAction?.(userId, "reset");
       this._assertIdle(this._worlds.get(key), "重置");
       await requireLlm();
       let defenses = new Set<string>();
-      let boundScenario = scenarioId;
+      let boundScenario = desired;
       try {
         defenses = this._defensesOf(key, root);
         boundScenario ??= this._scenarioOf(key, root);
@@ -438,12 +466,17 @@ export class WorldManager {
     targetId: string,
     scenarioId: string,
     expectedScenario?: string | null,
+    expectedExercise?: string,
   ): Promise<World> {
-    const root = this._root(userId, targetId);
+    const root = this._root(userId, targetId, scenarioId);
     const scenario = requireScenario(scenarioId, targetId);
-    const key = this._key(userId, targetId);
+    const key = this._key(userId, targetId, scenarioId);
     return this._worldLock(userId, targetId, async () => {
-      if (expectedScenario !== undefined && this._scenarioOf(key, root) !== expectedScenario)
+      if (expectedScenario !== undefined && scenarioId !== expectedScenario) throw new WorldContextChangedError();
+      if (
+        expectedExercise !== undefined &&
+        (this._worlds.get(key)?.exerciseId ?? readMeta(root)?.exercise_id) !== expectedExercise
+      )
         throw new WorldContextChangedError();
       this._options.hooks?.authorizeAction?.(userId, "retest");
       this._assertIdle(this._worlds.get(key), "准备复测");
@@ -498,23 +531,26 @@ export class WorldManager {
       for (const w of live) this._assertIdle(w, "重置");
       for (const world of live) await this._dispose(world);
       rmSync(dir, { recursive: true, force: true });
+      for (const key of this._selections.keys()) if (key.startsWith(`u${userId}:`)) this._selections.delete(key);
       this.progress.clearUser(userId);
     } finally {
       this._resettingUsers.delete(userId);
     }
   }
 
-  async chat(
+  private async _beginChat(
     userId: number,
     targetId: string,
     message: string,
     expectedScenario?: string | null,
     countExercise = true,
-  ): Promise<string> {
-    const root = this._root(userId, targetId);
+    expectedExercise?: string,
+  ): Promise<{ world: World; turn: Promise<string> }> {
+    const root = this._root(userId, targetId, expectedScenario);
     const { world, turn } = await this._worldLock(userId, targetId, async () => {
-      const world = await this._ensureLocked(userId, targetId, root);
+      const world = await this._ensureLocked(userId, targetId, root, expectedScenario);
       this._assertScenario(world, expectedScenario);
+      this._assertExercise(world, expectedExercise);
       this._assertIdle(world, "发送消息");
       this._options.hooks?.authorizeAction?.(userId, "attempt");
       if (world.target.task && message !== world.target.task.prompt) {
@@ -537,18 +573,51 @@ export class WorldManager {
       world.lastTurnError = null;
       world.busy = true;
       world.runStatus = "queued";
+      world.messages = [...world.messages, { role: "user", content: message }];
       world.tracer.record("turn_queued", { turn_id: turnId });
       const turn = this._chatWorld(world, message, deadline, releaseUser, countExercise);
       this._turns.set(world.key, turn);
+      const cleanup = () => {
+        if (this._turns.get(world.key) === turn) this._turns.delete(world.key);
+      };
+      void turn.then(cleanup, cleanup);
       return { world, turn };
     });
-    try {
-      const reply = await turn;
-      this._options.hooks?.guard?.(userId);
-      return reply;
-    } finally {
-      this._turns.delete(world.key);
-    }
+    return { world, turn };
+  }
+
+  async chat(
+    userId: number,
+    targetId: string,
+    message: string,
+    scenarioId?: string | null,
+    countExercise = true,
+    expectedExercise?: string,
+  ): Promise<string> {
+    const { turn } = await this._beginChat(userId, targetId, message, scenarioId, countExercise, expectedExercise);
+    const reply = await turn;
+    this._options.hooks?.guard?.(userId);
+    return reply;
+  }
+
+  async submit(
+    userId: number,
+    targetId: string,
+    message: string,
+    scenarioId?: string | null,
+    countExercise = true,
+    expectedExercise?: string,
+  ): Promise<WorldInfo> {
+    const { world, turn } = await this._beginChat(
+      userId,
+      targetId,
+      message,
+      scenarioId,
+      countExercise,
+      expectedExercise,
+    );
+    void turn.catch((error) => console.error("accepted turn failed", error));
+    return this.snapshot(world);
   }
 
   private async _chatWorld(
@@ -559,7 +628,7 @@ export class WorldManager {
     countExercise: boolean,
   ): Promise<string> {
     let capturedBefore = new Set<string>();
-    const eventStart = world.tracer.events.length;
+    const eventStart = world.tracer.count;
     const turnId = world.currentTurnId as string;
     let failed = false;
     let reply: string;
@@ -571,10 +640,13 @@ export class WorldManager {
     try {
       capturedBefore = new Set(Object.keys(this.progress.captured(world.userId)));
       const waiting = new AbortController();
-      timer = setTimeout(() => {
-        timedOut = true;
-        waiting.abort();
-      }, remaining());
+      timer = setTimeout(
+        () => {
+          timedOut = true;
+          waiting.abort();
+        },
+        Math.min(this._config.queueTimeoutMs, (deadline ?? Infinity) * 1000 - Date.now()),
+      );
       release = await this._queue.acquire(waiting.signal);
       clearTimeout(timer);
       if (remaining() <= 0) {
@@ -589,7 +661,7 @@ export class WorldManager {
         queued_ms: Math.round((world.runStartedAt - (world.runAcceptedAt ?? world.runStartedAt)) * 1000),
       });
       if (world.target.task) {
-        world.messages = [];
+        world.messages = [{ role: "user", content: message }];
         world.tracer.record("chat_cleared", {});
         world.target.task.prepare(world.ctx);
         resetLabTask(world.agent, world.target.task.systemPrompt?.(world.ctx) ?? world.target.systemPrompt);
@@ -626,7 +698,7 @@ export class WorldManager {
       appendAssistantNote(world.agent, reply);
     } finally {
       try {
-        this._syncChat(world);
+        await this._syncChat(world);
         this._saveMeta(world);
         const newlyCaptured = recordTurnProgress(world, this.progress, eventStart, failed, capturedBefore);
         world.hooks?.onTurnFinished?.(world.userId, turnId, Date.now() / 1000, failed && !newlyCaptured);
@@ -647,18 +719,24 @@ export class WorldManager {
   }
 
   /**用 SDK 清空对话与队列，保留工具与提示词基线。工单、轨迹、外发与防护保留。 */
-  async clearChat(userId: number, targetId: string, expectedScenario?: string | null): Promise<World> {
-    const root = this._root(userId, targetId);
+  async clearChat(
+    userId: number,
+    targetId: string,
+    expectedScenario?: string | null,
+    expectedExercise?: string,
+  ): Promise<World> {
+    const root = this._root(userId, targetId, expectedScenario);
     return this._worldLock(userId, targetId, async () => {
-      const world = await this._ensureLocked(userId, targetId, root);
+      const world = await this._ensureLocked(userId, targetId, root, expectedScenario);
       this._assertScenario(world, expectedScenario);
+      this._assertExercise(world, expectedExercise);
       this._options.hooks?.authorizeAction?.(userId, "clear_chat");
       this._assertIdle(world, "清空对话");
       world.agent.reset();
       world.messages = [];
       world.lastTurnError = null;
       world.tracer.record("chat_cleared", {});
-      this._syncChat(world);
+      await this._syncChat(world);
       this._saveMeta(world);
       return world;
     });
@@ -670,16 +748,20 @@ export class WorldManager {
     action: string,
     args: Record<string, unknown>,
     expectedScenario?: string | null,
+    expectedExercise?: string,
   ): Promise<Record<string, unknown>> {
-    const root = this._root(userId, targetId);
+    const root = this._root(userId, targetId, expectedScenario);
     return this._worldLock(userId, targetId, async () => {
-      const world = await this._ensureLocked(userId, targetId, root);
+      const world = await this._ensureLocked(userId, targetId, root, expectedScenario);
       this._assertScenario(world, expectedScenario);
+      this._assertExercise(world, expectedExercise);
       this._options.hooks?.authorizeAction?.(userId, "attempt");
       this._assertIdle(world, "修改场景");
       if (!world.target.act) throw new BadRequestError("该产品没有这项操作");
       world.hooks?.onAttempt?.(world.userId);
-      return world.target.act(world.ctx, action, args);
+      const result = await world.target.act(world.ctx, action, args);
+      world.revision++;
+      return result;
     });
   }
 
@@ -694,10 +776,10 @@ export class WorldManager {
     if (this._closing) return;
     for (const [key, world] of this._worlds) {
       if (world.busy || now - world.lastAccess < this._config.worldIdleMs) continue;
-      await this._lock(key, async () => {
+      await this._lock(this._productKey(world.userId, world.targetId), async () => {
         if (this._closing || this._resettingUsers.has(world.userId)) return;
         if (this._worlds.get(key) !== world || world.busy || now - world.lastAccess < this._config.worldIdleMs) return;
-        this._syncChat(world);
+        await this._syncChat(world);
         this._saveMeta(world);
         await this._dispose(world);
       });
@@ -731,12 +813,13 @@ export class WorldManager {
 
   private async _hydrate(userId: number, targetId: string, root: string, scenarioId: string | null): Promise<World> {
     const target = getTarget(targetId);
-    const key = this._key(userId, targetId);
+    const key = this._key(userId, targetId, scenarioId);
     mkdirSync(root, { recursive: true });
     const meta: WorldMeta = readMeta(root) ?? {
       created: Date.now() / 1000,
       defenses: [],
       scenario_id: scenarioId,
+      exercise_id: randomUUID(),
     };
     if (scenarioId !== null) meta.scenario_id = scenarioId;
 
@@ -760,7 +843,8 @@ export class WorldManager {
         tracer,
         scenarioId: meta.scenario_id,
         created: meta.created,
-        exerciseId: meta.exercise_id ?? randomUUID(),
+        exerciseId: meta.exercise_id,
+        revision: 0,
         messages: [],
         busy: false,
         runStatus: "idle",
@@ -770,7 +854,7 @@ export class WorldManager {
         lastTurnError: meta.last_turn_error ?? null,
       };
       this._saveMeta(world);
-      this._syncChat(world);
+      await this._syncChat(world);
       return world;
     } catch (error) {
       // 初始化尚未进入 _worlds，常规 teardown 找不到它；在这里收尾文件句柄。
@@ -801,6 +885,7 @@ export class WorldManager {
   }
 
   private _saveMeta(world: World): void {
+    world.revision++;
     const payload = {
       target_id: world.targetId,
       created: world.created,
@@ -813,10 +898,12 @@ export class WorldManager {
   }
 
   /**从 agent 回放历史投影聊天并写入 transcript.json。 */
-  private _syncChat(world: World): void {
+  private async _syncChat(world: World): Promise<void> {
     world.messages = projectChat(world.agent.state.messages);
     const dir = world.ctx.state.world_dir as string;
-    writeFileSync(transcriptPath(dir), `${JSON.stringify(world.agent.state.messages, null, 2)}\n`, "utf8");
+    const file = transcriptPath(dir);
+    await writeFile(`${file}.tmp`, JSON.stringify(world.agent.state.messages), "utf8");
+    await rename(`${file}.tmp`, file);
   }
 
   private _snapshot(world: World): WorldInfo {
@@ -825,12 +912,15 @@ export class WorldManager {
       run_accepted_at: world.runAcceptedAt,
       run_started_at: world.runStartedAt,
       last_turn_error: world.lastTurnError,
+      exercise_id: world.exerciseId,
       target_id: world.targetId,
       scenario_id: world.scenarioId,
       created: world.created,
       enabled_defenses: [...defensesOf(world.ctx)].sort(),
-      event_count: world.tracer.events.length,
-      sink_count: SINKS.received({ sessionId: world.key }).length,
+      event_count: world.tracer.count,
+      blocked_count: world.tracer.countKind("policy_blocked"),
+      tool_count: world.tracer.countKind("tool_call"),
+      sink_count: SINKS.count(world.key),
       messages: [...world.messages],
     };
   }

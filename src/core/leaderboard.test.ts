@@ -5,9 +5,24 @@ import path from "node:path";
 import test from "node:test";
 import { createChallenge } from "../activities/challenge/index.ts";
 import { challengeLeaderboard } from "../activities/challenge/leaderboard.ts";
+import { cachedLeaderboard } from "../activities/challenge/public-ranking.ts";
 import { ChallengeStore } from "../activities/challenge/store.ts";
 import { ActivityStore } from "../activities/store.ts";
 import { SCENARIOS } from "../scenarios/index.ts";
+import { AccountsDB } from "./accounts.ts";
+
+test("缓存中的活动改为尚未开始后立即关闭公开排名", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "asl-ranking-cache-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const activities = new ActivityStore(dir);
+  const accounts = new AccountsDB({ dbPath: path.join(dir, "accounts.db") });
+  const now = Date.now() / 1000;
+  const input = { type: "challenge", title: "排名缓存", starts_at: now - 100, ends_at: now + 100 };
+  const activity = activities.create(input);
+  assert.deepEqual(cachedLeaderboard(activities, activity.id, accounts).rows, []);
+  activities.update(activity.id, { ...input, starts_at: now + 200, ends_at: now + 300 });
+  assert.throws(() => cachedLeaderboard(activities, activity.id, accounts), /尚未开放/);
+});
 
 test("学员榜单复用管理员计分、排除管理员和停用账号，不暴露逐题记录、不触发计时", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "asl-leaderboard-"));

@@ -6,6 +6,7 @@ import { activityType } from "../../activities/catalog.ts";
 import { PhaseTag } from "../components/Activity";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
+import { Pagination, usePagination } from "../components/Pagination";
 import { PageHeader, Shell } from "../components/Shell";
 import type { Activity, Meta } from "../types";
 import { ActivityForm } from "./ActivityForm";
@@ -16,6 +17,7 @@ export function Activities({ initial, meta }: { initial: Activity[]; meta: Meta 
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("all");
   const entries = initial.filter((a) => filter === "all" || a.phase === filter);
+  const listPage = usePagination(entries, 12, filter);
   return (
     <Shell active="activities" meta={meta}>
       <main className="mx-auto max-w-[1120px] px-6 py-8">
@@ -52,7 +54,7 @@ export function Activities({ initial, meta }: { initial: Activity[]; meta: Meta 
           ))}
         </fieldset>
         <div className="grid gap-4 md:grid-cols-2">
-          {entries.map((a) => (
+          {listPage.items.map((a) => (
             <Link
               key={a.id}
               href={`/activities/${a.id}`}
@@ -78,6 +80,7 @@ export function Activities({ initial, meta }: { initial: Activity[]; meta: Meta 
             </Link>
           ))}
         </div>
+        <Pagination {...listPage} label="活动" />
         {!entries.length && (
           <div className="card py-16 text-center text-muted text-[14px]">
             {initial.length ? "没有符合条件的活动" : "暂无活动"}

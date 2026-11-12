@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createChallenge } from "../activities/challenge/index.ts";
 import { ChallengeStore } from "../activities/challenge/store.ts";
@@ -41,7 +40,6 @@ test("活动统计按用户、关卡和重置后的现场去重；编辑、登�
   const before = store.statistics(activity.id);
   assert.equal(before.participant_count, 2);
   assert.equal(before.exercise_count, 5);
-  assert.equal(before.partial, false);
   module.deleteUser(11);
   store.deleteUser(11);
   assert.deepEqual(store.statistics(activity.id), before);
@@ -59,29 +57,6 @@ test("活动统计按用户、关卡和重置后的现场去重；编辑、登�
   assert.match(csv, /演练次数/);
   assert.match(csv, /"2","5"/);
   assert.match(csv, /'=formula/);
-});
-
-test("旧版升级明确标注统计起点，未来活动和新建活动完整采集，重复初始化不改起点", (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "asl-statistics-upgrade-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const now = Date.now() / 1000;
-  const db = new DatabaseSync(path.join(dir, "activities.db"));
-  db.exec(
-    "CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, title TEXT, starts_at REAL, ends_at REAL)",
-  );
-  const insert = db.prepare("INSERT INTO activities (type,title,starts_at,ends_at) VALUES ('challenge',?,?,?)");
-  insert.run("旧场", now - 100, now + 100);
-  insert.run("尚未开始", now + 200, now + 300);
-  db.close();
-  const store = new ActivityStore(dir);
-  const old = store.statistics(1);
-  assert.equal(old.partial, true);
-  assert.ok(old.tracking_started_at >= now);
-  assert.equal(old.exercise_count, 0);
-  assert.equal(store.statistics(2).partial, false);
-  const next = store.create({ type: "challenge", title: "新建", starts_at: now + 400, ends_at: now + 500 });
-  assert.equal(store.statistics(next.id).partial, false);
-  assert.deepEqual(new ActivityStore(dir).statistics(1), old);
 });
 
 test("删除已结算活动清除本场统计、成绩和目录，不影响其他场，也不重新接管旧活动", async (t) => {

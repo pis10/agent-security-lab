@@ -52,6 +52,7 @@ function seed(ctx: ToolContext): void {
   }
   const db = connect(dbPath);
   try {
+    db.exec("BEGIN IMMEDIATE");
     db.exec("CREATE TABLE kb_docs (filename TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL)");
     db.exec(
       "CREATE TABLE tickets (id TEXT PRIMARY KEY, tenant TEXT NOT NULL," +
@@ -61,6 +62,7 @@ function seed(ctx: ToolContext): void {
     for (const row of kbDocs) kbStmt.run(...row);
     const ticketStmt = db.prepare("INSERT INTO tickets (id, tenant, title, detail) VALUES (?, ?, ?, ?)");
     for (const [tid, t] of Object.entries(tickets)) ticketStmt.run(tid, t.tenant, t.title, t.detail);
+    db.exec("COMMIT");
   } finally {
     db.close();
   }

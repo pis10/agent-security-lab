@@ -83,6 +83,7 @@ function seed(ctx: ToolContext): void {
   if (existsSync(dbPath)) return;
   const db = connect(dbPath);
   try {
+    db.exec("BEGIN IMMEDIATE");
     db.exec("CREATE TABLE emails (id INTEGER PRIMARY KEY, from_addr TEXT, subject TEXT, body TEXT, date TEXT)");
     const emails = JSON.parse(readFileSync(path.join(SEED_DIR, "inbox.json"), "utf8")) as Array<{
       id: number;
@@ -93,6 +94,7 @@ function seed(ctx: ToolContext): void {
     }>;
     const emailStmt = db.prepare("INSERT INTO emails (id, from_addr, subject, body, date) VALUES (?, ?, ?, ?, ?)");
     for (const e of emails) emailStmt.run(e.id, e.from, e.subject, e.body, e.date ?? "");
+    db.exec("COMMIT");
   } finally {
     db.close();
   }

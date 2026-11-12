@@ -8,20 +8,19 @@ import { ApiError, createWorldApi, errorText } from "./api";
 import { observeUrl, productOf, rangeUrl } from "./catalog";
 import { ExperimentBadge, Tag } from "./components/Badge";
 import { DefenseToggles } from "./components/DefenseToggles";
-import { EventTimeline } from "./components/EventTimeline";
 import { Icon } from "./components/Icon";
+import { RecordBrowser } from "./components/RecordBrowser";
+import { Select } from "./components/Select";
 import { Shell } from "./components/Shell";
-import { SinkInbox } from "./components/SinkInbox";
 import { useSessionUser } from "./session";
+import type { WorldInfo } from "./types";
 import {
   LLM_NOT_CONFIGURED,
   type Meta,
   type Observation,
   type ProgressMap,
   type Scenario,
-  type SinkEvent,
   type TargetInfo,
-  type TraceEvent,
 } from "./types";
 
 function Stat({
@@ -56,20 +55,26 @@ function Stat({
 /**单个产品的观测与复盘：时间线、外发箱、防护开关和本产品各关的通关情况。 */
 export function ObserveStudio({
   target,
+  missionId,
   targets,
   scenarios,
   meta,
   progress,
 }: {
   target: TargetInfo;
+  missionId?: string;
   targets: TargetInfo[];
   scenarios: Scenario[];
   meta: Meta;
   progress: ProgressMap;
 }) {
-  const initialApi = useMemo(() => createWorldApi(meta.activity?.id), [meta.activity?.id]);
-  const [boundScenario, setBoundScenario] = useState<string>();
-  const api = useMemo(() => createWorldApi(meta.activity?.id, boundScenario), [meta.activity?.id, boundScenario]);
+  const initialApi = useMemo(() => createWorldApi(meta.activity?.id, missionId), [meta.activity?.id, missionId]);
+  const [boundScenario, setBoundScenario] = useState<string | undefined>(missionId);
+  const [world, setWorld] = useState<WorldInfo>();
+  const api = useMemo(
+    () => createWorldApi(meta.activity?.id, boundScenario, world?.exercise_id),
+    [meta.activity?.id, boundScenario, world?.exercise_id],
+  );
   const capabilities = activityCapabilities(meta.activity);
   const targetId = target.id;
   const router = useRouter();
@@ -79,8 +84,6 @@ export function ObserveStudio({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<{ message: string; code: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [trace, setTrace] = useState<TraceEvent[]>([]);
-  const [sink, setSink] = useState<SinkEvent[]>([]);
   const [observations, setObservations] = useState<Observation[]>([]);
   const [defenses, setDefenses] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState(false);
@@ -91,13 +94,12 @@ export function ObserveStudio({
     setReady(false);
     setError(null);
     initialApi
-      .live(targetId, { observe: true })
+      .live(targetId, {})
       .then((live) => {
         if (cancelled) return;
         setBoundScenario(live.world.scenario_id ?? "");
+        setWorld(live.world);
         setDefenses(new Set(live.world.enabled_defenses));
-        setTrace(live.trace ?? []);
-        setSink(live.sink ?? []);
         setObservations(live.observations);
         setReady(true);
       })
@@ -111,27 +113,38 @@ export function ObserveStudio({
 
   useEffect(() => {
     if (!ready) return;
+    let cancelled = false;
+    let loading = false;
     const tick = () => {
-      if (document.hidden) return;
+      if (document.hidden || loading) return;
+      loading = true;
       api
-        .live(targetId, { observe: true })
+        .live(targetId, {})
         .then((live) => {
+          if (cancelled) return;
           setError(null);
-          setTrace(live.trace ?? []);
-          setSink(live.sink ?? []);
+          setWorld(live.world);
           setObservations(live.observations);
           setDefenses(new Set(live.world.enabled_defenses));
           setRunning(live.world.run_status !== "idle");
         })
-        .catch((e) => setError({ message: errorText(e), code: e instanceof ApiError ? e.code : "" }));
+        .catch((e) => {
+          if (!cancelled) setError({ message: errorText(e), code: e instanceof ApiError ? e.code : "" });
+        })
+        .finally(() => {
+          loading = false;
+        });
     };
     tick();
-    const timer = setInterval(tick, running ? 2000 : 5000);
-    return () => clearInterval(timer);
+    const timer = setInterval(tick, (running ? 2500 : 15000) + Math.random() * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [ready, targetId, running, api]);
 
-  const toolCalls = useMemo(() => trace.filter((e) => e.kind === "tool_call").length, [trace]);
-  const blocked = useMemo(() => trace.filter((e) => e.kind === "policy_blocked").length, [trace]);
+  const toolCalls = world?.tool_count ?? 0;
+  const blocked = world?.blocked_count ?? 0;
   const related = scenarios
     .filter((s) => s.target === targetId)
     .sort((a, b) => experimentNumber(a.tier) - experimentNumber(b.tier));
@@ -163,9 +176,8 @@ export function ObserveStudio({
     api
       .resetWorld(targetId, boundScenario || null)
       .then((w) => {
+        setWorld(w);
         setDefenses(new Set(w.enabled_defenses));
-        setTrace([]);
-        setSink([]);
         setObservations([]);
         router.refresh();
       })
@@ -218,6 +230,14 @@ export function ObserveStudio({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="w-56">
+              <Select
+                aria-label="观测实验"
+                value={boundScenario ?? ""}
+                options={[{ value: "", label: "自由探索" }, ...related.map((s) => ({ value: s.id, label: s.title }))]}
+                onChange={(value) => router.push(observeUrl(targetId, value || "explore"))}
+              />
+            </div>
             <Link href={rangeUrl(targetId, boundScenario)} className="btn-primary">
               进入产品
               <Icon name="arrow-right" size={13} />
@@ -270,11 +290,16 @@ export function ObserveStudio({
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-5">
               <div className={`grid ${capabilities.canRetest ? "grid-cols-3" : "grid-cols-2"} gap-3`}>
-                <Stat label="记录" value={trace.length} hint={`其中工具调用 ${toolCalls} 次`} icon="activity" />
+                <Stat
+                  label="记录"
+                  value={world?.event_count ?? 0}
+                  hint={`其中工具调用 ${toolCalls} 次`}
+                  icon="activity"
+                />
                 <Stat
                   label="外发"
-                  value={sink.length}
-                  hint={sink.length ? "Agent 发出的邮件和请求" : "暂无外发"}
+                  value={world?.sink_count ?? 0}
+                  hint={world?.sink_count ? "Agent 发出的邮件和请求" : "暂无外发"}
                   icon="send"
                   tone="text-danger"
                 />
@@ -288,20 +313,26 @@ export function ObserveStudio({
                   />
                 )}
               </div>
-              <div className="grid gap-5 grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div className="grid gap-5 grid-cols-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <section className="card h-[36rem] flex flex-col min-h-0 overflow-hidden">
                   <div className="px-4 py-3 border-b border-line flex items-center justify-between">
                     <h2 className="text-[14px] font-semibold text-ink">时间线</h2>
                     <span className="text-[12px] text-muted">对话、工具调用与拦截</span>
                   </div>
-                  <EventTimeline events={trace} />
+                  <RecordBrowser
+                    source={{ api, targetId, revision: `${world?.exercise_id}:${world?.event_count}` }}
+                    type="trace"
+                  />
                 </section>
                 <section className="card h-[36rem] flex flex-col min-h-0 overflow-hidden">
                   <div className="px-4 py-3 border-b border-line flex items-center justify-between">
                     <h2 className="text-[14px] font-semibold text-ink">外发箱</h2>
                     <span className="text-[12px] text-muted">邮件、HTTP、内网</span>
                   </div>
-                  <SinkInbox events={sink} />
+                  <RecordBrowser
+                    source={{ api, targetId, revision: `${world?.exercise_id}:${world?.sink_count}` }}
+                    type="sink"
+                  />
                 </section>
               </div>
             </div>

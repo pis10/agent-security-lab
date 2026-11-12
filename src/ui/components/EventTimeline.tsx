@@ -157,7 +157,7 @@ function headline(ev: TraceEvent): string {
 
 const timeOf = (ts: number) => new Date(ts * 1000).toLocaleTimeString("zh-CN", { hour12: false });
 
-export function EventTimeline({ events }: { events: TraceEvent[] }) {
+export function EventTimeline({ events, hideFilters = false }: { hideFilters?: boolean; events: TraceEvent[] }) {
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState<number | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -177,20 +177,22 @@ export function EventTimeline({ events }: { events: TraceEvent[] }) {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex gap-1 px-4 pt-3 pb-2 shrink-0">
-        {FILTERS.map((f) => (
-          <button
-            type="button"
-            key={f.id}
-            onClick={() => setFilter(f.id)}
-            className={`px-2.5 py-1 rounded-md text-[12px] transition-colors ${
-              filter === f.id ? "bg-ink text-white" : "text-muted hover:text-ink hover:bg-sunken"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      {!hideFilters && (
+        <div className="flex gap-1 px-4 pt-3 pb-2 shrink-0">
+          {FILTERS.map((f) => (
+            <button
+              type="button"
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              className={`px-2.5 py-1 rounded-md text-[12px] transition-colors ${
+                filter === f.id ? "bg-ink text-white" : "text-muted hover:text-ink hover:bg-sunken"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div ref={boxRef} className="product-scroll flex-1 overflow-y-auto px-4 pb-4">
         {shown.length === 0 && (
           <div className="h-full min-h-[12rem] flex flex-col items-center justify-center text-center text-muted">

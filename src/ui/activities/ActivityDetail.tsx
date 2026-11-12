@@ -161,11 +161,6 @@ export function ActivityDetail({
               <li>删除账号保留历史统计。</li>
             </ul>
           </details>
-          {statistics.partial && (
-            <p className="text-[12px] text-warn mt-2">
-              本场包含旧版数据，统计从 <LocalTime ts={statistics.tracking_started_at} /> 起采集，升级前的演练未纳入。
-            </p>
-          )}
           {activity.phase === "ended" && !settled && (
             <p role="status" className="text-[12px] text-muted mt-2">
               本场仍在结算，统计可能更新，请在结束两分钟后导出最终数据。

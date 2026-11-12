@@ -10,23 +10,27 @@ export function LeaderboardTable({
   rows,
   scenarioCount,
   viewerId,
+  remote,
 }: {
   rows: ChallengeLeaderboard["rows"];
   scenarioCount: number;
   viewerId?: number;
+  remote?: { page: number; total: number; myPage: number | null; onPage: (page: number | "mine") => void };
 }) {
   const [page, setPage] = useState(1);
   const root = useRef<HTMLDivElement>(null);
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pages);
+  const total = remote?.total ?? rows.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(remote?.page ?? page, pages);
   const start = (currentPage - 1) * PAGE_SIZE;
-  const visibleRows = rows.slice(start, start + PAGE_SIZE);
+  const visibleRows = remote ? rows : rows.slice(start, start + PAGE_SIZE);
   const myIndex = rows.findIndex((row) => row.user_id === viewerId);
-  const myPage = myIndex < 0 ? null : Math.floor(myIndex / PAGE_SIZE) + 1;
+  const myPage = remote ? remote.myPage : myIndex < 0 ? null : Math.floor(myIndex / PAGE_SIZE) + 1;
   // 自动更新保留所在页；人数减少时退到仍存在的最后一页。
   useEffect(() => setPage((current) => Math.min(current, pages)), [pages]);
   const changePage = (next: number) => {
-    setPage(Math.max(1, Math.min(next, pages)));
+    if (remote) remote.onPage(next);
+    else setPage(Math.max(1, Math.min(next, pages)));
     root.current?.scrollIntoView({ block: "start" });
   };
   return (
@@ -62,14 +66,7 @@ export function LeaderboardTable({
                 <td className="px-5 py-3">
                   {row.captured}/{scenarioCount}
                 </td>
-                <td className="px-5 py-3">
-                  {formatElapsed(row.elapsed_seconds)}
-                  {row.excluded_seconds > 0 && (
-                    <span className="block text-[11px] text-muted">
-                      已扣除排队和故障时间 {formatElapsed(row.excluded_seconds)}
-                    </span>
-                  )}
-                </td>
+                <td className="px-5 py-3">{formatElapsed(row.elapsed_seconds)}</td>
               </tr>
             ))}
             {!rows.length && (
@@ -89,13 +86,13 @@ export function LeaderboardTable({
         >
           <div className="flex min-w-0 flex-1 basis-full items-center justify-between gap-3 sm:basis-auto">
             <span className="text-[12px] text-muted tabular-nums" aria-live="polite">
-              第 {start + 1}–{Math.min(start + PAGE_SIZE, rows.length)} 名 · 共 {rows.length} 人
+              第 {start + 1}–{Math.min(start + PAGE_SIZE, total)} 名 · 共 {total} 人
             </span>
             {myPage !== null && (
               <button
                 type="button"
                 className="btn-ghost btn-sm"
-                onClick={() => changePage(myPage)}
+                onClick={() => (remote ? remote.onPage("mine") : changePage(myPage))}
                 disabled={currentPage === myPage}
               >
                 我的排名

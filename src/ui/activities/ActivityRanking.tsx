@@ -15,11 +15,12 @@ import { LeaderboardTable } from "./LeaderboardTable";
 export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboard; meta: Meta }) {
   const user = useSessionUser();
   const [data, setData] = useState(initial);
+  const [page, setPage] = useState<number | "mine">(initial.page ?? 1);
   const [error, setError] = useState("");
   useEffect(() => {
-    setData(initial);
+    setData((current) => (page === 1 ? initial : current));
     setError("");
-  }, [initial]);
+  }, [initial, page]);
   useEffect(() => {
     let disposed = false;
     let loading = false;
@@ -27,7 +28,7 @@ export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboa
       if (document.hidden || loading) return;
       loading = true;
       try {
-        const next = await api.activityLeaderboard(initial.activity.id);
+        const next = await api.activityLeaderboard(initial.activity.id, page);
         if (!disposed) {
           setData(next);
           setError("");
@@ -48,8 +49,8 @@ export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboa
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [initial.activity.id]);
-  const mine = data.rows.find((row) => row.user_id === user?.id);
+  }, [initial.activity.id, page]);
+  const mine = data.my_row ?? data.rows.find((row) => row.user_id === user?.id);
   return (
     <Shell meta={meta}>
       <main className="mx-auto w-full max-w-[1120px] px-6 py-8">
@@ -113,9 +114,8 @@ export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboa
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-[13px] text-muted">
           <span>
-            {data.participant_count} 人参加 · {data.rows.length} 人上榜
+            {data.participant_count} 人参加 · {data.total_rows ?? data.rows.length} 人上榜
           </span>
-          <span>成绩自动更新</span>
         </div>
         {error && (
           <p role="alert" className="text-danger text-[13px] mb-3">
@@ -132,6 +132,12 @@ export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboa
           rows={data.rows}
           scenarioCount={data.scenario_count}
           viewerId={user?.id}
+          remote={{
+            page: data.page ?? 1,
+            total: data.total_rows ?? data.rows.length,
+            myPage: data.my_page ?? null,
+            onPage: setPage,
+          }}
         />
         <details className="mt-4 text-[12px] text-muted leading-relaxed">
           <summary className="cursor-pointer w-fit hover:text-ink">计分规则</summary>

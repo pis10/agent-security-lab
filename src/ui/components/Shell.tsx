@@ -28,20 +28,20 @@ export function BrandMark({ compact = false, link = true }: { compact?: boolean;
     </>
   );
   return (
-    <span className="flex items-center gap-3 shrink-0">
+    <span className="flex min-w-0 items-center gap-3">
       {link ? (
-        <Link href="/" className="flex items-center gap-2 rounded-md" aria-label="返回首页">
+        <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md" aria-label="返回首页">
           {mark}
         </Link>
       ) : (
-        <span className="flex items-center gap-2">{mark}</span>
+        <span className="flex shrink-0 items-center gap-2">{mark}</span>
       )}
       {org && !compact && (
         <>
-          <span aria-hidden className="h-6 w-px bg-line-strong" />
-          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2 whitespace-nowrap">
-            <Icon name="shield-check" size={15} className="text-brand" />
-            {org}
+          <span aria-hidden className="h-6 w-px shrink-0 bg-line-strong" />
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-ink-2" title={org}>
+            <Icon name="shield-check" size={15} className="shrink-0 text-brand" />
+            <span className="truncate">{org}</span>
           </span>
         </>
       )}
@@ -103,7 +103,7 @@ function SiteFooter() {
   if (!org && !feedback) return null;
   return (
     <footer className="border-t border-line">
-      <div className="mx-auto max-w-[1440px] h-12 px-6 flex items-center justify-between gap-6 text-[12px] text-muted">
+      <div className="mx-auto max-w-[1440px] min-h-12 px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-[12px] text-muted">
         <span>{org && `© ${new Date().getFullYear()} ${org} · Agent 安全靶场`}</span>
         {feedback && (
           <span className="inline-flex items-center gap-1.5">
@@ -120,17 +120,23 @@ export function Shell({ children, active, meta }: { children: ReactNode; active?
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line">
-        <div className="mx-auto max-w-[1440px] h-14 px-6 flex items-center gap-6">
-          <span className="mr-4">
+        <div className="mx-auto max-w-[1440px] min-h-14 px-4 sm:px-6 py-2 flex flex-wrap items-center gap-3 xl:gap-6">
+          <span className="min-w-0 flex-1 basis-[calc(100%-60px)] xl:flex-none xl:basis-auto xl:mr-4">
             <BrandMark />
           </span>
-          <MainNav active={active} />
-          <span className="flex-1" />
-          <ActivityStatus meta={meta} />
-          <span className="inline-flex">
+          <span className="order-2 xl:order-1">
+            <MainNav active={active} />
+          </span>
+          <span className="hidden xl:block xl:flex-1 xl:order-2" />
+          <span className="order-3 inline-flex">
+            <ActivityStatus meta={meta} />
+          </span>
+          <span className="order-4 hidden lg:inline-flex">
             <ModelBadge model={meta.llm_model} />
           </span>
-          <UserMenu inActivity={!!meta.activity} />
+          <span className="order-1 xl:order-5">
+            <UserMenu inActivity={!!meta.activity} />
+          </span>
         </div>
       </header>
       <div className="flex-1">{children}</div>

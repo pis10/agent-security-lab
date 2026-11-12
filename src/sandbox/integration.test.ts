@@ -107,7 +107,7 @@ test("每轮使用新容器：并发文件互不混用，上一轮写入和后�
   assert.deepEqual(await workers(), []);
 });
 
-test("默认并发与对话并发一致：4 轮同时读报告都能执行，不报繁忙", async () => {
+test("命令执行使用独立并发：4 轮同时读报告都能执行，不报繁忙", async () => {
   const outputs = await Promise.all([1, 2, 3, 4].map((i) => read("report.txt; sleep 1", `JOB-${i}`)));
   assert.deepEqual(outputs, ["JOB-1", "JOB-2", "JOB-3", "JOB-4"]);
   assert.deepEqual(await workers(), []);

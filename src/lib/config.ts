@@ -11,6 +11,8 @@ export interface Config {
   port: number;
   maxConcurrentTurns: number;
   turnTimeoutMs: number;
+  maxQueuedTurns: number;
+  queueTimeoutMs: number;
   worldIdleMs: number;
   /**页面署名：登录页与页脚显示的组织名，空串不显示。 */
   orgName: string;
@@ -31,8 +33,10 @@ export function loadConfig(env: Env = process.env): Config {
   if (cached) return cached;
   cached = {
     port: Number.parseInt(env.PORT || "8600", 10),
-    maxConcurrentTurns: positiveInt(env, "ASL_MAX_CONCURRENT_TURNS", 60),
+    maxConcurrentTurns: positiveInt(env, "ASL_MAX_CONCURRENT_TURNS", 500),
     turnTimeoutMs: positiveInt(env, "ASL_TURN_TIMEOUT_MS", 120_000),
+    maxQueuedTurns: positiveInt(env, "ASL_MAX_QUEUED_TURNS", 500),
+    queueTimeoutMs: positiveInt(env, "ASL_QUEUE_TIMEOUT_MS", 300_000),
     worldIdleMs: positiveInt(env, "ASL_WORLD_IDLE_MS", 900_000),
     orgName: (env.ASL_ORG_NAME ?? "").trim(),
     feedback: (env.ASL_FEEDBACK ?? "").trim(),

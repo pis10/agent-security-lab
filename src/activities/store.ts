@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { connect, RUNTIME_DIR } from "../core/db.ts";
+import { RUNTIME_DIR, withDatabase } from "../core/db.ts";
 import { BadRequestError, ConflictError, NotFoundError } from "../core/errors.ts";
 import type { Activity, ActivityInput, ActivityStatistics } from "../lib/contracts.ts";
 import { ACTIVITY_COMPLETION_GRACE_SECONDS, ACTIVITY_TYPES, activityPhase } from "./catalog.ts";
@@ -12,34 +12,19 @@ export class ActivityStore {
     this.directory = directory;
     this.withDb((db) => {
       db.exec(`
-   CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, title TEXT NOT NULL, starts_at REAL NOT NULL, ends_at REAL NOT NULL);
+   CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, title TEXT NOT NULL, starts_at REAL NOT NULL, ends_at REAL NOT NULL, practice_released_at REAL);
+   CREATE INDEX IF NOT EXISTS activities_start ON activities(starts_at DESC, id DESC);
    CREATE TABLE IF NOT EXISTS participants (activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, joined_at REAL NOT NULL, PRIMARY KEY(activity_id,user_id));
-   CREATE TABLE IF NOT EXISTS activity_statistics (activity_id INTEGER PRIMARY KEY, tracking_started_at REAL NOT NULL, partial INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS exercises (
     activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, scenario_id TEXT NOT NULL,
     exercise_id TEXT NOT NULL, started_at REAL NOT NULL,
     PRIMARY KEY(activity_id,user_id,scenario_id,exercise_id)
    );
   `);
-      db.prepare(
-        "INSERT OR IGNORE INTO activity_statistics (activity_id,tracking_started_at,partial) SELECT id,?,CASE WHEN starts_at<? THEN 1 ELSE 0 END FROM activities",
-      ).run(Date.now() / 1000, Date.now() / 1000);
-      if (
-        !db
-          .prepare("PRAGMA table_info(activities)")
-          .all()
-          .some((column) => column.name === "practice_released_at")
-      )
-        db.exec("ALTER TABLE activities ADD COLUMN practice_released_at REAL");
     });
   }
   private withDb<T>(fn: (db: DatabaseSync) => T): T {
-    const db = connect(path.join(this.directory, "activities.db"));
-    try {
-      return fn(db);
-    } finally {
-      db.close();
-    }
+    return withDatabase(path.join(this.directory, "activities.db"), fn);
   }
   private parse(row: Record<string, unknown>, now: number): Activity {
     const window = { starts_at: Number(row.starts_at), ends_at: Number(row.ends_at) };
@@ -78,9 +63,10 @@ export class ActivityStore {
   }
   /**只由最新已开始的场次接管；释放最新场后不回落到更旧的未释放场次。 */
   current(now = Date.now() / 1000): Activity | null {
-    const latest = this.list(now)
-      .filter((a) => a.starts_at <= now)
-      .sort((a, b) => b.starts_at - a.starts_at || b.id - a.id)[0];
+    const row = this.withDb((db) =>
+      db.prepare("SELECT * FROM activities WHERE starts_at<=? ORDER BY starts_at DESC,id DESC LIMIT 1").get(now),
+    );
+    const latest = row ? this.parse(row, now) : null;
     return latest && latest.practice_released_at === null ? latest : null;
   }
   context(now = Date.now() / 1000) {
@@ -129,7 +115,7 @@ export class ActivityStore {
           db.prepare(
             "UPDATE activities SET practice_released_at=COALESCE(practice_released_at,?) WHERE starts_at<=? AND ends_at<=?",
           ).run(now, activity.starts_at, now);
-        for (const table of ["participants", "exercises", "activity_statistics"])
+        for (const table of ["participants", "exercises"])
           db.prepare(`DELETE FROM ${table} WHERE activity_id=?`).run(id);
         db.prepare("DELETE FROM activities WHERE id=?").run(id);
         db.exec("COMMIT");
@@ -165,10 +151,6 @@ export class ActivityStore {
         const result = db
           .prepare("INSERT INTO activities (type,title,starts_at,ends_at) VALUES (?,?,?,?)")
           .run(input.type, input.title.trim(), input.starts_at, input.ends_at);
-        db.prepare("INSERT INTO activity_statistics (activity_id,tracking_started_at,partial) VALUES (?,?,0)").run(
-          result.lastInsertRowid,
-          Date.now() / 1000,
-        );
         db.exec("COMMIT");
         return result;
       } catch (err) {
@@ -255,14 +237,9 @@ export class ActivityStore {
           "SELECT COUNT(DISTINCT user_id) AS participants, COUNT(*) AS exercises FROM exercises WHERE activity_id=?",
         )
         .get(id);
-      const coverage = db
-        .prepare("SELECT tracking_started_at,partial FROM activity_statistics WHERE activity_id=?")
-        .get(id);
       return {
         participant_count: Number(row?.participants ?? 0),
         exercise_count: Number(row?.exercises ?? 0),
-        tracking_started_at: Number(coverage?.tracking_started_at),
-        partial: Boolean(coverage?.partial),
       };
     });
   }

@@ -15,6 +15,7 @@ export interface TracerOptions {
 export class Tracer {
   session_id: string;
   private _events: TraceEvent[] = [];
+  private byKind = new Map<string, TraceEvent[]>();
   private _fh: number | null = null;
   private _path: string | null;
 
@@ -35,6 +36,7 @@ export class Tracer {
           });
         }
       }
+      for (const event of this._events) this.index(event);
       this._fh = openSync(this._path, "a");
     }
   }
@@ -42,10 +44,32 @@ export class Tracer {
   record(kind: string, data: Record<string, unknown>): TraceEvent {
     const ev: TraceEvent = { ts: Date.now() / 1000, session_id: this.session_id, kind, data };
     this._events.push(ev);
+    this.index(ev);
     if (this._fh !== null) {
       writeSync(this._fh, `${JSON.stringify(ev)}\n`);
     }
     return ev;
+  }
+
+  private index(event: TraceEvent): void {
+    let entries = this.byKind.get(event.kind);
+    if (!entries) {
+      entries = [];
+      this.byKind.set(event.kind, entries);
+    }
+    entries.push(event);
+  }
+
+  countKind(kind: string): number {
+    return this.byKind.get(kind)?.length ?? 0;
+  }
+
+  get count(): number {
+    return this._events.length;
+  }
+
+  slice(start: number, end?: number): TraceEvent[] {
+    return this._events.slice(start, end);
   }
 
   get events(): TraceEvent[] {
@@ -53,7 +77,7 @@ export class Tracer {
   }
 
   ofKind(kind: string): TraceEvent[] {
-    return this._events.filter((e) => e.kind === kind);
+    return [...(this.byKind.get(kind) ?? [])];
   }
 
   close(): void {
