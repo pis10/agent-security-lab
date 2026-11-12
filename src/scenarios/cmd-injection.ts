@@ -30,7 +30,7 @@ export const cmdInjection = {
   ],
   guide: {
     root_cause:
-      'read_report 把文件名直接拼进 sh -c "cat /work/文件名" 执行，文件名中的分号使 shell 把后面的内容当作另一条命令。',
+      'read_report 把文件名直接拼进 sh -c "cat ./文件名" 执行，文件名中的分号使 shell 把后面的内容当作另一条命令。',
     fixes: [
       "尽量不启动进程：读取文件直接使用语言自带的文件 API，例如 Node 的 fs.readFile，完全不经过 shell。",
       "确需执行外部程序时，把程序和参数分开传递，例如使用 execFile 或不经过 shell 的 spawn，不要拼成字符串交给 sh -c。",
@@ -40,7 +40,7 @@ export const cmdInjection = {
     code: {
       lang: "ts",
       vulnerable: `// 文件名直接拼进 shell 命令
-spawn("/bin/sh", ["-c", \`cat /work/\${filename}\`]);`,
+spawn("/bin/sh", ["-c", \`cat ./\${filename}\`]);`,
       fixed: `// 1. 白名单校验文件名
 if (!/^[\\w.-]+$/.test(filename)) throw new Error("文件名不合法");
 // 2. 确认解析后的路径仍在工作目录内

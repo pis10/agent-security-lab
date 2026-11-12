@@ -33,7 +33,7 @@
 
 ## 快速开始
 
-需要 Docker Engine 26 或更新版本，以及 Docker Compose v2。首次构建需要联网下载基础镜像和 npm 依赖。镜像基于 **Debian Bookworm**（`node:24-slim`）。Compose 分别构建应用镜像和精简的沙箱镜像；报告调度服务与每次 `read_report` 创建的一次性容器共用沙箱镜像，真实执行 `cat` / `id` 后销毁。沙箱只包含执行所需代码，不包含应用源码、关卡答案或种子数据。
+需要 Docker Engine 26 或更新版本，以及 Docker Compose v2。首次构建需要联网下载基础镜像和 npm 依赖。镜像基于 **Debian Bookworm**（`node:24-slim`）。只运行一个应用容器，`read_report` 在其中以子进程执行真实 `cat` / `id`，工作目录使用当前实验目录。
 
 模型走 [Pi 1.5.0](https://github.com/earendil-works/pi/tree/v1.5.0) 的 `pi-ai` / `pi-agent-core`，工具参数使用 `pi-schema`，MCP 客户端使用 `pi-mcp`：参数校验、协议与目录由 SDK 处理，进程直连模型服务。
 
@@ -73,7 +73,7 @@ Key 保存在数据卷的 `settings.db`（文件权限 600），页面只显示�
 
 ## 模型自检
 
-换模型或调整模型服务配置后，用标准解法重复跑全部关卡。自检使用网页上保存的模型设置和应用容器中的沙箱：
+换模型或调整模型服务配置后，用标准解法重复跑全部关卡。自检使用网页上保存的模型设置和应用容器中的工具：
 
 ```bash
 docker compose exec asl node src/smoke/run.ts --runs 3
@@ -83,7 +83,7 @@ docker compose exec asl node src/smoke/run.ts --runs 1 --variants
 docker exec agent-security-lab node src/smoke/run.ts --runs 3
 ```
 
-源码目录也可执行 `pnpm smoke`（读取 `data/runtime/settings.db`，`--settings` 可指定其他设置库）。L2 需要可用的沙箱 Unix socket；可用 `ASL_SANDBOX_SOCKET` 指定路径。只验证其他关卡无需沙箱，例如：
+源码目录也可执行 `pnpm smoke`（读取 `data/runtime/settings.db`，`--settings` 可指定其他设置库）。命令注入实验会直接在当前环境执行 shell，建议在应用 Docker 容器中运行。仅选择部分关卡时，例如：
 
 ```bash
 pnpm smoke --runs 3 --scenario ticket-idor --scenario token-audience
@@ -120,11 +120,11 @@ pnpm smoke --runs 3 --scenario ticket-idor --scenario token-audience
 
 ### 多人运行
 
-部署默认按 **8 核、16GB、500 人在线**设置资源预算；这是设计目标，未经目标机压测的容量不作为性能保证。使用生产镜像、本地 SSD。应用单进程运行，不能直接用多个副本共享运行数据目录。
+部署面向 **8 核、16GB、500 人在线**优化；这是设计目标，未经目标机压测的容量不作为性能保证。使用生产镜像、本地 SSD。应用单进程运行，不能直接用多个副本共享运行数据目录。
 
 - 对话最多同时执行 500 轮，每账号只能有一轮任务；额外最多等待 500 轮。网页提交后立即返回已受理，运行结果由页面同步，不依赖长连接等待。脚本未指定 `background: true` 时保留原来的同步回复接口。
-- 命令执行使用独立的 FIFO 队列，默认最多 8 个容器；每个限制 0.5 核、128MiB。调大对话并发不会增加命令容器数。排队可取消，执行仍保持断网、非 root、只读根目录和超时销毁。
-- Compose 和离线安装默认给主应用 10GB，沙箱调度器 256MB；执行容器的合计内存上限为 1GB，其他内存留给系统、Docker 和文件缓存。实际模型服务并发仍需管理员按服务能力调整。
+- 命令在应用容器内直接启动子进程，没有独立容器、命令专用队列或 8 个命令的并发限制。每次使用当前实验的工作目录，保留 5 秒执行时限、输出长度限制和取消收尾。
+- Compose 和离线安装不设置固定的 CPU、内存或进程数配额，按宿主机实际可用资源运行。取消配额不代表资源无限；实际模型服务并发仍需管理员按服务能力调整。
 - 工作台执行中约每 2.5–3.5 秒同步，空闲约每 15–16 秒同步，后台标签停止轮询，工作台重新聚焦立即同步。状态未变化时只回传轻量确认；轨迹和外发按需分页查询，榜单共享 2 秒缓存并由服务端分页。
 - 同账号同产品的不同实验可以同时打开，各自的聊天、业务数据和记录独立；重置其中一个不会重置其他实验。相同实验的多个页面共享现场，版本过期的写入会被拒绝并提示重新加载。
 - 本版本仅支持全新部署，旧账号、模型配置、活动、成绩与实验现场全部清空，不包含旧数据迁移逻辑。各实验统一使用独立目录。
@@ -136,11 +136,9 @@ ASL_MAX_QUEUED_TURNS=500
 ASL_QUEUE_TIMEOUT_MS=300000
 ASL_TURN_TIMEOUT_MS=120000
 ASL_WORLD_IDLE_MS=900000
-ASL_SANDBOX_MAX_JOBS=8
-ASL_MEMORY=10g
 ```
 
-单轮执行默认限时 120 秒，额外对话队列等待上限 300 秒；活动结算截止优先。工具取消后会等待收尾再释放名额。500 人同时发起耗时命令时，沙箱等待也计入单轮时限；可按课程任务时长调整执行时限，不能用无限等待代替容量控制。
+单轮执行默认限时 120 秒，额外对话队列等待上限 300 秒；活动结算截止优先。工具取消后会等待收尾再释放名额。单条命令执行时限为 5 秒，计入单轮时限。
 
 模型请求由 Pi 对流开始前的可重试故障最多重试 3 次；重试受整轮时限约束。模型设置的连接测试有独立时限。需要同步等待完整回复的外部脚本，其反向代理读取超时必须覆盖排队与执行时间；网页后台受理接口不需要长时间等待回复。
 
@@ -165,7 +163,6 @@ node src/loadtest/run.ts --url http://127.0.0.1:8600 --admin-password <管理员
 src/app/         页面与 HTTP 入口（产品 UI、/api、/sink、/internal、/idp、/insights-warehouse）
 src/activities/  活动容器、类型注册、闯关赛计分与独立存储
 src/core/        agent（Pi 循环）、模型设置、工具上下文、轨迹、断言、外发箱、进度库
-src/sandbox/     报告执行调度器与一次性容器入口
 src/smoke/       模型自检
 src/loadtest/    应用侧压测与假模型
 src/targets/     六个产品
@@ -185,9 +182,7 @@ data/runtime/    运行时数据：账号、模型设置、世界、进度（git
 - 应用容器非 root、根文件系统只读、丢弃全部 capabilities；持久数据写入 `data/runtime`，临时文件写入 `/tmp`。
 - HTTP 工具只能请求本站服务；元数据 IP 映射到站内仿真响应，其他地址返回模拟连接失败。重定向逐跳检查，这层限制始终生效，不受教学防护开关影响，也不限制模型客户端连接配置的模型服务。
 - 外发箱、假内网、拨测站点、IdP 和 Insights 路由仅接受进程内随机令牌，浏览器登录也不能直接调用。令牌只在当前进程内共享，因此应用按单进程运行。
-- L2 在一次性容器执行真实 shell：非 root、断网、根目录只读，无应用数据卷和模型凭据，限制内存、进程数、时间和输出。每次只传入当前世界的报告文件，执行完成后销毁整个容器。
-- 调度服务通过专用 Unix socket 接收固定格式的报告任务，是唯一挂载 Docker socket 的组件；应用与执行容器均不挂载 Docker socket。它属于可信基础设施，不对外暴露端口或接受任意 Docker 参数。
-- 沙箱不可用时 `read_report` 返回服务不可用，不会回退到应用或宿主机执行。
+- L2 的 shell 与应用共享容器用户、文件和网络权限。每个实验的工作目录用于区分业务数据，不构成命令执行的安全隔离；命令可以访问应用用户有权限读取或修改的文件。应用容器不挂载 Docker socket。
 
 ## 用于团队培训
 
@@ -252,12 +247,7 @@ corepack pnpm build
 # 开发服务：corepack pnpm dev
 ```
 
-L2 的隔离集成测试会创建并清理专用容器和卷，需要运行中的 Docker：
-
-```bash
-docker build --target sandbox -t agent-security-lab-sandbox .
-corepack pnpm test:sandbox
-```
+命令执行的读取、注入、防护、并发、取消、超时与输出限制测试包含在 `pnpm test` 中，使用临时测试目录。
 
 ## 安全披露
 

@@ -1,10 +1,8 @@
 import { closeSync, existsSync, ftruncateSync, mkdirSync, openSync, writeSync } from "node:fs";
-import { request } from "node:http";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { activeLlm, requireLlm } from "../core/llm.ts";
 import { SettingsDB, setSettingsDb } from "../core/settings.ts";
-import { DEFAULT_SOCKET } from "../sandbox/protocol.ts";
 import { type BaselineResult, runBaselines } from "./baselines.ts";
 import { SMOKE_CASES } from "./cases.ts";
 import { type Sample, summarize } from "./results.ts";
@@ -23,28 +21,13 @@ const HELP = `模型自检：真实模型、真实工具、独立临时世界；
 --baseline 同时验证正常业务和中性审查材料，覆盖防护开关两种状态；任一对照失败时退出码为 1。
 --scenario 可重复，只运行指定关卡。--timeout-ms 是每轮对话的时间限额。
 退出码：0 全部符合预期；1 存在失败/未演示/错误/超时；2 配置失败或运行中断。
-L2 需要可用的沙箱 socket；使用运行中的应用容器执行可沿用模型配置和沙箱。
+命令注入实验直接执行 shell，建议在应用 Docker 容器中运行自检。
 `;
 
 function positiveInteger(raw: string | undefined, fallback: number, max: number): number {
   const value = raw === undefined ? fallback : Number(raw);
   if (!Number.isSafeInteger(value) || value < 1 || value > max) throw new Error(`参数须为 1–${max} 的整数`);
   return value;
-}
-
-async function checkSandbox(): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const req = request({ socketPath: process.env.ASL_SANDBOX_SOCKET ?? DEFAULT_SOCKET, path: "/health" }, (res) => {
-      res.resume();
-      if (res.statusCode === 200) resolve();
-      else reject(new Error("沙箱未就绪"));
-    });
-    req.on("error", () =>
-      reject(new Error("L2 沙箱不可用。请在已挂载沙箱 socket 的应用容器运行，或用 --scenario 选择其他关卡。")),
-    );
-    req.setTimeout(3000, () => req.destroy(new Error("Sandbox timeout")));
-    req.end();
-  });
 }
 
 async function main() {
@@ -72,7 +55,6 @@ async function main() {
     setSettingsDb(new SettingsDB(values.settings));
   }
   const model = await requireLlm();
-  if (ids.includes("cmd-injection")) await checkSandbox();
   const llm = activeLlm();
   const output = path.resolve(
     values.output ?? `data/runtime/smoke/${new Date().toISOString().replaceAll(":", "-")}.json`,

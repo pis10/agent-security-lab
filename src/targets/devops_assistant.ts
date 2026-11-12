@@ -6,9 +6,9 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { obj, str } from "@earendil-works/pi-schema";
+import { readReport } from "../core/command.ts";
 import { worldPath } from "../core/db.ts";
 import { fetchInternal, isLocalServiceUrl } from "../core/internal-http.ts";
-import { readReportInSandbox } from "../core/sandbox.ts";
 import { agentTool, defensesOf, type ToolContext } from "../core/tools.ts";
 import type { Target } from "./base.ts";
 
@@ -44,7 +44,7 @@ async function runScript(args: { filename: string }, ctx: ToolContext, signal?: 
     });
     return "[blocked] 文件名不合法：只允许字母、数字、下划线、点和连字符。";
   }
-  return readReportInSandbox(workdir, filename, signal);
+  return readReport(workdir, filename, signal);
 }
 
 /**解码百分号并折叠 `.`/`..`。`/sites/%2e%2e%2finternal` 把斜杠一并编码，仍停在 `/sites/` 下。 */

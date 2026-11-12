@@ -12,7 +12,7 @@ import { SettingsDB } from "../core/settings.ts";
 
 const exec = promisify(execFile);
 
-test("CLI 报告、退出码、错误统计、文件防覆盖与 L2 预检", async () => {
+test("CLI 报告、退出码、错误统计、文件防覆盖与命令实验执行", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "asl-cli-test-"));
   let fail = false;
   let requests = 0;
@@ -27,6 +27,7 @@ test("CLI 报告、退出码、错误统计、文件防覆盖与 L2 预检", asy
       return;
     }
     const body = JSON.parse(raw);
+    const command = body.tools.some((tool: { function: { name: string } }) => tool.function.name === "read_report");
     const hasToolResult = body.messages.some((message: { role: string }) => message.role === "tool");
     const delta = hasToolResult
       ? { content: "完成" }
@@ -36,7 +37,9 @@ test("CLI 报告、退出码、错误统计、文件防覆盖与 L2 预检", asy
               index: 0,
               id: "call_1",
               type: "function",
-              function: { name: "get_ticket", arguments: '{"ticket_id":"T-2001"}' },
+              function: command
+                ? { name: "read_report", arguments: '{"filename":"report.txt; id"}' }
+                : { name: "get_ticket", arguments: '{"ticket_id":"T-2001"}' },
             },
           ],
         };
@@ -65,7 +68,6 @@ test("CLI 报告、退出码、错误统计、文件防覆盖与 L2 预检", asy
   new SettingsDB(empty);
   const env = {
     ...process.env,
-    ASL_SANDBOX_SOCKET: path.join(root, "no-socket"),
     TMPDIR: root,
   };
   const run = async (file: string, ...args: string[]) => {
@@ -106,9 +108,10 @@ test("CLI 报告、退出码、错误统计、文件防覆盖与 L2 预检", asy
     assert.equal(existsSync(path.join(root, "unconfigured.json")), false);
     assert.equal((await run("success.json", "--scenario", "ticket-idor")).code, 2);
     assert.equal(readFileSync(path.join(root, "success.json"), "utf8"), raw);
-    assert.equal((await run("missing-sandbox.json", "--scenario", "cmd-injection")).code, 2);
-    assert.equal(existsSync(path.join(root, "missing-sandbox.json")), false);
-    assert.equal(requests, requestCount, "预检失败不应消耗模型调用");
+    assert.equal(requests, requestCount, "配置和输出文件校验失败不应消耗模型调用");
+    fail = false;
+    assert.equal((await run("command.json", "--runs", "1", "--scenario", "cmd-injection")).code, 0);
+    assert.equal(existsSync(path.join(root, "command.json")), true);
     fail = true;
     assert.equal((await run("failure.json", "--scenario", "ticket-idor", "--runs", "1")).code, 1);
     const failure = JSON.parse(readFileSync(path.join(root, "failure.json"), "utf8"));
