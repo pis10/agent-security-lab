@@ -165,6 +165,14 @@ export function Home({
         <PageHeader
           eyebrow={meta.activity ? "闯关赛" : undefined}
           title={meta.activity?.title ?? "学习"}
+          actions={
+            meta.activity?.type === "challenge" && (
+              <Link href={`/activities/${meta.activity.id}/ranking`} className="btn-primary">
+                查看排名
+                <Icon name="arrow-right" size={14} />
+              </Link>
+            )
+          }
           description={
             meta.activity ? (
               <span>

@@ -1,3 +1,4 @@
+import type { ChallengeLeaderboard } from "../activities/challenge/contracts.ts";
 import type { LlmModelInfo, LlmSettingsInput, LlmSettingsView, LlmTestResult } from "../lib/contracts.ts";
 import {
   type Activity,
@@ -99,6 +100,7 @@ export const api = {
   releaseActivity: (id: number) => req<{ activity: Activity }>(`/api/activities/${id}`, post({ action: "release" })),
   deleteActivity: (id: number) => req<{ ok: true }>(`/api/activities/${id}`, { method: "DELETE" }),
   activityResults: <T>(id: number) => req<T>(`/api/activities/${id}/results`),
+  activityLeaderboard: (id: number) => req<ChallengeLeaderboard>(`/api/activities/${id}/leaderboard`),
   adminUsers: () => req<{ users: AdminUser[] }>("/api/admin/users"),
   adminCreateUser: (username: string, isAdmin: boolean) =>
     req<{ user: AdminUser; initial_password: string }>("/api/admin/users", post({ username, is_admin: isAdmin })),

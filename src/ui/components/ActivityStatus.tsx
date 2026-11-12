@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect } from "react";
 import { api } from "../api";
 import type { Meta } from "../types";
@@ -45,8 +46,15 @@ export function ActivityStatus({ meta }: { meta: Meta }) {
   }, [meta.activity?.id, meta.activity?.phase]);
   if (!meta.activity) return null;
   return (
-    <Tag tone="info" icon="flag" title={meta.activity.title}>
-      {meta.activity.phase === "ended" ? "活动已结束" : "活动进行中"}
-    </Tag>
+    <span className="inline-flex items-center gap-2 shrink-0">
+      <Tag tone="info" icon="flag" title={meta.activity.title}>
+        {meta.activity.phase === "ended" ? "活动已结束" : "活动进行中"}
+      </Tag>
+      {meta.activity.type === "challenge" && (
+        <Link href={`/activities/${meta.activity.id}/ranking`} className="text-[13px] text-brand hover:underline">
+          活动排名
+        </Link>
+      )}
+    </span>
   );
 }

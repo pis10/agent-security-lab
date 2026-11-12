@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ChallengeResults } from "../../activities/challenge/contracts.ts";
-import { capturePoints, formatElapsed, HINT_PENALTY } from "../../activities/challenge/scoring.ts";
+import { capturePoints, HINT_PENALTY } from "../../activities/challenge/scoring.ts";
 import { api, errorText } from "../api";
 import { rangeUrl } from "../catalog";
 import { ExperimentBadge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { LocalTime } from "../components/LocalTime";
 import type { Activity, Scenario } from "../types";
+import { LeaderboardTable } from "./LeaderboardTable";
 export function ChallengeView({ activity, scenarios }: { activity: Activity; scenarios: Scenario[] }) {
   const [tab, setTab] = useState("levels");
   const [data, setData] = useState<ChallengeResults | null>(null);
@@ -156,53 +157,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
               导出成绩
             </a>
           </div>
-          <div className="card overflow-x-auto">
-            <table className="w-full text-left text-[13px]">
-              <thead className="bg-sunken/60">
-                <tr>
-                  {["名次", "用户名", "总分", "通关", "个人用时"].map((label) => (
-                    <th key={label} scope="col" className="px-5 py-3 font-medium">
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((row) => (
-                  <tr key={row.user_id} className="border-t border-line tabular-nums">
-                    <td className="px-5 py-3">{row.rank}</td>
-                    <th scope="row" className="px-5 py-3 font-mono font-medium">
-                      {row.username}
-                    </th>
-                    <td className="px-5 py-3">
-                      <span className="font-semibold">{row.score}</span>
-                      {row.hint_penalty > 0 && (
-                        <span className="block text-[11px] text-muted">含提示扣分 −{row.hint_penalty}</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3">
-                      {row.captured}/{scenarios.length}
-                    </td>
-                    <td className="px-5 py-3">
-                      {formatElapsed(row.elapsed_seconds)}
-                      {row.excluded_seconds > 0 && (
-                        <span className="block text-[11px] text-muted">
-                          已扣除排队和故障时间 {formatElapsed(row.excluded_seconds)}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {!data.rows.length && (
-                  <tr>
-                    <td colSpan={5} className="py-12 text-muted text-center">
-                      还没有通关成绩
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <LeaderboardTable rows={data.rows} scenarioCount={scenarios.length} />
         </>
       )}
     </>

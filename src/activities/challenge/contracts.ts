@@ -23,3 +23,11 @@ export interface ChallengeResults {
     levels: { scenario_id: string; captured_at: number | null; blocked_at: number | null; hinted_at: number | null }[];
   }[];
 }
+
+/**学员榜单只包含汇总成绩，不下发逐题参与记录。 */
+export interface ChallengeLeaderboard {
+  activity: Activity;
+  rows: Omit<LeaderboardRow, "blocked" | "last_score_at">[];
+  scenario_count: number;
+  participant_count: number;
+}
