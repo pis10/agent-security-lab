@@ -16,7 +16,7 @@ services:
     depends_on:
       sandbox:
         condition: service_healthy
-    mem_limit: ${ASL_MEMORY:-6g}
+    mem_limit: ${ASL_MEMORY:-10g}
     pids_limit: 512
     restart: unless-stopped
     read_only: true
