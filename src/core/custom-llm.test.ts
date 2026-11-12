@@ -378,6 +378,9 @@ for (const format of [undefined, "openai", "deepseek", "qwen", "qwen-chat-templa
           expected = enabled ? { reasoning_effort: thinking } : format === "openai" ? { reasoning_effort: "none" } : {};
       }
       for (const request of seen) {
+        if (format && format !== "openai") {
+          assert.equal((request.body.messages as Array<{ role: string }>)[0].role, "system");
+        }
         const fields = ["enable_thinking", "chat_template_kwargs", "thinking", "reasoning_effort"];
         const actual = Object.fromEntries(
           fields.filter((key) => key in request.body).map((key) => [key, request.body[key]]),

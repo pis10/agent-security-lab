@@ -180,6 +180,8 @@ function customModel(settings: LlmSettings): Model<Api> {
   const headers = Object.keys(settings.headers).length > 0 ? settings.headers : undefined;
   const format = settings.kind === "openai-completions" ? settings.compat.thinkingFormat : undefined;
   const compat: OpenAICompletionsCompat = { ...settings.compat };
+  // 内网模板通常只认识 system；思考能力标记不能顺带把系统提示词改成 developer。
+  if (format && format !== "openai") compat.supportsDeveloperRole ??= false;
   // 布尔格式只传开关；通用模板需要显式绑定变量，Pi 默认模板是空的。
   if (format === "qwen" || format === "qwen-chat-template" || format === "chat-template") {
     compat.supportsReasoningEffort = false;
