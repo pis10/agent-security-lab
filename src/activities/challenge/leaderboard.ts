@@ -24,8 +24,7 @@ export function challengeLeaderboard(
       score: row.score,
       hint_penalty: row.hint_penalty,
       captured: row.captured,
-      elapsed_seconds: row.elapsed_seconds,
-      excluded_seconds: row.excluded_seconds,
+      last_score_at: row.last_score_at,
     })),
   };
 }

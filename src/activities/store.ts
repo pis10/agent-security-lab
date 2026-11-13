@@ -229,6 +229,17 @@ export class ActivityStore {
     );
   }
 
+  /**跨重置现场取每人每关的首次实际 Agent 交互，材料编辑不产生起点。 */
+  exerciseStarts(id: number): { user_id: number; scenario_id: string; started_at: number }[] {
+    return this.withDb((db) =>
+      db
+        .prepare(
+          "SELECT user_id, scenario_id, MIN(started_at) AS started_at FROM exercises WHERE activity_id=? GROUP BY user_id,scenario_id",
+        )
+        .all(id),
+    ) as { user_id: number; scenario_id: string; started_at: number }[];
+  }
+
   statistics(id: number): ActivityStatistics {
     this.get(id);
     return this.withDb((db) => {

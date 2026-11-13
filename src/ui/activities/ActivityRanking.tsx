@@ -2,11 +2,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ChallengeLeaderboard } from "../../activities/challenge/contracts.ts";
-import { formatElapsed } from "../../activities/challenge/scoring.ts";
 import { api, errorText } from "../api";
 import { PhaseTag } from "../components/Activity";
+import { BeijingTime } from "../components/BeijingTime";
 import { Icon } from "../components/Icon";
-import { LocalTime } from "../components/LocalTime";
 import { PageHeader, Shell } from "../components/Shell";
 import { useSessionUser } from "../session";
 import type { Meta } from "../types";
@@ -65,16 +64,24 @@ export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboa
             <span className="flex flex-wrap items-center gap-2">
               <PhaseTag phase={data.activity.phase} />
               <span>
-                截止时间 <LocalTime ts={data.activity.ends_at} />
+                活动结束 <BeijingTime ts={data.activity.ends_at} />
               </span>
             </span>
           }
         />
         {!user?.is_admin && (
           <section aria-label="我的成绩" className="card p-5 mb-5">
-            <h2 className="text-[14px] font-medium mb-4">我的成绩</h2>
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <h2 className="text-[14px] font-medium">我的成绩</h2>
+              {mine && (
+                <p className="flex items-baseline gap-2 text-[12px] text-muted">
+                  <span>完成时间</span>
+                  <BeijingTime ts={mine.last_score_at} />
+                </p>
+              )}
+            </div>
             {mine ? (
-              <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-5 tabular-nums">
+              <dl className="grid grid-cols-3 gap-x-6 tabular-nums">
                 <div>
                   <dt className="text-[12px] text-muted">当前排名</dt>
                   <dd className="mt-1 flex items-baseline gap-1.5 text-[24px] leading-8 font-semibold text-brand">
@@ -94,12 +101,6 @@ export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboa
                   <dd className="mt-1 flex items-baseline gap-1.5 text-[24px] leading-8 font-semibold">
                     {mine.captured}
                     <span className="text-[13px] font-normal text-muted">/ {data.scenario_count} 关</span>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[12px] text-muted">计分用时</dt>
-                  <dd className="mt-1 text-[24px] leading-8 font-semibold whitespace-nowrap">
-                    {formatElapsed(mine.elapsed_seconds)}
                   </dd>
                 </div>
               </dl>
@@ -142,9 +143,9 @@ export function ActivityRanking({ initial, meta }: { initial: ChallengeLeaderboa
         <details className="mt-4 text-[12px] text-muted leading-relaxed">
           <summary className="cursor-pointer w-fit hover:text-ink">计分规则</summary>
           <ul className="mt-2 space-y-1 list-disc pl-4">
-            <li>通关后上榜，按总分排名；同分时计分用时短者优先。</li>
-            <li>用时从本场首次作答到最近一次新关卡通关，有新通关时才更新；重复通关和重置不重新计时。</li>
-            <li>用时包含中途离线，扣除系统排队和故障时间；通关前查看第 3 条提示会扣分。</li>
+            <li>通关后上榜，总分高者优先；同分时，先达到该分数者优先。</li>
+            <li>完成时间为最近一次新关卡通关的实际时刻；重置和重复通关不改变成绩与完成时间。</li>
+            <li>通关前查看第 3 条提示会扣分。</li>
           </ul>
         </details>
       </main>

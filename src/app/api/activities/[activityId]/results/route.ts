@@ -9,11 +9,13 @@ export async function GET(req: Request, ctx: ActivityRouteContext) {
     const id = await routeActivityId(ctx);
     const users = (await ensureAccountsReady()).listUsers().filter((u) => !u.is_admin && !u.disabled);
     const { module } = activityRuntime(id);
-    if (new URL(req.url).searchParams.get("format") === "csv")
-      return new Response(module.export(users), {
+    const params = new URL(req.url).searchParams;
+    const view = params.get("view") === "progress" ? "progress" : "ranking";
+    if (params.get("format") === "csv")
+      return new Response(module.export(users, view), {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="activity-${id}.csv"`,
+          "Content-Disposition": `attachment; filename="activity-${id}${view === "progress" ? "-progress" : ""}.csv"`,
           "Cache-Control": "no-store",
         },
       });

@@ -9,8 +9,15 @@ export interface LeaderboardRow {
   captured: number;
   blocked: number;
   last_score_at: number;
+}
+
+export interface LevelResult {
+  scenario_id: string;
+  started_at: number | null;
+  captured_at: number | null;
   elapsed_seconds: number | null;
-  excluded_seconds: number;
+  blocked_at: number | null;
+  hinted_at: number | null;
 }
 
 export interface ChallengeResults {
@@ -20,7 +27,7 @@ export interface ChallengeResults {
     user_id: number;
     username: string;
     started_at: number | null;
-    levels: { scenario_id: string; captured_at: number | null; blocked_at: number | null; hinted_at: number | null }[];
+    levels: LevelResult[];
   }[];
 }
 
@@ -28,10 +35,10 @@ export interface ChallengeResults {
 export interface ChallengeLeaderboard {
   page?: number;
   total_rows?: number;
-  my_row?: Omit<LeaderboardRow, "blocked" | "last_score_at"> | null;
+  my_row?: Omit<LeaderboardRow, "blocked"> | null;
   my_page?: number | null;
   activity: Activity;
-  rows: Omit<LeaderboardRow, "blocked" | "last_score_at">[];
+  rows: Omit<LeaderboardRow, "blocked">[];
   scenario_count: number;
   participant_count: number;
 }

@@ -1,7 +1,8 @@
 /**排名活动：计分与榜单。成绩单独存放，重置世界或进度不影响。 */
 
-import { csvDate, csvTable } from "../../core/csv.ts";
-import type { LeaderboardRow } from "./contracts.ts";
+import { csvTable } from "../../core/csv.ts";
+import { formatBeijingTime } from "../../lib/time.ts";
+import type { ChallengeResults, LeaderboardRow } from "./contracts.ts";
 
 /**按知识要求、操作链和成功约束计分，大致代表难度；实验编号按分值从低到高排。防护复测不参与排名。 */
 export const LEVEL_POINTS: Record<string, number> = {
@@ -37,37 +38,14 @@ export interface TurnTiming {
   infrastructure_failure: number;
 }
 
-/**排队和基础设施失败只扣到最后得分；合并区间，避免重叠记录重复扣时。 */
-function excludedSeconds(turns: TurnTiming[], start: number, end: number): number {
-  const intervals = turns
-    .flatMap((turn) => {
-      const knownEnd =
-        (turn.infrastructure_failure ? turn.finished_at : turn.started_at) ?? turn.started_at ?? turn.finished_at;
-      // 重启等原因留下的未完成记录没有可靠终点，不能吞掉后续所有作答时间。
-      return knownEnd === null ? [] : [[Math.max(start, turn.accepted_at), Math.min(end, knownEnd)]];
-    })
-    .filter(([a, b]) => b > a)
-    .sort(([a], [b]) => a - b);
-  let total = 0;
-  let lastEnd = start;
-  for (const [a, b] of intervals) {
-    total += Math.max(0, b - Math.max(a, lastEnd));
-    lastEnd = Math.max(lastEnd, b);
-  }
-  return total;
-}
-
 /**users 由调用方过滤（管理员、已停用账号不上榜）。只列至少通关一关的账号。 */
 export function leaderboardRows(
   users: { id: number; username: string }[],
   scores: ContestScore[],
-  starts: ReadonlyMap<number, number> = new Map(),
   points: Readonly<Record<string, number>> = LEVEL_POINTS,
-  turns: TurnTiming[] = [],
   hints: ContestHint[] = [],
 ): LeaderboardRow[] {
   const hintedAt = new Map(hints.map((h) => [`${h.user_id}:${h.scenario_id}`, h.revealed_at]));
-  const turnsByUser = Map.groupBy(turns, (turn) => turn.user_id);
   const done = new Map<number, ContestScore[]>();
   for (const score of scores) {
     if (score.captured_at === null) continue;
@@ -79,10 +57,6 @@ export function leaderboardRows(
       if (!levels) return [];
       const blocked = levels.filter((s) => s.blocked_at !== null).length;
       const lastScoreAt = Math.max(...levels.map((s) => s.captured_at ?? 0));
-      const startedAt = starts.get(user.id);
-      const excluded =
-        startedAt === undefined ? 0 : excludedSeconds(turnsByUser.get(user.id) ?? [], startedAt, lastScoreAt);
-      const elapsed = startedAt === undefined ? null : Math.max(0, lastScoreAt - startedAt - excluded);
       // 只扣通关前看过第 3 条提示的实验，单个实验最多扣到 0 分。
       const hintPenalty = levels.reduce((sum, s) => {
         const at = hintedAt.get(`${user.id}:${s.scenario_id}`);
@@ -100,34 +74,16 @@ export function leaderboardRows(
           captured: levels.length,
           blocked,
           last_score_at: lastScoreAt,
-          elapsed_seconds: elapsed,
-          excluded_seconds: excluded,
         },
       ];
     })
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        (a.elapsed_seconds ?? Infinity) - (b.elapsed_seconds ?? Infinity) ||
-        a.last_score_at - b.last_score_at ||
-        a.user_id - b.user_id,
-    )
+    .sort((a, b) => b.score - a.score || a.last_score_at - b.last_score_at || a.user_id - b.user_id)
     .map((row, i) => ({ ...row, rank: i + 1 }));
 }
 
 export function leaderboardCsv(rows: LeaderboardRow[]): string {
   return csvTable([
-    [
-      "名次",
-      "账号",
-      "总分",
-      "提示扣分",
-      "通关",
-      "实际拦截",
-      "计分用时（秒）",
-      "系统等待与故障扣时（秒）",
-      "最后得分时间 (UTC)",
-    ],
+    ["名次", "账号", "总分", "提示扣分", "通关", "实际拦截", "完成时间（北京时间）"],
     ...rows.map((r) => [
       String(r.rank),
       r.username,
@@ -135,9 +91,7 @@ export function leaderboardCsv(rows: LeaderboardRow[]): string {
       String(r.hint_penalty),
       String(r.captured),
       String(r.blocked),
-      r.elapsed_seconds === null ? "" : r.elapsed_seconds.toFixed(3),
-      r.excluded_seconds.toFixed(3),
-      csvDate(r.last_score_at),
+      formatBeijingTime(r.last_score_at),
     ]),
   ]);
 }
@@ -148,4 +102,22 @@ export function formatElapsed(seconds: number | null): string {
   return [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
+}
+
+export function progressCsv(results: ChallengeResults, scenarios: { id: string; title: string }[]): string {
+  const titles = new Map(scenarios.map((s) => [s.id, s.title]));
+  return csvTable([
+    ["活动", "账号", "关卡", "状态", "首次交互时间（北京时间）", "首次通关时间（北京时间）", "通关耗时（秒）"],
+    ...results.participants.flatMap((p) =>
+      p.levels.map((l) => [
+        results.activity.title,
+        p.username,
+        titles.get(l.scenario_id) ?? l.scenario_id,
+        l.captured_at !== null ? "已通关" : l.started_at !== null ? "未通关" : "未开始",
+        l.started_at === null ? "" : formatBeijingTime(l.started_at),
+        l.captured_at === null ? "" : formatBeijingTime(l.captured_at),
+        l.elapsed_seconds === null ? "" : l.elapsed_seconds.toFixed(3),
+      ]),
+    ),
+  ]);
 }

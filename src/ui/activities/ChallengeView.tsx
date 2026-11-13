@@ -7,19 +7,13 @@ import { api, errorText } from "../api";
 import { rangeUrl } from "../catalog";
 import { ExperimentBadge } from "../components/Badge";
 import { Icon } from "../components/Icon";
-import { LocalTime } from "../components/LocalTime";
-import { Pagination, usePagination } from "../components/Pagination";
 import type { Activity, Scenario } from "../types";
+import { ChallengeProgress } from "./ChallengeProgress";
 import { LeaderboardTable } from "./LeaderboardTable";
 export function ChallengeView({ activity, scenarios }: { activity: Activity; scenarios: Scenario[] }) {
   const [tab, setTab] = useState("levels");
   const [data, setData] = useState<ChallengeResults | null>(null);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const participants = (data?.participants ?? []).filter((p) =>
-    p.username.toLowerCase().includes(search.trim().toLowerCase()),
-  );
-  const participantPage = usePagination(participants, 20, `${activity.id}:${search}`);
   useEffect(() => {
     if (tab === "levels") return;
     let cancelled = false;
@@ -102,67 +96,7 @@ export function ChallengeView({ activity, scenarios }: { activity: Activity; sce
       ) : !data ? (
         <p className="text-muted text-[14px] py-10">正在加载…</p>
       ) : tab === "progress" ? (
-        <>
-          <p className="text-[14px] text-ink-2 mb-4">{data.participants.length} 个账号有作答记录（含材料编辑）</p>
-          <input
-            className="field mb-3 max-w-xs"
-            aria-label="搜索参与账号"
-            placeholder="搜索用户名"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <div className="card overflow-x-auto">
-            <table className="w-full text-left text-[13px]">
-              <thead className="bg-sunken/60">
-                <tr>
-                  <th className="px-5 py-3 font-medium" scope="col">
-                    用户名
-                  </th>
-                  {scenarios.map((s) => (
-                    <th className="px-4 py-3 font-medium" scope="col" key={s.id}>
-                      <ExperimentBadge tier={s.tier} size="sm" />
-                      <span className="block mt-1 min-w-24 text-[12px] font-normal text-muted">{s.title}</span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {participantPage.items.map((p) => (
-                  <tr key={p.user_id} className="border-t border-line">
-                    <th className="px-5 py-4 font-mono font-medium" scope="row">
-                      {p.username}
-                      <span className="block text-[11px] text-muted font-normal mt-1">
-                        {p.started_at ? "已开始作答" : "尚未作答"}
-                      </span>
-                    </th>
-                    {p.levels.map((l) => (
-                      <td key={l.scenario_id} className="px-4 py-4">
-                        <span className={l.captured_at ? "text-ok" : "text-muted"}>
-                          {l.captured_at ? "已通关" : "未通关"}
-                        </span>
-                        {l.captured_at && (
-                          <span className="block text-[11px] text-muted mt-1">
-                            <LocalTime ts={l.captured_at} />
-                          </span>
-                        )}
-                        {l.hinted_at && <span className="block text-[11px] text-warn mt-1">看过提示 3</span>}
-                        {l.blocked_at && <span className="block text-[12px] text-ok mt-1">防护已拦截</span>}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-                {!participants.length && (
-                  <tr>
-                    <td colSpan={scenarios.length + 1} className="text-center text-muted py-12">
-                      {search ? "没有匹配的账号" : "还没有人参加"}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <Pagination {...participantPage} label="参与进度" />
-        </>
+        <ChallengeProgress key={activity.id} activity={activity} data={data} scenarios={scenarios} />
       ) : (
         <>
           <div className="flex justify-end mb-4">

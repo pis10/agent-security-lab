@@ -66,7 +66,7 @@ test("学员榜单复用管理员计分、排除管理员和停用账号，不�
   assert.equal(leaderboard.participant_count, 2);
   assert.equal(leaderboard.scenario_count, SCENARIOS.length);
   assert.equal(Object.hasOwn(leaderboard, "participants"), false);
-  assert.equal(Object.hasOwn(leaderboard.rows[0], "last_score_at"), false);
+  assert.equal(leaderboard.rows[0].last_score_at, expected.rows[0].last_score_at);
   assert.equal(Object.hasOwn(leaderboard.rows[0], "blocked"), false);
   assert.deepEqual(scores.starts(activity.id), starts);
   assert.deepEqual(activities.participants(activity.id), participants);

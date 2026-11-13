@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { ChallengeLeaderboard } from "../../activities/challenge/contracts.ts";
-import { formatElapsed } from "../../activities/challenge/scoring.ts";
+import { BeijingTime } from "../components/BeijingTime";
 import { Select } from "../components/Select";
 
 const PAGE_SIZE = 20;
@@ -39,7 +39,7 @@ export function LeaderboardTable({
         <table className="w-full text-left text-[13px]" aria-label="活动排名">
           <thead className="bg-sunken/60">
             <tr>
-              {["名次", "用户名", "总分", "通关", "计分用时"].map((label) => (
+              {["名次", "用户名", "总分", "通关", "完成时间"].map((label) => (
                 <th key={label} scope="col" className="px-5 py-3 font-medium whitespace-nowrap">
                   {label}
                 </th>
@@ -50,23 +50,28 @@ export function LeaderboardTable({
             {visibleRows.map((row) => (
               <tr
                 key={row.user_id}
-                className={`border-t border-line tabular-nums ${row.user_id === viewerId ? "bg-info-soft" : ""}`}
+                className={`border-t border-line tabular-nums ${row.user_id === viewerId ? "bg-sunken/45" : ""}`}
               >
                 <td className="px-5 py-3">{row.rank}</td>
-                <th scope="row" className="px-5 py-3 font-mono font-medium">
-                  {row.username}
-                  {row.user_id === viewerId && <span className="ml-2 font-sans text-info text-[12px]">你</span>}
+                <th scope="row" className="px-5 py-3 font-medium">
+                  <span className="inline-flex items-center gap-2">
+                    {row.username}
+                    {row.user_id === viewerId && (
+                      <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[11px] font-normal leading-none text-muted">
+                        我
+                      </span>
+                    )}
+                  </span>
                 </th>
                 <td className="px-5 py-3">
                   <span className="font-semibold">{row.score}</span>
-                  {row.hint_penalty > 0 && (
-                    <span className="block text-[11px] text-muted">含提示扣分 −{row.hint_penalty}</span>
-                  )}
                 </td>
                 <td className="px-5 py-3">
                   {row.captured}/{scenarioCount}
                 </td>
-                <td className="px-5 py-3">{formatElapsed(row.elapsed_seconds)}</td>
+                <td className="px-5 py-3">
+                  <BeijingTime ts={row.last_score_at} />
+                </td>
               </tr>
             ))}
             {!rows.length && (

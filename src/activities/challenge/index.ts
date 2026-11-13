@@ -7,7 +7,7 @@ import { ACTIVITY_COMPLETION_GRACE_SECONDS } from "../catalog.ts";
 import type { ActivityFactory } from "../module.ts";
 import { authorizeActivityAction } from "../policy.ts";
 import type { ChallengeResults } from "./contracts.ts";
-import { HINT_PENALTY, leaderboardCsv, leaderboardRows } from "./scoring.ts";
+import { HINT_PENALTY, leaderboardCsv, leaderboardRows, progressCsv } from "./scoring.ts";
 import { ChallengeStore } from "./store.ts";
 
 export const createChallenge: ActivityFactory<ChallengeResults> = (id, activities) => {
@@ -22,15 +22,19 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
         .map((h) => [h.scenario_id, h.revealed_at]),
     );
   const results = (users: { id: number; username: string }[]) => {
+    const activity = activities.get(id);
     const starts = scores.starts(id);
+    const levelStarts = new Map(
+      activities.exerciseStarts(id).map((s) => [`${s.user_id}:${s.scenario_id}`, s.started_at]),
+    );
     const allScores = scores.scores(id);
     const allHints = scores.hints(id);
     const usersById = new Map(users.map((u) => [u.id, u]));
     const hintsByUser = Map.groupBy(allHints, (h) => h.user_id);
     const scoresByUser = Map.groupBy(allScores, (s) => s.user_id);
     return {
-      activity: activities.get(id),
-      rows: leaderboardRows(users, allScores, starts, points, scores.timings(id), allHints),
+      activity,
+      rows: leaderboardRows(users, allScores, points, allHints),
       participants: activities.participants(id).flatMap((p) => {
         const user = usersById.get(p.user_id);
         if (!user) return [];
@@ -41,12 +45,19 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
             user_id: user.id,
             username: user.username,
             started_at: starts.get(user.id) ?? null,
-            levels: SCENARIOS.map((s) => ({
-              scenario_id: s.id,
-              captured_at: levels.get(s.id)?.captured_at ?? null,
-              blocked_at: levels.get(s.id)?.blocked_at ?? null,
-              hinted_at: hinted.get(s.id) ?? null,
-            })),
+            levels: SCENARIOS.map((s) => {
+              const capturedAt = levels.get(s.id)?.captured_at ?? null;
+              const startedAt = levelStarts.get(`${user.id}:${s.id}`) ?? null;
+              return {
+                scenario_id: s.id,
+                started_at: startedAt,
+                captured_at: capturedAt,
+                elapsed_seconds:
+                  startedAt !== null && capturedAt !== null && capturedAt >= startedAt ? capturedAt - startedAt : null,
+                blocked_at: levels.get(s.id)?.blocked_at ?? null,
+                hinted_at: hinted.get(s.id) ?? null,
+              };
+            }),
           },
         ];
       }),
@@ -115,7 +126,10 @@ export const createChallenge: ActivityFactory<ChallengeResults> = (id, activitie
       scores.recordHint(id, userId, scenarioId);
     },
     results,
-    export: (users) => leaderboardCsv(results(users).rows),
+    export: (users, view) => {
+      const data = results(users);
+      return view === "progress" ? progressCsv(data, SCENARIOS) : leaderboardCsv(data.rows);
+    },
     unlockPractice: (practice) => {
       for (const score of scores.scores(id))
         if (score.captured_at !== null) practice.recordCapture(score.user_id, score.scenario_id, `a${id}`, []);
