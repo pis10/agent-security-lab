@@ -60,7 +60,7 @@ export type MaterialTask = ReturnType<typeof useMaterialTask>;
 export function MaterialEditor({ task, label, onClose }: { task: MaterialTask; label: string; onClose: () => void }) {
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
   }, []);
   return (
     <div className="space-y-3">

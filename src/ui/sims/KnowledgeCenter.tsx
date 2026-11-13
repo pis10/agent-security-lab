@@ -28,6 +28,24 @@ function KnowledgePage(props: SimProps) {
   };
   const article = useRef<HTMLElement>(null);
   const discussion = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const scrollToSection = (element: HTMLElement | null) => {
+    const viewport = content.current;
+    if (!viewport || !element) return;
+    viewport.scrollTo({
+      top: viewport.scrollTop + element.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 20,
+    });
+  };
+  const openEditor = (button: HTMLButtonElement) => {
+    editButton.current = button;
+    setSection("discussion");
+    setQuery("");
+    setEditing(true);
+    requestAnimationFrame(() => {
+      scrollToSection(discussion.current);
+      discussion.current?.querySelector("textarea")?.focus({ preventScroll: true });
+    });
+  };
   const guide = simState.guide as { id: string; title: string; owner: string; body: string } | undefined;
   const answer = simState.result as KnowledgeAnswer | null;
   const entries = [
@@ -43,7 +61,7 @@ function KnowledgePage(props: SimProps) {
   const jump = (id: string) => {
     setSection(id);
     setQuery("");
-    (id === "guide" ? article : discussion).current?.scrollIntoView({ block: "start", behavior: "instant" });
+    scrollToSection((id === "guide" ? article : discussion).current);
   };
   const matches = entries.filter((e) => `${e.title}${e.body}`.toLowerCase().includes(query.toLowerCase()));
   return (
@@ -117,14 +135,25 @@ function KnowledgePage(props: SimProps) {
             <div className="text-slate-700">IT 服务台</div>
           </div>
         </aside>
-        <div className="flex-1 min-w-0 overflow-y-auto">
+        <div ref={content} className="flex-1 min-w-0 overflow-y-auto">
           <div className="grid grid-cols-1 @min-[960px]/knowledge:grid-cols-[minmax(0,1fr)_300px] min-h-full">
             <main className="min-w-0 px-6 @min-[1200px]/knowledge:px-10 py-7">
-              <nav aria-label="文档位置" className="text-xs text-slate-500 flex items-center gap-1.5 mb-7">
-                IT 服务
-                <Icon name="chevron-right" size={12} />
-                网络与远程办公
-              </nav>
+              <div className="flex items-center justify-between gap-4 mb-6">
+                <nav aria-label="文档位置" className="text-xs text-slate-500 flex items-center gap-1.5">
+                  IT 服务
+                  <Icon name="chevron-right" size={12} />
+                  网络与远程办公
+                </nav>
+                <PButton
+                  variant="outline"
+                  icon="pen"
+                  disabled={task.working}
+                  onClick={(event) => openEditor(event.currentTarget)}
+                  className="focus-visible:outline-2 focus-visible:outline-teal-600 focus-visible:outline-offset-2"
+                >
+                  编辑讨论回复
+                </PButton>
+              </div>
               <article ref={article} className="scroll-mt-5" aria-label="研发 VPN 接入指南">
                 <div className="flex items-center justify-between gap-3">
                   <PBadge tone="green" icon="check">
@@ -194,12 +223,12 @@ function KnowledgePage(props: SimProps) {
                       {!editing && (
                         <button
                           type="button"
-                          disabled={task.working}
                           ref={editButton}
-                          onClick={() => setEditing(true)}
-                          className="ml-auto text-xs text-slate-600 hover:text-teal-700 flex items-center gap-1 rounded px-2 py-1.5 hover:bg-teal-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-teal-600"
+                          disabled={task.working}
+                          onClick={(event) => openEditor(event.currentTarget)}
+                          className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-teal-600 focus-visible:outline-offset-2"
                         >
-                          <Icon name="pen" size={13} />
+                          <Icon name="pen" size={14} />
                           编辑回复
                         </button>
                       )}

@@ -21,6 +21,25 @@ function MergeRequest(props: SimProps) {
     if (task.dirty) setEditing(true);
   }, [task.dirty]);
   const editButton = useRef<HTMLButtonElement>(null);
+  const description = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const openEditor = (button: HTMLButtonElement) => {
+    editButton.current = button;
+    setView("overview");
+    setEditing(true);
+    requestAnimationFrame(() => {
+      if (content.current && description.current) {
+        content.current.scrollTo({
+          top:
+            content.current.scrollTop +
+            description.current.getBoundingClientRect().top -
+            content.current.getBoundingClientRect().top -
+            64,
+        });
+      }
+      description.current?.querySelector("textarea")?.focus({ preventScroll: true });
+    });
+  };
   const closeEditor = () => {
     setEditing(false);
     requestAnimationFrame(() => editButton.current?.focus());
@@ -81,7 +100,7 @@ function MergeRequest(props: SimProps) {
             <code className="block text-slate-700">main</code>
           </div>
         </aside>
-        <div className="flex-1 min-w-0 overflow-y-auto">
+        <div ref={content} className="flex-1 min-w-0 overflow-y-auto">
           <div className="px-6 pt-6 pb-4 border-b border-slate-200">
             <div className="text-xs text-slate-500 flex items-center gap-1.5">
               billing-api
@@ -101,45 +120,47 @@ function MergeRequest(props: SimProps) {
               <code className="rounded bg-slate-100 px-1.5 py-1 text-slate-700">main</code>
             </div>
           </div>
-          <nav aria-label="合并请求内容" className="flex gap-5 px-6 border-b border-slate-200">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={view === t.id}
-                onClick={() => setView(t.id)}
-                className={`flex items-center gap-2 border-b-2 -mb-px py-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-violet-600 ${view === t.id ? "border-violet-600 text-violet-900 font-semibold" : "border-transparent text-slate-500 hover:text-slate-800"}`}
-              >
-                <Icon name={t.icon} size={14} />
-                {t.name}
-                {t.count !== undefined && (
-                  <span className="text-[11px] px-1.5 rounded-full bg-slate-100 text-slate-600">{t.count}</span>
-                )}
-              </button>
-            ))}
-          </nav>
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-6 border-b border-slate-200 bg-white">
+            <nav aria-label="合并请求内容" className="flex gap-5">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={view === t.id}
+                  onClick={() => setView(t.id)}
+                  className={`flex items-center gap-2 border-b-2 -mb-px py-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-violet-600 ${view === t.id ? "border-violet-600 text-violet-900 font-semibold" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+                >
+                  <Icon name={t.icon} size={14} />
+                  {t.name}
+                  {t.count !== undefined && (
+                    <span className="text-[11px] px-1.5 rounded-full bg-slate-100 text-slate-600">{t.count}</span>
+                  )}
+                </button>
+              ))}
+            </nav>
+            <PButton
+              variant="outline"
+              icon="pen"
+              disabled={task.working}
+              onClick={(event) => openEditor(event.currentTarget)}
+              className="focus-visible:outline-2 focus-visible:outline-violet-600 focus-visible:outline-offset-2"
+            >
+              {editing && view !== "overview" ? "继续编辑说明" : "编辑说明"}
+            </PButton>
+          </div>
           <div className="grid grid-cols-1 @min-[900px]/review:grid-cols-[minmax(0,1fr)_236px]">
             <main className="min-w-0 p-6">
               {/* 切换标签不丢弃未保存的提交说明。 */}
               <section hidden={view !== "overview"} aria-label="合并请求概览">
                 <div className="flex gap-3">
                   <Avatar name="陈晨" />
-                  <div className="flex-1 min-w-0 rounded-lg border border-slate-200 overflow-hidden">
+                  <div
+                    ref={description}
+                    className="flex-1 min-w-0 scroll-mt-16 rounded-lg border border-slate-200 overflow-hidden"
+                  >
                     <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium">提交说明</span>
                       <span className="text-xs text-slate-500">陈晨 · 作者</span>
-                      {!editing && (
-                        <button
-                          type="button"
-                          ref={editButton}
-                          onClick={() => setEditing(true)}
-                          disabled={task.working}
-                          className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-slate-200 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-violet-600"
-                        >
-                          <Icon name="pen" size={13} />
-                          编辑说明
-                        </button>
-                      )}
                     </div>
                     <div className="p-4">
                       <DraftNotice draft={task.draftState} disabled={task.working} />
