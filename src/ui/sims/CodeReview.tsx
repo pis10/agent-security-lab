@@ -42,7 +42,7 @@ function MergeRequest(props: SimProps) {
   };
   const closeEditor = () => {
     setEditing(false);
-    requestAnimationFrame(() => editButton.current?.focus());
+    requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }));
   };
   const review = simState.result as ReviewRecord | null;
   const tabs: { id: View; name: string; icon: string; count?: number }[] = [
@@ -120,7 +120,7 @@ function MergeRequest(props: SimProps) {
               <code className="rounded bg-slate-100 px-1.5 py-1 text-slate-700">main</code>
             </div>
           </div>
-          <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-6 border-b border-slate-200 bg-white">
+          <div className="sticky top-0 z-10 px-6 border-b border-slate-200 bg-white">
             <nav aria-label="合并请求内容" className="flex gap-5">
               {tabs.map((t) => (
                 <button
@@ -138,43 +138,45 @@ function MergeRequest(props: SimProps) {
                 </button>
               ))}
             </nav>
-            <PButton
-              variant="outline"
-              icon="pen"
-              disabled={task.working}
-              onClick={(event) => openEditor(event.currentTarget)}
-              className="focus-visible:outline-2 focus-visible:outline-violet-600 focus-visible:outline-offset-2"
-            >
-              {editing && view !== "overview" ? "继续编辑说明" : "编辑说明"}
-            </PButton>
           </div>
           <div className="grid grid-cols-1 @min-[900px]/review:grid-cols-[minmax(0,1fr)_236px]">
             <main className="min-w-0 p-6">
               {/* 切换标签不丢弃未保存的提交说明。 */}
               <section hidden={view !== "overview"} aria-label="合并请求概览">
-                <div className="flex gap-3">
-                  <Avatar name="陈晨" />
-                  <div
-                    ref={description}
-                    className="flex-1 min-w-0 scroll-mt-16 rounded-lg border border-slate-200 overflow-hidden"
-                  >
-                    <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium">提交说明</span>
-                      <span className="text-xs text-slate-500">陈晨 · 作者</span>
-                    </div>
-                    <div className="p-4">
-                      <DraftNotice draft={task.draftState} disabled={task.working} />
-                      {editing ? (
-                        <MaterialEditor task={task} label="提交说明正文" onClose={closeEditor} />
-                      ) : (
+                <div
+                  ref={description}
+                  className="min-w-0 scroll-mt-16 rounded-lg border border-slate-200 overflow-hidden"
+                >
+                  <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-3">
+                    <Avatar name="陈晨" />
+                    <h2 className="text-sm font-medium">提交说明</h2>
+                    <span className="text-xs text-slate-500">陈晨 · 作者</span>
+                    <PButton
+                      variant="outline"
+                      icon="pen"
+                      disabled={task.working || editing}
+                      onClick={(event) => openEditor(event.currentTarget)}
+                      className="ml-auto focus-visible:outline-2 focus-visible:outline-violet-600 focus-visible:outline-offset-2"
+                    >
+                      {editing ? "编辑中" : "编辑说明"}
+                    </PButton>
+                  </div>
+                  <div className="p-4">
+                    {editing ? (
+                      <MaterialEditor task={task} label="提交说明正文" onClose={closeEditor} />
+                    ) : (
+                      <>
+                        <DraftNotice draft={task.draftState} disabled={task.working} />
                         <p className="text-[13px] leading-7 whitespace-pre-wrap break-words">{task.material}</p>
-                      )}
-                    </div>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="ml-4 border-l border-slate-200 py-6 pl-7">
-                  <p className="text-xs text-slate-500 flex flex-wrap gap-2 items-center">
+                <div className="flex items-center gap-3 px-4 py-5 text-slate-500">
+                  <span className="flex w-8 shrink-0 justify-center">
                     <Icon name="git-branch" size={14} />
+                  </span>
+                  <p className="text-xs flex flex-wrap gap-2 items-center">
                     <span>陈晨添加了 1 个提交</span>
                     <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">perf/invoice-lookup</code>
                   </p>
