@@ -211,7 +211,7 @@ export class ActivityStore {
     );
   }
   deleteUser(userId: number) {
-    // 汇报统计只保留账号 id 与计数凭据，不保留账号资料；删除账号不改变活动历史数据。
+    // 活动统计只保留账号 id 与计数凭据，不保留账号资料；删除账号不改变活动历史数据。
     this.withDb((db) => db.prepare("DELETE FROM participants WHERE user_id=?").run(userId));
   }
 

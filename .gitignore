@@ -7,7 +7,6 @@ next-env.d.ts
 # Local secrets / runtime state
 .env
 data/runtime/
-local-deploy/
 
 # Tooling
 .DS_Store

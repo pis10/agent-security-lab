@@ -53,6 +53,8 @@ test("活动统计按用户、关卡和重置后的现场去重；编辑、登�
   assert.deepEqual(store.statistics(activity.id), before);
   assert.throws(() => store.recordExercise(activity.id, 11, "ticket-idor", "too-late", now + 721), /已完成结算/);
   const csv = activityStatisticsCsv({ ...activity, title: "=formula()" }, before);
+  assert.match(csv, /开始时间（北京时间）/);
+  assert.match(csv, /结束时间（北京时间）/);
   assert.match(csv, /参与人数/);
   assert.match(csv, /演练次数/);
   assert.match(csv, /"2","5"/);

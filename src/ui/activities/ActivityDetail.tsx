@@ -74,7 +74,7 @@ export function ActivityDetail({
   const remove = () => {
     if (
       !confirm(
-        `删除「${activity.title}」？本场的作答记录、成绩和汇报统计会一并删除，无法恢复。请先导出需要保留的统计。`,
+        `删除「${activity.title}」？本场的作答记录、成绩和活动统计会一并删除，无法恢复。请先导出需要保留的统计。`,
       )
     )
       return;

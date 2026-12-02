@@ -26,7 +26,7 @@ function parseLines(text: string): string[] {
     .filter((line) => line !== "");
 }
 
-/**内网多为 http 访问，navigator.clipboard 不可用时退回 execCommand。 */
+/**非 HTTPS 环境下 navigator.clipboard 不可用时退回 execCommand。 */
 async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {

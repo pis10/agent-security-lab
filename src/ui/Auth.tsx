@@ -7,7 +7,7 @@ import { Icon } from "./components/Icon";
 import { BrandMark } from "./components/Shell";
 import { MIN_PASSWORD_LENGTH, type PublicUser } from "./types";
 
-/**登录与改密：居中的紧凑表单，面向内部技术人员，不做宣传页。 */
+/**登录与改密：居中的紧凑表单。 */
 function AuthLayout({ children, note }: { children: ReactNode; note?: string }) {
   return (
     <main className="min-h-screen bg-paper flex items-center justify-center px-4 py-12">

@@ -14,9 +14,9 @@ export interface Config {
   maxQueuedTurns: number;
   queueTimeoutMs: number;
   worldIdleMs: number;
-  /**页面署名：登录页与页脚显示的组织名，空串不显示。 */
+  /**站点署名：登录页与页脚显示的组织名，空串不显示。 */
   orgName: string;
-  /**页脚的问题反馈方式（群号、邮箱等），空串不显示。 */
+  /**页脚的问题反馈方式（链接、邮箱或交流群等），空串不显示。 */
   feedback: string;
 }
 

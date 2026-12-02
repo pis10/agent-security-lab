@@ -9,7 +9,3 @@ function csvCell(value: string): string {
 export function csvTable(rows: string[][]): string {
   return `\uFEFF${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }
-
-export function csvDate(ts: number | null): string {
-  return ts === null ? "" : new Date(ts * 1000).toISOString();
-}

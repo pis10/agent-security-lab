@@ -199,7 +199,7 @@ export interface ActivityInput {
   ends_at: number;
 }
 
-/**每场活动的汇报统计；独立保存，不随账号或实验现场删除。 */
+/**每场活动的参与与演练统计；独立保存，不随账号或实验现场删除。 */
 export interface ActivityStatistics {
   participant_count: number;
   exercise_count: number;

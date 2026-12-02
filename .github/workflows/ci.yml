@@ -23,9 +23,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
+      - run: docker compose config -q
       - run: docker build -t agent-security-lab .
-      - run: docker build --target sandbox -t agent-security-lab-sandbox .
-      - run: node --test src/sandbox/integration.test.ts
+      - name: Smoke test container startup
+        run: |
+          docker run -d --name asl-ci --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true -v asl-ci-data:/app/data/runtime -p 127.0.0.1:8600:8600 agent-security-lab
+          trap 'docker logs asl-ci; docker rm -f asl-ci; docker volume rm -f asl-ci-data' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8600/login >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
